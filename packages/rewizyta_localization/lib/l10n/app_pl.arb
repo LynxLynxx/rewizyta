@@ -264,6 +264,18 @@
   "@clientHistoryEmpty": {
     "description": "Empty history on the client card; names the sticky button below."
   },
+  "todayTitle": "Dziś",
+  "@todayTitle": {
+    "description": "Title of the day plan, the start screen, and its tab in the bottom navigation."
+  },
+  "todayEmpty": "Wolne.",
+  "@todayEmpty": {
+    "description": "Dziś when the selected day has no booked visits."
+  },
+  "todayOpenDue": "Otwórz terminy",
+  "@todayOpenDue": {
+    "description": "Button under the empty day on Dziś; switches to the Terminy tab."
+  },
   "dueTitle": "Terminy",
   "@dueTitle": {
     "description": "App bar title of the due list, and its tab in the bottom navigation."

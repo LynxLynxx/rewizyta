@@ -13,8 +13,11 @@ name: Booking - book, move, cancel
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Nie masz jeszcze żadnych klientów."
+    visible: "Wolne."
     timeout: 30000
+# The app opens on Dziś.
+- tapOn: "(?s)Klienci.*"
+- assertVisible: "Nie masz jeszcze żadnych klientów."
 
 # A client to book
 - tapOn: "Dodaj klienta"

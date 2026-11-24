@@ -14,8 +14,11 @@ name: Due list - book from the row
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Nie masz jeszcze żadnych klientów."
+    visible: "Wolne."
     timeout: 30000
+# The app opens on Dziś.
+- tapOn: "(?s)Klienci.*"
+- assertVisible: "Nie masz jeszcze żadnych klientów."
 
 # An overdue client
 - tapOn: "Dodaj klienta"

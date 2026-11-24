@@ -401,7 +401,7 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 2b: Start-screen switch
 
-- **Status:** Not started
+- **Status:** Done (the Maestro flows were edited but not run: no emulator was attached)
 - **Scope:** This phase does the start-screen switch:
   - `TodayRoute`, with `AppTab.today` first and the start location on `/today`.
   - The `PopScope` back handling in `AppShell`, tested through a `GoRouter`

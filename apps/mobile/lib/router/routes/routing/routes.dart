@@ -3,6 +3,7 @@ import 'package:rewizyta/pages/shell/app_shell.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart' as clients;
 import 'package:rewizyta/router/routes/routing/due_route.dart' as due;
 import 'package:rewizyta/router/routes/routing/more_route.dart' as more;
+import 'package:rewizyta/router/routes/routing/today_route.dart' as today;
 
 /// Every feature's generated `$appRoutes`, spread once each. A tab is one
 /// shell branch, in [AppTab] order, so each keeps its own stack and scroll
@@ -21,6 +22,7 @@ abstract final class Routes() {
         child: shell,
       ),
       branches: [
+        StatefulShellBranch(routes: today.$appRoutes),
         StatefulShellBranch(routes: due.$appRoutes),
         StatefulShellBranch(routes: clients.$appRoutes),
         StatefulShellBranch(routes: more.$appRoutes),
@@ -28,5 +30,5 @@ abstract final class Routes() {
     ),
   ];
 
-  static String get initialLocation => const clients.ClientsRoute().location;
+  static String get initialLocation => const today.TodayRoute().location;
 }

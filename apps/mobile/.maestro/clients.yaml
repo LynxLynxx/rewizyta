@@ -14,8 +14,11 @@ name: Clients - add, edit, delete, undo, search
     clearState: true
 # A cold start of a debug build on a CI emulator takes longer than assertVisible waits.
 - extendedWaitUntil:
-    visible: "Nie masz jeszcze żadnych klientów."
+    visible: "Wolne."
     timeout: 30000
+# The app opens on Dziś.
+- tapOn: "(?s)Klienci.*"
+- assertVisible: "Nie masz jeszcze żadnych klientów."
 
 # Add
 - tapOn: "Dodaj klienta"
