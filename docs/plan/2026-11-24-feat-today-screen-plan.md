@@ -220,7 +220,9 @@ return PopScope(
 // packages/rewizyta_blocs/lib/src/today/today_cubit.dart
 Future<void> moveStop(String appointmentId, int to) async {
   final index = state.selected;
-  final plans = _plans!;
+  final plans = _plans;
+  // Null between refreshDay and the new week's first emission.
+  if (plans == null) return;
   final stops = [...plans[index].stops];
   final from = stops.indexWhere((stop) => stop.appointment.id == appointmentId);
   if (from < 0) return;
@@ -374,7 +376,7 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 2a: Today data and state
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** Adds `TodayStopViewModel` and `TodayDayViewModel`, plus
   `TodayCubit` (`init`, `selectDay`, `optimise`, `refreshDay`,
   `restoreClient`) with its state, signals and DI registration. There is no UI
