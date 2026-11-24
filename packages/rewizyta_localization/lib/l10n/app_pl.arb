@@ -276,6 +276,57 @@
   "@todayOpenDue": {
     "description": "Button under the empty day on Dziś; switches to the Terminy tab."
   },
+  "todayVisits": "{count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}}",
+  "@todayVisits": {
+    "description": "Visits booked on a day of Dziś, in the subtitle ('25.11 · 4 wizyty') and in a strip day's screen-reader label.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "todayDone": "{count} zrobione",
+  "@todayDone": {
+    "description": "Visits done on the selected day, at the end of the Dziś subtitle ('25.11 · 4 wizyty · 1 zrobione'); left out at 0. 'zrobione' does not change with the count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "todayOverdueBanner": "{count, plural, one{1 klient po terminie bez umówionej wizyty} few{{count} klientów po terminie bez umówionej wizyty} many{{count} klientów po terminie bez umówionej wizyty} other{{count} klientów po terminie bez umówionej wizyty}}",
+  "@todayOverdueBanner": {
+    "description": "Red banner on Dziś: overdue clients with no booking; a tap opens Terminy. The screen shows a '›' after it.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "todayNextStop": "Następna",
+  "@todayNextStop": {
+    "description": "Label on the next-stop card on Dziś; shown upper-case."
+  },
+  "todayDoneTag": "zrobione",
+  "@todayDoneTag": {
+    "description": "Tag on a Dziś row whose visit is recorded."
+  },
+  "todayNoShowTag": "nie było",
+  "@todayNoShowTag": {
+    "description": "Tag on a Dziś row where the client was not there."
+  },
+  "todayAllDone": "Wszystko zrobione.",
+  "@todayAllDone": {
+    "description": "On Dziś in place of the next-stop card once no visit of today is left open."
+  },
+  "todayOptimise": "Ułóż trasę najkrócej",
+  "@todayOptimise": {
+    "description": "Button under the day's visits on Dziś: puts them in the shortest route order."
+  },
+  "todayRouteOptimised": "Trasa ułożona",
+  "@todayRouteOptimised": {
+    "description": "Toast after 'Ułóż trasę najkrócej' reordered the day."
+  },
   "dueTitle": "Terminy",
   "@dueTitle": {
     "description": "App bar title of the due list, and its tab in the bottom navigation."
@@ -470,6 +521,15 @@
   "weekdayShort": "{day, select, mon{pn} tue{wt} wed{śr} thu{czw} fri{pt} sat{sob} sun{nd} other{}}",
   "@weekdayShort": {
     "description": "Two or three letter weekday in a booking label ('pn 29.09, 09:30'); {day} is mon..sun.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayLong": "{day, select, mon{poniedziałek} tue{wtorek} wed{środa} thu{czwartek} fri{piątek} sat{sobota} sun{niedziela} other{}}",
+  "@weekdayLong": {
+    "description": "Full weekday, read by a screen reader for a day of the Dziś strip ('wtorek 25.11, 3 wizyty'); {day} is mon..sun.",
     "placeholders": {
       "day": {
         "type": "String"

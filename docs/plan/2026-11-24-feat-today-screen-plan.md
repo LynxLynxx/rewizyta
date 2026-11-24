@@ -424,7 +424,9 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 2c: Dzień page
 
-- **Status:** Not started
+- **Status:** Done (also touched `rewizyta_view_models`: `TodayDayViewModel` gained
+  `dayMonth`, `weekday`, `subtitle` and `stripLabel`, and `formatWeekdayLong` joined
+  `booking_formatter.dart`, so the strip and subtitle are formatted and tested there)
 - **Scope:** Builds the full Dzień view:
   - The strip, the banner and the next-stop card (Zadzwoń, Zapisz wizytę).
   - The rows in a keyed `ReorderableListView` with

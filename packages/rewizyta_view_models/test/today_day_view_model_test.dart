@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
@@ -90,5 +92,31 @@ void main() {
       isTrue,
     );
     expect(build(const []).canOptimise, isFalse);
+  });
+
+  group('labels', () {
+    final l10n = lookupAppLocalizations(const Locale('pl'));
+
+    test('the subtitle counts the visits and leaves out 0 zrobione', () {
+      expect(build([stop('a', 9)]).subtitle(l10n), '24.11 · 1 wizyta');
+      expect(
+        build([
+          stop('a', 9, status: AppointmentStatus.done),
+          stop('b', 10),
+          stop('c', 11),
+          stop('d', 12),
+          stop('e', 13),
+        ]).subtitle(l10n),
+        '24.11 · 5 wizyt · 1 zrobione',
+      );
+      expect(build(const []).subtitle(l10n), '24.11 · 0 wizyt');
+    });
+
+    test('the strip reads the weekday, the date and the visits', () {
+      final vm = build([stop('a', 9), stop('b', 10)], day: tomorrow);
+
+      expect(vm.weekday(l10n), 'śr');
+      expect(vm.stripLabel(l10n), 'środa 25.11, 2 wizyty');
+    });
   });
 }

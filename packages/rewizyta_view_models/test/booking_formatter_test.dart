@@ -33,6 +33,13 @@ void main() {
     );
   });
 
+  test('names the full weekday for a screen reader', () {
+    expect(
+      [for (var d = 7; d <= 13; d++) formatWeekdayLong(l10n, DateTime(2026, 9, d, 12))],
+      ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'],
+    );
+  });
+
   test('reads a booking like the due list will', () {
     expect(formatBooking(l10n, DateTime(2026, 9, 29, 9, 30).toUtc()), 'wt 29.09, 09:30');
   });

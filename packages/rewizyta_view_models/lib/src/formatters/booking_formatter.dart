@@ -18,6 +18,10 @@ String formatDayMonth(DateTime instant) {
 String formatWeekday(AppLocalizations l10n, DateTime instant) =>
     l10n.weekdayShort(_weekdayKeys[instant.toLocal().weekday - 1]);
 
+/// `wtorek`, for the local day of [instant].
+String formatWeekdayLong(AppLocalizations l10n, DateTime instant) =>
+    l10n.weekdayLong(_weekdayKeys[instant.toLocal().weekday - 1]);
+
 /// `pn 29.09, 09:30`: how a booking reads on the card and in the sheet.
 String formatBooking(AppLocalizations l10n, DateTime instant) =>
     '${formatWeekday(l10n, instant)} ${formatDayMonth(instant)}, ${formatTime(instant)}';
