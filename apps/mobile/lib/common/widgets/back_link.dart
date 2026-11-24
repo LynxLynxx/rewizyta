@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
 /// "‹ Wstecz" in the app bar of a pushed screen. The design uses text and the

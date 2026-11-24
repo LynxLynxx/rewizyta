@@ -13,7 +13,7 @@ when you change the thing they describe.
 
 | Path | What | Toolchain |
 |---|---|---|
-| `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages, theme. | Flutter 3.47 / Dart 3.13, flutter_bloc, go_router, drift_flutter, supabase_flutter |
+| `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages, theme. | Flutter 3.50 / Dart 3.14, flutter_bloc, go_router, drift_flutter, supabase_flutter |
 | `packages/rewizyta_models` | Domain: Equatable entities, typed exceptions, pure rules (`nextDue`). Pure Dart; depends only on the `shared` leaf (`Optional`). | equatable |
 | `packages/rewizyta_repositories` | Data: drift `AppDatabase`, tables, DTOs, repository interfaces + impls, outbox. Pure Dart. | drift, json_serializable |
 | `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push and contacts. Pure Dart. | equatable, uuid |
@@ -29,7 +29,13 @@ when you change the thing they describe.
 Melos 8 with a pub workspace at the root: the app and every `packages/rewizyta_*`
 share one lockfile. The Jaspr site is **not** a workspace member (jaspr_builder
 pins an older `analyzer` than drift_dev needs); it is driven through the
-`sites:*` melos scripts. Don't try to add it to `workspace:` again.
+`sites:*` melos scripts. Don't try to add it to `workspace:` again. The same
+pin keeps the site on Dart 3.13 (CI uses 3.13.2): on Dart 3.14, the one Flutter
+3.50 bundles, its dependencies do not resolve (jaspr_builder 0.23 needs analyzer
+12, build_web_compilers for Dart 3.14 needs 13), so `melos bootstrap` (its
+`sites:get` hook) and `sites:test`, and with them `melos run check`, fail at
+version solving until Jaspr ships a builder on analyzer 13. The app and the
+packages are unaffected; the workspace part of bootstrap succeeds.
 
 ## Commands
 

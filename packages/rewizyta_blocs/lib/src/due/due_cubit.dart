@@ -66,21 +66,13 @@ class DueCubit(
         bookings == null) {
       return;
     }
-    final today = calendarDay(_now());
-    final byClient = <String, List<Equipment>>{};
-    for (final item in equipment) {
-      (byClient[item.clientId] ??= []).add(item);
-    }
-    final items = [
-      for (final client in clients)
-        ?DueListItemViewModel.fromDomain(
-          client,
-          equipment: byClient[client.id] ?? const [],
-          serviceTypes: serviceTypes,
-          today: today,
-          bookingAt: bookings[client.id]?.startsAt,
-        ),
-    ];
+    final items = DueListItemViewModel.listFrom(
+      clients,
+      equipment: equipment,
+      serviceTypes: serviceTypes,
+      bookings: bookings,
+      today: calendarDay(_now()),
+    );
     // Most overdue first, soonest first; [DueStatusViewModel.count] is days
     // past the date in the first group and days to it in the second.
     final overdue = items.where((item) => item.status.kind == DueStatusKind.overdue).toList()

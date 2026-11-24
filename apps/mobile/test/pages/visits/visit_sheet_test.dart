@@ -1,16 +1,24 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 import '../../helpers/pump_app.dart';
 
 class MockVisitFormCubit() extends MockCubit<VisitFormState> implements VisitFormCubit;
+
+/// Registers into the get_it instance that `Dependencies` resolves from;
+/// `register*` is protected to subclasses.
+class _TestDependencies() extends DependencyProvider {
+  void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
+}
 
 void main() {
   const chimney = ClientEquipmentViewModel(
@@ -190,5 +198,39 @@ void main() {
 
     expect(find.byType(VisitSheetView), findsNothing);
     expect(result, isTrue);
+  });
+
+  group('show', () {
+    setUp(() {
+      when(() => cubit.state).thenReturn(loaded);
+      when(
+        () => cubit.init('c1', appointmentId: 'a1'),
+      ).thenAnswer((_) async {});
+      _TestDependencies().factory<VisitFormCubit>(() => cubit);
+    });
+
+    tearDown(() => Dependencies.instance.reset);
+
+    testWidgets('opens on the root navigator and names the booking', (tester) async {
+      final nested = GlobalKey<NavigatorState>();
+      await tester.pumpApp(
+        Navigator(
+          key: nested,
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (context) => TextButton(
+              onPressed: () => VisitSheet.show(context, clientId: 'c1', appointmentId: 'a1'),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VisitSheetView), findsOneWidget);
+      // The nested navigator (a tab's) has nothing pushed on it.
+      expect(nested.currentState!.canPop(), isFalse);
+      verify(() => cubit.init('c1', appointmentId: 'a1')).called(1);
+    });
   });
 }

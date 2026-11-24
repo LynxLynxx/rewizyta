@@ -91,6 +91,55 @@ void main() {
     expect(build([equipment('e1', 's1', DateTime.utc(2027, 1, 4))]), isNull);
   });
 
+  group('listFrom', () {
+    final other = Client(id: 'c2', name: 'Ewa', createdAt: now, updatedAt: now);
+    final booking = Appointment(
+      id: 'a1',
+      clientId: 'c1',
+      startsAt: DateTime.utc(2026, 11, 5, 8),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    test('keeps the due clients in order, each with its own equipment and booking', () {
+      final items = DueListItemViewModel.listFrom(
+        [client, other],
+        equipment: [
+          equipment('e1', 's1', DateTime.utc(2026, 10, 30)),
+          Equipment(
+            id: 'e2',
+            clientId: 'c2',
+            serviceTypeId: 's2',
+            nextDueAt: DateTime.utc(2026, 11, 20),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ],
+        serviceTypes: [chimney, boiler],
+        bookings: {'c1': booking},
+        today: today,
+      );
+
+      expect(items.map((item) => item.id), ['c1', 'c2']);
+      expect(items.first.bookingAt, booking.startsAt);
+      expect(items.first.status.kind, DueStatusKind.overdue);
+      expect(items.last.bookingAt, isNull);
+      expect(items.last.subtitle(l10n), 'Kocioł');
+    });
+
+    test('drops clients with nothing due', () {
+      final items = DueListItemViewModel.listFrom(
+        [client, other],
+        equipment: [equipment('e1', 's1', DateTime.utc(2027, 6))],
+        serviceTypes: [chimney],
+        bookings: const {},
+        today: today,
+      );
+
+      expect(items, isEmpty);
+    });
+  });
+
   test('the subtitle drops what is unknown', () {
     const bare = DueListItemViewModel(
       id: 'c1',

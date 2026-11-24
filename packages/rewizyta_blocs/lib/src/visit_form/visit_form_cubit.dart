@@ -22,14 +22,18 @@ class VisitFormCubit(
 
   final DateTime Function() _now = now ?? DateTime.now;
   String? _clientId;
+  String? _appointmentId;
   Visit? _visit;
   List<Equipment> _equipment = const [];
   List<ServiceType> _serviceTypes = const [];
 
   /// A new visit, or with [visitId] the stored one. Its ticked items may name
   /// equipment deleted since; they have no chip and stay as they are.
-  Future<void> init(String clientId, {String? visitId}) async {
+  /// [appointmentId] names the booking a new visit closes (a stop on Dziś),
+  /// so it is marked done whatever date the visit gets.
+  Future<void> init(String clientId, {String? visitId, String? appointmentId}) async {
     _clientId = clientId;
+    _appointmentId = appointmentId;
     try {
       final equipment = await _equipmentService.findByClient(clientId);
       final serviceTypes = await _catalogService.watchServiceTypes().first;
@@ -85,7 +89,7 @@ class VisitFormCubit(
         equipmentIds: state.ticked,
         priceGrosze: parseMoney(state.price),
         note: state.note,
-        appointmentId: _visit?.appointmentId,
+        appointmentId: _visit?.appointmentId ?? _appointmentId,
       );
       if (isClosed) return;
       emit(state.copyWith(isSaving: false));
