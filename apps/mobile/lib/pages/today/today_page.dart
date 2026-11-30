@@ -38,6 +38,9 @@ class _TodayViewState()
   /// Back from the background after midnight, Dziś moves to the new today.
   late final AppLifecycleListener _lifecycle;
 
+  /// Dzień / Tydzień: view chrome, not cubit state.
+  var _view = _View.day;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +75,10 @@ class _TodayViewState()
     return BlocBuilder<TodayCubit, TodayState>(
       builder: (context, state) {
         final day = state.days.elementAtOrNull(state.selected);
+        final toggle = _ViewToggle(
+          view: _view,
+          onChanged: (view) => setState(() => _view = view),
+        );
         return Scaffold(
           appBar: AppBar(title: Text(context.l10n.todayTitle)),
           body: state.isLoading
@@ -79,9 +86,47 @@ class _TodayViewState()
               : day == null
               // A stream failed before the first week arrived; the toast says so.
               ? const SizedBox.shrink()
-              : _Day(state: state, day: day, onOpen: _openClient),
+              : switch (_view) {
+                  _View.day => _Day(state: state, day: day, toggle: toggle, onOpen: _openClient),
+                  _View.week => _Week(
+                    days: state.days,
+                    toggle: toggle,
+                    onSelect: (index) {
+                      context.read<TodayCubit>().selectDay(index);
+                      setState(() => _view = _View.day);
+                    },
+                  ),
+                },
         );
       },
+    );
+  }
+}
+
+enum _View() {
+  day,
+  week,
+}
+
+/// "Dzień | Tydzień", at the top of either view.
+class const _ViewToggle({
+  required final _View view,
+  required final ValueChanged<_View> onChanged,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+      child: SegmentedButton<_View>(
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(value: _View.day, label: Text(l10n.todayDayView)),
+          ButtonSegment(value: _View.week, label: Text(l10n.todayWeekView)),
+        ],
+        selected: {view},
+        onSelectionChanged: (selection) => onChanged(selection.single),
+      ),
     );
   }
 }
@@ -91,6 +136,7 @@ class _TodayViewState()
 class const _Day({
   required final TodayState state,
   required final TodayDayViewModel day,
+  required final Widget toggle,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
   @override
@@ -99,9 +145,9 @@ class const _Day({
     TodayCubit cubit() => context.read<TodayCubit>();
     final next = day.nextStop;
     return ReorderableListView(
+      // Only the handles start a drag, so a long press on a row does nothing.
       buildDefaultDragHandles: false,
-      // No drag handles yet, so nothing can start a drag.
-      onReorderItem: (_, _) {},
+      onReorderItem: (from, to) => cubit().moveStop(day.stops[from].appointmentId, to),
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,6 +161,7 @@ class const _Day({
               ),
             ),
           ),
+          toggle,
           _Strip(
             days: state.days,
             selected: state.selected,
@@ -140,11 +187,16 @@ class const _Day({
             )
           : null,
       children: [
-        for (final stop in day.stops)
+        for (final (index, stop) in day.stops.indexed)
           if (stop.appointmentId == next?.appointmentId)
-            _NextStopCard(key: ValueKey(stop.appointmentId), stop: stop, onOpen: onOpen)
+            _NextStopCard(
+              key: ValueKey(stop.appointmentId),
+              index: index,
+              stop: stop,
+              onOpen: onOpen,
+            )
           else
-            _StopRow(key: ValueKey(stop.appointmentId), stop: stop, onOpen: onOpen),
+            _StopRow(key: ValueKey(stop.appointmentId), index: index, stop: stop, onOpen: onOpen),
       ],
     );
   }
@@ -254,6 +306,7 @@ class const _OverdueBanner({required final int count}) extends StatelessWidget {
 /// "NASTĘPNA": today's first open stop, with what the technician does next.
 class const _NextStopCard({
   super.key,
+  required final int index,
   required final TodayStopViewModel stop,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
@@ -272,61 +325,71 @@ class const _NextStopCard({
         borderRadius: BorderRadius.circular(AppRadius.cardLarge),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onOpen(stop.clientId),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.todayNextStop.toUpperCase(),
-                style: context.textTheme.labelMedium?.copyWith(
-                  color: context.appColors.accentText,
-                  fontWeight: FontWeight.w600,
+      // The handle sits outside the tap target, so touching it never opens Klient.
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => onOpen(stop.clientId),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.todayNextStop.toUpperCase(),
+                      style: context.textTheme.labelMedium?.copyWith(
+                        color: context.appColors.accentText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      formatTime(stop.startsAt),
+                      style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
+                    ),
+                    Text(
+                      stop.name,
+                      style: context.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: context.textTheme.bodyMedium?.copyWith(
+                          color: context.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        if (phone != null)
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(minimumSize: compact),
+                            onPressed: () =>
+                                launchExternal(context, Uri(scheme: 'tel', path: phone)),
+                            child: Text(l10n.clientCall),
+                          ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(minimumSize: compact),
+                          onPressed: () => VisitSheet.show(
+                            context,
+                            clientId: stop.clientId,
+                            appointmentId: stop.appointmentId,
+                          ),
+                          child: Text(l10n.visitRecord),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                formatTime(stop.startsAt),
-                style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
-              ),
-              Text(
-                stop.name,
-                style: context.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle,
-                  style: context.textTheme.bodyMedium?.copyWith(
-                    color: context.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  if (phone != null)
-                    OutlinedButton(
-                      style: OutlinedButton.styleFrom(minimumSize: compact),
-                      onPressed: () => launchExternal(context, Uri(scheme: 'tel', path: phone)),
-                      child: Text(l10n.clientCall),
-                    ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: compact),
-                    onPressed: () => VisitSheet.show(
-                      context,
-                      clientId: stop.clientId,
-                      appointmentId: stop.appointmentId,
-                    ),
-                    child: Text(l10n.visitRecord),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
-        ),
+          _DragHandle(index: index),
+        ],
       ),
     );
   }
@@ -335,6 +398,7 @@ class const _NextStopCard({
 /// A stop that is not the card: time, name, "town · service", a status tag.
 class const _StopRow({
   super.key,
+  required final int index,
   required final TodayStopViewModel stop,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
@@ -378,57 +442,177 @@ class const _StopRow({
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: context.colorScheme.outlineVariant)),
       ),
-      child: InkWell(
-        onTap: () => onOpen(stop.clientId),
-        child: ConstrainedBox(
-          // A minimum, so the row grows with large text.
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 50),
-                  child: Text(
-                    formatTime(stop.startsAt),
-                    style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
+      // The handle sits outside the tap target, so touching it never opens Klient.
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => onOpen(stop.clientId),
+              child: ConstrainedBox(
+                // A minimum, so the row grows with large text.
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        stop.name,
-                        style: context.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 50),
+                        child: Text(
+                          formatTime(stop.startsAt),
+                          style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
                         ),
                       ),
-                      if (subtitle != null)
-                        Text(
-                          subtitle,
-                          style: context.textTheme.bodySmall?.copyWith(
-                            color: context.colorScheme.onSurfaceVariant,
-                          ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stop.name,
+                              style: context.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (subtitle != null)
+                              Text(
+                                subtitle,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            if (tagBox != null && stacked) ...[
+                              const SizedBox(height: AppSpacing.xs),
+                              tagBox,
+                            ],
+                          ],
                         ),
-                      if (tagBox != null && stacked) ...[
-                        const SizedBox(height: AppSpacing.xs),
+                      ),
+                      if (tagBox != null && !stacked) ...[
+                        const SizedBox(width: AppSpacing.sm),
                         tagBox,
                       ],
                     ],
                   ),
                 ),
-                if (tagBox != null && !stacked) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  tagBox,
-                ],
-              ],
+              ),
             ),
           ),
+          _DragHandle(index: index),
+        ],
+      ),
+    );
+  }
+}
+
+/// Starts a drag on touch, with no long press. Screen readers reorder through
+/// the list's own move actions, so the icon carries no label.
+class const _DragHandle({required final int index}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return ReorderableDragStartListener(
+      index: index,
+      child: SizedBox.square(
+        dimension: 48,
+        child: Icon(Icons.drag_handle, color: context.colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+/// Tydzień: a card per day of the strip; a tap opens that day in Dzień.
+class const _Week({
+  required final List<TodayDayViewModel> days,
+  required final Widget toggle,
+  required final ValueChanged<int> onSelect,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      children: [
+        toggle,
+        for (final (index, day) in days.indexed) _WeekCard(day: day, onTap: () => onSelect(index)),
+      ],
+    );
+  }
+}
+
+/// "wt 25.11 … 2 wiz." (today's header highlighted), then time and
+/// "name · town" per stop.
+class const _WeekCard({
+  required final TodayDayViewModel day,
+  required final VoidCallback onTap,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = context.textTheme.bodyMedium?.copyWith(
+      color: context.colorScheme.onSurfaceVariant,
+    );
+    return Card(
+      margin: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ColoredBox(
+              color: day.isToday ? context.appColors.selectedBackground : Colors.transparent,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${day.weekday(l10n)} ${day.dayMonth}',
+                        style: context.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      day.stops.isEmpty
+                          ? l10n.todayWeekFree
+                          : l10n.todayWeekCount(day.stops.length),
+                      style: muted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            for (final stop in day.stops)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 50),
+                      child: Text(
+                        formatTime(stop.startsAt),
+                        style: muted?.copyWith(fontFamily: AppFonts.mono),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        [stop.name, ?stop.town].join(' · '),
+                        style: context.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );

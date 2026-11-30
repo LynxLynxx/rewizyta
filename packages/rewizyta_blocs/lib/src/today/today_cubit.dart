@@ -73,6 +73,36 @@ class TodayCubit(
     }
   }
 
+  /// Drag-and-drop on the selected day: [appointmentId] goes to [to], an index
+  /// counted after its removal (what `onReorderItem` passes).
+  Future<void> moveStop(String appointmentId, int to) async {
+    final index = state.selected;
+    final plans = _plans;
+    // Null between refreshDay and the new week's first emission.
+    if (plans == null || index >= plans.length) return;
+    final plan = plans[index];
+    final stops = [...plan.stops];
+    final from = stops.indexWhere((stop) => stop.appointment.id == appointmentId);
+    if (from < 0) return;
+    stops.insert(to, stops.removeAt(from));
+    final day = _dayAt(index);
+    final moved = [...plans]..[index] = DayPlan(stops: stops, settings: plan.settings);
+    // Shown before the write, so the dropped row does not snap back.
+    _plans = moved;
+    _emitState();
+    try {
+      await _dayPlanService.reorder(day, [for (final stop in stops) stop.appointment.id]);
+    } on Exception catch (error) {
+      if (isClosed) return;
+      // A database emission since then is already the stored order.
+      if (identical(_plans, moved)) {
+        _plans = plans;
+        _emitState();
+      }
+      emitError(LocalizedException.create(error));
+    }
+  }
+
   /// The "Cofnij" after a client is deleted on a card opened from Dziś.
   Future<void> restoreClient(String id) async {
     try {

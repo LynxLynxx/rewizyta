@@ -55,7 +55,10 @@ void main() {
     for (var i = 0; i < 7; i++) DayPlan.of(stops[i] ?? const [], settings),
   ];
 
-  setUpAll(() => registerFallbackValue(DateTime(0)));
+  setUpAll(() {
+    registerFallbackValue(DateTime(0));
+    registerFallbackValue(<String>[]);
+  });
 
   late MockDayPlanService dayPlanService;
   late MockClientsService clientsService;
@@ -261,6 +264,98 @@ void main() {
 
     expect(errors.single, isA<LocalizedException>());
     expect(signals, isEmpty);
+  });
+
+  group('moveStop', () {
+    final abc = week({
+      1: [stop('a'), stop('b'), stop('c')],
+    });
+    List<String> shown(TodayCubit cubit) => [
+      for (final stop in cubit.state.days[1].stops) stop.appointmentId,
+    ];
+
+    /// The cubit on tomorrow, with `a, b, c` loaded.
+    Future<TodayCubit> loaded() async {
+      final cubit = build()..init();
+      addTearDown(cubit.close);
+      addRest();
+      days.add(abc);
+      await Future<void>.delayed(Duration.zero);
+      cubit.selectDay(1);
+      return cubit;
+    }
+
+    test('shows the new order before the write completes, then sends all of it', () async {
+      final write = Completer<void>();
+      when(() => dayPlanService.reorder(any(), any())).thenAnswer((_) => write.future);
+      final cubit = await loaded();
+
+      final move = cubit.moveStop('a', 1);
+
+      expect(shown(cubit), ['b', 'a', 'c']);
+      verify(() => dayPlanService.reorder(tomorrow, ['b', 'a', 'c'])).called(1);
+      write.complete();
+      await move;
+      expect(shown(cubit), ['b', 'a', 'c']);
+    });
+
+    test('ignores an unknown id', () async {
+      final cubit = await loaded();
+      final before = cubit.state;
+
+      await cubit.moveStop('x', 0);
+
+      expect(cubit.state, before);
+      verifyNever(() => dayPlanService.reorder(any(), any()));
+    });
+
+    test('does nothing before the week arrives', () async {
+      final cubit = build()..init();
+      addTearDown(cubit.close);
+
+      await cubit.moveStop('a', 1);
+
+      expect(cubit.state, const TodayState());
+      verifyNever(() => dayPlanService.reorder(any(), any()));
+    });
+
+    test('a failing write puts the old order back and goes to the error channel', () async {
+      when(
+        () => dayPlanService.reorder(any(), any()),
+      ).thenAnswer((_) async => throw const AppointmentNotFoundException('a'));
+      final cubit = await loaded();
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+
+      await cubit.moveStop('a', 2);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(shown(cubit), ['a', 'b', 'c']);
+      expect(errors.single, isA<LocalizedException>());
+    });
+
+    test('a failing write keeps a database emission that arrived meanwhile', () async {
+      final write = Completer<void>();
+      when(() => dayPlanService.reorder(any(), any())).thenAnswer((_) => write.future);
+      final cubit = await loaded();
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+
+      final move = cubit.moveStop('a', 2);
+      // As stored, not re-sorted: the order another device wrote.
+      days.add(
+        [...abc]..[1] = DayPlan(stops: [stop('c'), stop('b'), stop('a')], settings: settings),
+      );
+      await Future<void>.delayed(Duration.zero);
+      write.completeError(const AppointmentNotFoundException('a'));
+      await move;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(shown(cubit), ['c', 'b', 'a']);
+      expect(errors.single, isA<LocalizedException>());
+    });
   });
 
   test('restoreClient undoes a delete through the service', () async {

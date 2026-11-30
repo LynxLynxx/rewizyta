@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/theme/app_colors.dart';
 import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/pages/today/today_page.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
@@ -378,7 +379,9 @@ void main() {
 
       final tag = tester.getRect(find.text('zrobione'));
       expect(tag.left, greaterThan(tester.getRect(find.textContaining('Przegląd')).right));
-      expect(tag.right, closeTo(360 - AppSpacing.md - AppSpacing.sm, 1));
+      // The row's padding and the tag's own end padding before the drag handle.
+      final handle = tester.getRect(find.byType(ReorderableDragStartListener));
+      expect(tag.right, closeTo(handle.left - AppSpacing.md - AppSpacing.sm, 1));
     });
 
     testWidgets('a tap opens the client, and a delete there offers Cofnij', (tester) async {
@@ -396,6 +399,65 @@ void main() {
       expect(find.text('Usunięto klienta.'), findsOneWidget);
       await tester.tap(find.text('Cofnij'));
       verify(() => cubit.restoreClient('c1')).called(1);
+    });
+  });
+
+  group('drag', () {
+    final threeTomorrow = day([stop('1'), stop('2', hour: 10), stop('3', hour: 11)], on: tomorrow);
+
+    setUp(() => when(() => cubit.moveStop(any(), any())).thenAnswer((_) async {}));
+
+    /// Presses at [from], waits [hold], then moves 50 px down in steps: past
+    /// the next row's middle, short of the one after it.
+    Future<void> dragDown(WidgetTester tester, Finder from, {Duration hold = Duration.zero}) async {
+      final gesture = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(hold);
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('every stop has a handle, the card included, and no long-press one', (
+      tester,
+    ) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsOneWidget);
+      expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
+      expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
+    });
+
+    testWidgets('a handle drag moves the stop through the cubit', (tester) async {
+      showing([threeTomorrow]);
+
+      await tester.pumpApp(subject());
+      await dragDown(tester, find.byIcon(Icons.drag_handle).first);
+
+      verify(() => cubit.moveStop('a1', 1)).called(1);
+    });
+
+    testWidgets('a long press on a row does not start a drag', (tester) async {
+      showing([threeTomorrow]);
+
+      await tester.pumpApp(subject());
+      await dragDown(tester, find.text('Klient 1'), hold: const Duration(seconds: 1));
+
+      verifyNever(() => cubit.moveStop(any(), any()));
+    });
+
+    testWidgets('touching a handle does not open the client', (tester) async {
+      showing([threeTomorrow]);
+
+      final router = await pumpRouted(tester);
+      await tester.tap(find.byIcon(Icons.drag_handle).first);
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, const TodayRoute().location);
     });
   });
 
@@ -455,49 +517,120 @@ void main() {
     });
   });
 
-  testWidgets('fits a phone at 200% text', (tester) async {
-    tester.view
-      ..physicalSize = const Size(360, 640)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    showing(
-      [
-        day(
-          [
-            stop('1', status: AppointmentStatus.done),
-            stop('2', hour: 10, phone: '+48601234567'),
-            stop('3', hour: 11, status: AppointmentStatus.noShow),
-          ],
-          canOptimise: true,
-        ),
-        for (var i = 1; i < 7; i++) day([stop('x$i')], on: today.add(Duration(days: i))),
-      ],
-      overdueUnbooked: 12,
-    );
+  group('Tydzień', () {
+    testWidgets('shows a card per day with its count or wolne, and its stops', (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
-        ),
-        home: subject(),
-      ),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
 
-    // The list builds lazily: scroll to the card and the footer to lay them out.
-    final list = find
-        .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
-        .first;
-    for (final text in ['NASTĘPNA', 'Ułóż trasę najkrócej']) {
-      await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);
+      expect(find.text('wt 24.11'), findsOneWidget);
+      expect(find.text('2 wiz.'), findsOneWidget);
+      expect(find.text('Klient 1 · Nysa'), findsOneWidget);
+      expect(find.text('11:00'), findsOneWidget);
+      expect(find.text('śr 25.11'), findsOneWidget);
+      expect(find.text('wolne'), findsOneWidget);
+      // Dzień's strip and card are gone.
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('NASTĘPNA'), findsNothing);
+    });
+
+    testWidgets('a card tap selects that day and goes back to Dzień', (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+      await tester.tap(find.text('śr 25.11'));
+      await tester.pump();
+
+      verify(() => cubit.selectDay(1)).called(1);
+      expect(find.text('wolne'), findsNothing);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+    });
+
+    testWidgets("highlights today's header", (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+
+      Color? header(String label) => tester
+          .widget<ColoredBox>(
+            find.ancestor(of: find.text(label), matching: find.byType(ColoredBox)).first,
+          )
+          .color;
+      final selected = AppTheme.light().extension<AppColors>()!.selectedBackground;
+      expect(header('wt 24.11'), selected);
+      expect(header('śr 25.11'), isNot(selected));
+    });
+  });
+
+  group('fits a phone at 200% text', () {
+    /// A full week on a 360 × 640 screen at 200% text.
+    Future<void> pumpLargeText(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      showing(
+        [
+          day(
+            [
+              stop('1', status: AppointmentStatus.done),
+              stop('2', hour: 10, phone: '+48601234567'),
+              stop('3', hour: 11, status: AppointmentStatus.noShow),
+            ],
+            canOptimise: true,
+          ),
+          for (var i = 1; i < 7; i++) day([stop('x$i')], on: today.add(Duration(days: i))),
+        ],
+        overdueUnbooked: 12,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: subject(),
+        ),
+      );
+      await tester.pump();
       expect(tester.takeException(), isNull);
     }
+
+    testWidgets('on Dzień', (tester) async {
+      await pumpLargeText(tester);
+
+      // The list builds lazily: scroll to the card and the footer to lay them out.
+      final list = find
+          .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
+          .first;
+      for (final text in ['NASTĘPNA', 'Ułóż trasę najkrócej']) {
+        await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('on Tydzień', (tester) async {
+      await pumpLargeText(tester);
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      final week = find
+          .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(find.text('Klient x6 · Nysa'), 200, scrollable: week);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('a resume asks the cubit to check the date', (tester) async {

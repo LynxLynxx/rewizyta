@@ -327,6 +327,27 @@
   "@todayRouteOptimised": {
     "description": "Toast after 'Ułóż trasę najkrócej' reordered the day."
   },
+  "todayDayView": "Dzień",
+  "@todayDayView": {
+    "description": "Segment on Dziś that shows the selected day's stops."
+  },
+  "todayWeekView": "Tydzień",
+  "@todayWeekView": {
+    "description": "Segment on Dziś that shows the seven days as cards."
+  },
+  "todayWeekCount": "{count} wiz.",
+  "@todayWeekCount": {
+    "description": "In a Tydzień card's header on Dziś: visits booked that day. 'wiz.' is an abbreviation and does not change with the count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "todayWeekFree": "wolne",
+  "@todayWeekFree": {
+    "description": "In a Tydzień card's header on Dziś: nothing booked that day."
+  },
   "dueTitle": "Terminy",
   "@dueTitle": {
     "description": "App bar title of the due list, and its tab in the bottom navigation."

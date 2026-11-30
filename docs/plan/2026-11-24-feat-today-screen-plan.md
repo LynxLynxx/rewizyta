@@ -446,7 +446,8 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 3: Tydzień
 
-- **Status:** Not started
+- **Status:** Done (new strings `todayDayView`, `todayWeekView`, `todayWeekCount`,
+  `todayWeekFree`; "{n} wiz." / "wolne" are their own keys, not the booking sheet's)
 - **Scope:** Adds the Dzień / Tydzień toggle (view state) and the 7 day cards;
   a card tap selects that day in Dzień.
 - **Files touched:** `today_page.dart`, `today_page_test.dart`, `app_pl.arb`
@@ -458,7 +459,9 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 4: Drag-and-drop
 
-- **Status:** Not started
+- **Status:** Done (each handle sits outside its stop's tap target, so touching
+  it never opens Klient; `moveStop` puts the old order back on failure only if no
+  database emission arrived in between)
 - **Scope:** Adds a handle on every stop, `buildDefaultDragHandles: false`,
   `onReorderItem`, and `TodayCubit.moveStop` (an optimistic emit, then
   `DayPlanService.reorder`).
