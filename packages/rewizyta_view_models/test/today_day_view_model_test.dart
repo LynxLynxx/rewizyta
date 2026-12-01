@@ -85,6 +85,16 @@ void main() {
     expect(build(const []).isAllDone, isFalse);
   });
 
+  test('is not all done when every stop was a no-show', () {
+    final vm = build([
+      stop('a', 9, status: AppointmentStatus.noShow),
+      stop('b', 10, status: AppointmentStatus.noShow),
+    ]);
+
+    expect(vm.nextStop, isNull);
+    expect(vm.isAllDone, isFalse);
+  });
+
   test('can optimise only when the order would change', () {
     expect(build([stop('a', 9), stop('b', 10)]).canOptimise, isFalse);
     expect(

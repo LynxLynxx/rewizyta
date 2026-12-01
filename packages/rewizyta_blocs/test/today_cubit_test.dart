@@ -326,6 +326,19 @@ void main() {
       expect(shown(cubit), ['b', 'a', 'c']);
     });
 
+    test('a drop past the end of a list that shrank meanwhile goes last', () async {
+      when(() => dayPlanService.reorder(any(), any())).thenAnswer((_) async {});
+      final cubit = await loaded();
+      // A sync cancels c after the drag started on three rows.
+      days.add([...abc]..[1] = DayPlan.of([stop('a'), stop('b')], settings));
+      await Future<void>.delayed(Duration.zero);
+
+      await cubit.moveStop('a', 2);
+
+      expect(shown(cubit), ['b', 'a']);
+      verify(() => dayPlanService.reorder(tomorrow, ['b', 'a'])).called(1);
+    });
+
     test('ignores an unknown id', () async {
       final cubit = await loaded();
       final before = cubit.state;
@@ -530,6 +543,9 @@ void main() {
       now = DateTime(2026, 11, 25, 6);
       cubit.refreshDay();
       expect(cubit.state.selected, 0);
+      // Yesterday's week doesn't stay on screen as today's.
+      expect(cubit.state.days, isEmpty);
+      expect(cubit.state.isLoading, isTrue);
       nextDays.add(
         week({
           0: [stop('new')],

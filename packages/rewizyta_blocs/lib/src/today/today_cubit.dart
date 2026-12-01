@@ -84,7 +84,9 @@ class TodayCubit(
     final stops = [...plan.stops];
     final from = stops.indexWhere((stop) => stop.appointment.id == appointmentId);
     if (from < 0) return;
-    stops.insert(to, stops.removeAt(from));
+    final moving = stops.removeAt(from);
+    // [to] counts the rows on screen; an emission since then may have fewer.
+    stops.insert(to.clamp(0, stops.length), moving);
     final day = _dayAt(index);
     final moved = [...plans]..[index] = DayPlan(stops: stops, settings: plan.settings);
     // Shown before the write, so the dropped row does not snap back.
@@ -134,7 +136,8 @@ class TodayCubit(
     if (today == _today) return;
     _today = today;
     _plans = null;
-    emit(state.copyWith(selected: 0));
+    // Yesterday's week would show yesterday as today until the new one arrives.
+    emit(state.copyWith(days: const [], selected: 0, isLoading: true));
     _watchDays();
   }
 

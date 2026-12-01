@@ -46,8 +46,9 @@ final class const TodayDayViewModel({
   TodayStopViewModel? get nextStop =>
       isToday ? stops.where((stop) => stop.status == TodayStopStatus.planned).firstOrNull : null;
 
-  /// Today had stops and none is left planned.
-  bool get isAllDone => isToday && stops.isNotEmpty && nextStop == null;
+  /// Today had a visit done and no stop is left planned, so a day of only
+  /// no-shows doesn't say "Wszystko zrobione.".
+  bool get isAllDone => isToday && doneCount > 0 && nextStop == null;
 
   /// `25.11`.
   String get dayMonth => formatDayMonth(_localDay);
