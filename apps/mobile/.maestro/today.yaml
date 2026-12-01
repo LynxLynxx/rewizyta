@@ -1,0 +1,55 @@
+# Dziś in docs/APP_FLOW.md: the start screen is free, a client booked for
+# tomorrow shows on tomorrow's chip, as a row on that day and on Tydzień.
+# Starts from an empty database.
+# ASCII input only: Maestro's Android driver cannot type Polish letters.
+# Booking offers only future hours, so a run can't put a stop on today; the
+# next-stop card (Zapisz wizytę, Nie było klienta), drag and "Ułóż trasę" are
+# covered by widget tests. Tomorrow, the second day chip of the booking
+# sheet, always has its whole grid (see booking.yaml).
+# A strip chip reads "{weekday} {dd.MM}, {n} wizyt…", so it is matched without
+# the date. A row, a week card and the toggle's segments read as merged nodes,
+# hence the .* around the name, the count and "Tydzień".
+appId: org.rsapps.rewizyta
+name: Today - a booking for tomorrow on the strip, the day and the week
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Wolne."
+    timeout: 30000
+- assertVisible: "Otwórz terminy"
+
+# A client booked for tomorrow's first hour
+- tapOn: "(?s)Klienci.*"
+- tapOn: "Dodaj klienta"
+- tapOn: "(?s)Imię i nazwisko albo nazwa.*"
+- inputText: "Jan Kowalski"
+- tapOn: "(?s)Telefon.*"
+- inputText: "601234567"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "Zapisz klienta"
+- tapOn: "Zapisz klienta"
+- assertVisible: "Jan Kowalski"
+- tapOn: "Umów termin"
+- tapOn:
+    text: "(?s).*wolne.*"
+    index: 1
+- tapOn: "\\d\\d:00"
+- tapOn: "(?s)Umów na.*"
+- assertVisible: "Umówiono wizytę."
+
+# The card covers the tab bar (root navigator): back to the list, then Dziś
+- back
+- tapOn: "(?s)Dziś.*"
+- assertVisible: "Wolne."
+
+# Tomorrow's chip has the visit; selecting it shows the row
+- tapOn: "(?s).*, 1 wizyt.*"
+- assertVisible: "(?s).*Jan Kowalski.*"
+- assertNotVisible: "Wolne."
+
+# Tydzień: tomorrow's card lists the client
+- tapOn: "(?s).*Tydzień.*"
+- assertVisible: "(?s).*1 wiz\\..*"
+- assertVisible: "(?s).*Jan Kowalski.*"

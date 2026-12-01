@@ -10,7 +10,6 @@ import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta/router/routes/routing/due_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Dziś: the start screen, the selected day's stops in route order.
@@ -56,13 +55,17 @@ class _TodayViewState()
   @override
   void handleSignal(TodaySignal signal) {
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(switch (signal) {
-          RouteOptimised() => l10n.todayRouteOptimised,
-        }),
+    final cubit = context.read<TodayCubit>();
+    ScaffoldMessenger.of(context).showSnackBar(switch (signal) {
+      RouteOptimised() => SnackBar(content: Text(l10n.todayRouteOptimised)),
+      NoShowMarked(:final appointmentId) => SnackBar(
+        content: Text(l10n.todayNoShowMarked),
+        action: SnackBarAction(
+          label: l10n.undo,
+          onPressed: () => cubit.undoNoShow(appointmentId),
+        ),
       ),
-    );
+    });
   }
 
   Future<void> _openClient(String id) {
@@ -84,8 +87,8 @@ class _TodayViewState()
           body: state.isLoading
               ? const Center(child: CircularProgressIndicator())
               : day == null
-              // A stream failed before the first week arrived; the toast says so.
-              ? const SizedBox.shrink()
+              // A stream failed before the first week arrived; the toast says why.
+              ? _Empty(text: context.l10n.todayLoadFailed)
               : switch (_view) {
                   _View.day => _Day(state: state, day: day, toggle: toggle, onOpen: _openClient),
                   _View.week => _Week(
@@ -176,7 +179,7 @@ class const _Day({
         ],
       ),
       footer: day.stops.isEmpty
-          ? const _Empty()
+          ? _Empty(text: l10n.todayEmpty)
           : day.canOptimise
           ? Padding(
               padding: const EdgeInsets.all(AppSpacing.md),
@@ -381,6 +384,12 @@ class const _NextStopCard({
                           ),
                           child: Text(l10n.visitRecord),
                         ),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(minimumSize: compact),
+                          onPressed: () =>
+                              context.read<TodayCubit>().markNoShow(stop.appointmentId),
+                          child: Text(l10n.todayNoShow),
+                        ),
                       ],
                     ),
                   ],
@@ -408,13 +417,13 @@ class const _StopRow({
     final colors = context.appColors;
     final subtitle = stop.subtitle(l10n);
     final tag = switch (stop.status) {
-      AppointmentStatus.done => (l10n.todayDoneTag, colors.doneBackground, colors.doneForeground),
-      AppointmentStatus.noShow => (
+      TodayStopStatus.done => (l10n.todayDoneTag, colors.doneBackground, colors.doneForeground),
+      TodayStopStatus.noShow => (
         l10n.todayNoShowTag,
         colors.laterBackground,
         colors.laterForeground,
       ),
-      AppointmentStatus.planned || AppointmentStatus.cancelled => null,
+      TodayStopStatus.planned => null,
     };
     final tagBox = switch (tag) {
       (final text, final background, final foreground) => DecoratedBox(
@@ -560,8 +569,10 @@ class const _WeekCard({
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ColoredBox(
-              color: day.isToday ? context.appColors.selectedBackground : Colors.transparent,
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: day.isToday ? context.appColors.selectedBackground : null,
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
@@ -619,8 +630,8 @@ class const _WeekCard({
   }
 }
 
-/// "Wolne." and the way to Terminy.
-class const _Empty() extends StatelessWidget {
+/// "Wolne." (or why the day is missing) and the way to Terminy.
+class const _Empty({required final String text}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -628,7 +639,7 @@ class const _Empty() extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         children: [
-          Text(l10n.todayEmpty, style: context.textTheme.bodyLarge),
+          Text(text, style: context.textTheme.bodyLarge, textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.md),
           OutlinedButton(
             onPressed: () => const DueRoute().go(context),

@@ -103,6 +103,18 @@ class TodayCubit(
     }
   }
 
+  /// "Nie było klienta" on the card. The stop keeps its slot.
+  Future<void> markNoShow(String appointmentId) async {
+    if (await _setStatus(appointmentId, AppointmentStatus.noShow)) {
+      emitSignal(NoShowMarked(appointmentId));
+    }
+  }
+
+  /// The "Cofnij" after [markNoShow]: [appointmentId] is planned again.
+  Future<void> undoNoShow(String appointmentId) async {
+    await _setStatus(appointmentId, AppointmentStatus.planned);
+  }
+
   /// The "Cofnij" after a client is deleted on a card opened from Dziś.
   Future<void> restoreClient(String id) async {
     try {
@@ -124,6 +136,18 @@ class TodayCubit(
     _plans = null;
     emit(state.copyWith(selected: 0));
     _watchDays();
+  }
+
+  /// False when the write failed (the error is out) or the cubit closed.
+  Future<bool> _setStatus(String appointmentId, AppointmentStatus status) async {
+    try {
+      await _appointmentsService.setStatus(appointmentId, status);
+      return !isClosed;
+    } on Exception catch (error) {
+      if (isClosed) return false;
+      emitError(LocalizedException.create(error));
+      return false;
+    }
   }
 
   void _watchDays() {

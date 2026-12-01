@@ -3,6 +3,14 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/src/catalog/service_type_view_model.dart';
 
+/// Where a stop stands on Dziś. Cancelled stops never get here: `DayPlan.of`
+/// drops them.
+enum TodayStopStatus() {
+  planned,
+  done,
+  noShow,
+}
+
 /// One stop of a day on Dziś: a row, or the next-stop card.
 final class const TodayStopViewModel({
   required final String appointmentId,
@@ -11,7 +19,7 @@ final class const TodayStopViewModel({
 
   /// UTC.
   required final DateTime startsAt,
-  required final AppointmentStatus status,
+  required final TodayStopStatus status,
   final String? town,
 
   /// E.164, for "Zadzwoń"; null hides it.
@@ -33,7 +41,11 @@ final class const TodayStopViewModel({
       clientId: stop.client.id,
       name: stop.client.name,
       startsAt: stop.appointment.startsAt,
-      status: stop.appointment.status,
+      status: switch (stop.appointment.status) {
+        AppointmentStatus.done => TodayStopStatus.done,
+        AppointmentStatus.noShow => TodayStopStatus.noShow,
+        AppointmentStatus.planned || AppointmentStatus.cancelled => TodayStopStatus.planned,
+      },
       town: stop.client.town,
       phone: stop.client.phone,
       services: [

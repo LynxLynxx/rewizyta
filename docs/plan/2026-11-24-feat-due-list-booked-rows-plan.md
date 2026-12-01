@@ -110,7 +110,9 @@ Wrap(
   as on the card.
 - **A booking earlier today that has passed still shows**, because the visit may
   not be recorded yet. A planned appointment from an earlier day doesn't show.
-  The no-show control on Dziś will clean those up.
+  The no-show control on Dziś will clean those up. (Withdrawn 2026-11-30:
+  Dziś shows no past days, so those bookings stay planned; see the today-screen
+  plan, "Past bookings stay stale".)
 
 ## Technical Considerations
 

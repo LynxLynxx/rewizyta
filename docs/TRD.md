@@ -182,8 +182,10 @@ Planning is on the phone, from the profile's settings, with no paid API:
   defaults suit a chimney sweep (8 slots of 60 minutes, 40 km/h); a boiler
   technician sets 4 slots of 120 minutes. Until `profiles` reaches the phone
   (M5) and gets an editor (M7) the planner uses the schema defaults
-  (`PlannerSettings()`, with the slot length since booking reads it and
-  without route mode until the Today screen does).
+  (`PlannerSettings()`, with the slot length since booking reads it). There
+  is no route-mode field yet: Dziś never reorders on its own, a drag writes
+  `route_position` and "Ułóż trasę najkrócej" overwrites it on demand, which
+  covers both modes below until M7 needs a setting.
 - **Capacity.** A day has `slots_per_day` slots, taken by planned, done and
   no-show appointments (cancelled ones neither take a slot nor appear); booking
   shows how many are left and refuses (with an override) when the day is full
@@ -208,7 +210,10 @@ Planning is on the phone, from the profile's settings, with no paid API:
   per local day), only for rows whose position changes and nothing when the
   order would not change. `manual` mode keeps the technician's drag-and-drop
   order and only shows the distances. "Optimise" can always be re-run; it
-  never moves a fixed appointment.
+  never moves a fixed appointment. Until the phone reads `route_mode` (M7),
+  Dziś behaves as `manual` plus the button: nothing reorders on its own, a
+  drag writes the order, and "Ułóż trasę najkrócej" runs `nearest_neighbour`
+  on demand.
 - **Proposals.** When booking a due client, the planner suggests the days in
   the next two weeks with a free slot whose existing stops are closest to
   the client, so the technician clusters a village on one day.

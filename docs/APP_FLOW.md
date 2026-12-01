@@ -24,10 +24,11 @@ and handoff notes in the git-ignored `docs/private/design/`; looks, tokens and
 the places where it disagrees with the other docs in `DESIGN_BRIEF.md`). Its
 copy is final; take strings from it.
 
-Status today (2026-11-04): Klienci (search, Polish order, status tags), Klient
-(`/clients/:id`: name, address, phone, status, equipment, note, edit, delete
-with "Cofnij") and Nowy klient / edycja (`/clients/new`, `/clients/:id/edit`,
-with equipment rows) exist, with no tab bar and no other tab yet. Everything
+Status today (2026-11-30): the tab bar has Dziś (the start screen: Dzień with
+the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
+no km figures or Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient
+/ edycja, the visit sheet and the booking sheet exist; see
+`IMPLEMENTATION_PLAN.md` for what each still lacks. Everything
 else here is the target for the MVP milestones M2–M7 and V1, and changes when
 a milestone decides otherwise; update this file when it does.
 
@@ -77,7 +78,7 @@ their sheets cover the bar.
 |---|---|---|---|---|
 | Logowanie | `/sign-in` | Gate | Sign in, create account, reset password | M5 |
 | Pierwsze uruchomienie | `/onboarding` | Gate, Więcej | Four steps with orange progress bars; profile and trades, then where the clients come from (Z kontaktów w telefonie / Z pliku Excel / Wpiszę ręcznie), promo code, notification permission. "Pomiń" on the first step | M7 |
-| Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę); the rest of the day as rows (time, name, town · service, "zrobione" or "{km} km"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
+| Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione" or "{km} km"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
 | Dziś – Tydzień | `/today` (toggle) | Dziś | One card per day: "{n} · {km} km" or "wolne", rows of time + "name · town" | M4 |
 | Terminy | `/due` | Tab | "{n} klientów do obsłużenia · SMS-y idą same"; groups "PO TERMINIE" and "NAJBLIŻSZE 60 DNI"; each row a status tag plus "umówiony pn 29.09, 09:30" or the SMS status, an "Umów termin" button ("Zmień termin" once booked) that opens the booking sheet over the list, and a round "Dzwoń" button | M3 |
 | Klienci | `/clients` | Tab | Count; "Dodaj klienta"; search "Nazwisko, miejscowość, telefon" (digits match without spaces); list by name in Polish order with status tags | M2 |
@@ -135,7 +136,7 @@ each path is a budget: a change that adds a step needs a reason.
   it goes out "gdy wróci zasięg". Actions that need the server (buy, export, delete account, promo code) say
   "Wymaga internetu" and stay disabled until online.
 - **Empty states.** Every list has one that says what to do next ("Dodaj
-  pierwszego klienta", "Na dziś nic – zobacz Terminy").
+  pierwszego klienta", "Wolne." + "Otwórz terminy").
 - **Toasts** sit at the bottom, ink with paper text, for 3.4 s. Errors reach
   them through `ErrorHandlerStateMixin`, confirmations ("Zapisano", "Trasa
   ułożona") through `SignalHandlerStateMixin`; field errors are inline.

@@ -58,6 +58,7 @@ void main() {
   setUpAll(() {
     registerFallbackValue(DateTime(0));
     registerFallbackValue(<String>[]);
+    registerFallbackValue(AppointmentStatus.planned);
   });
 
   late MockDayPlanService dayPlanService;
@@ -128,8 +129,34 @@ void main() {
     unawaited(cubit.close());
   });
 
+  group('waits for all five streams', () {
+    final feeds = <String, void Function()>{
+      'plans': () => days.add(week()),
+      'clients': () => clients.add(const []),
+      'equipment': () => equipment.add(const []),
+      'service types': () => serviceTypes.add(const []),
+      'bookings': () => bookings.add(const {}),
+    };
+    for (final last in feeds.keys) {
+      test('stays loading until the $last stream arrives', () async {
+        final cubit = build()..init();
+        addTearDown(cubit.close);
+        for (final MapEntry(:key, :value) in feeds.entries) {
+          if (key != last) value();
+        }
+        await Future<void>.delayed(Duration.zero);
+        expect(cubit.state.isLoading, isTrue);
+
+        feeds[last]!();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(cubit.state.isLoading, isFalse);
+      });
+    }
+  });
+
   blocTest<TodayCubit, TodayState>(
-    'waits for all five streams, then dates the days from today by index',
+    'dates the days from today by index',
     build: build,
     act: (cubit) async {
       cubit.init();
@@ -354,6 +381,74 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(shown(cubit), ['c', 'b', 'a']);
+      expect(errors.single, isA<LocalizedException>());
+    });
+  });
+
+  group('no-show', () {
+    test('markNoShow writes no-show and signals the stop', () async {
+      when(
+        () => appointmentsService.setStatus('a', AppointmentStatus.noShow),
+      ).thenAnswer((_) async {});
+      final cubit = build();
+      addTearDown(cubit.close);
+      final signals = <TodaySignal>[];
+      final sub = cubit.signalStream.listen(signals.add);
+      addTearDown(sub.cancel);
+
+      await cubit.markNoShow('a');
+      await Future<void>.delayed(Duration.zero);
+
+      verify(() => appointmentsService.setStatus('a', AppointmentStatus.noShow)).called(1);
+      expect(signals, [const NoShowMarked('a')]);
+    });
+
+    test('after two marks, the first undo plans the first stop again', () async {
+      when(() => appointmentsService.setStatus(any(), any())).thenAnswer((_) async {});
+      final cubit = build();
+      addTearDown(cubit.close);
+
+      await cubit.markNoShow('a');
+      await cubit.markNoShow('b');
+      await cubit.undoNoShow('a');
+
+      verify(() => appointmentsService.setStatus('a', AppointmentStatus.planned)).called(1);
+      verifyNever(() => appointmentsService.setStatus('b', AppointmentStatus.planned));
+    });
+
+    test('a failing mark goes to the error channel and signals nothing', () async {
+      when(
+        () => appointmentsService.setStatus('x', AppointmentStatus.noShow),
+      ).thenThrow(const AppointmentNotFoundException('x'));
+      final cubit = build();
+      addTearDown(cubit.close);
+      final errors = <Object>[];
+      final signals = <TodaySignal>[];
+      final errorSub = cubit.errorStream.listen(errors.add);
+      final signalSub = cubit.signalStream.listen(signals.add);
+      addTearDown(errorSub.cancel);
+      addTearDown(signalSub.cancel);
+
+      await cubit.markNoShow('x');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors.single, isA<LocalizedException>());
+      expect(signals, isEmpty);
+    });
+
+    test('a failing undo goes to the error channel', () async {
+      when(
+        () => appointmentsService.setStatus('x', AppointmentStatus.planned),
+      ).thenThrow(const AppointmentNotFoundException('x'));
+      final cubit = build();
+      addTearDown(cubit.close);
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+
+      await cubit.undoNoShow('x');
+      await Future<void>.delayed(Duration.zero);
+
       expect(errors.single, isA<LocalizedException>());
     });
   });

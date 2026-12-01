@@ -310,6 +310,7 @@ strings are drafts and need checking before merge:
 - `todayNoShow`: "Nie było klienta"
 - `todayNoShowTag`: "nie było"
 - `todayNoShowMarked`: "Oznaczono: nie było klienta."
+- `todayLoadFailed`: "Nie udało się wczytać planu."
 - `todayNextStop`: "NASTĘPNA"
 - Strip chip semantics: "{weekday} {date}, {count} wizyt"
 - Week card count: "{n} wiz." (taken from the booking sheet)
@@ -479,7 +480,12 @@ committed automatically: leave them uncommitted until asked.
 
 ### Phase 5: No-show, e2e and docs
 
-- **Status:** Not started
+- **Status:** Done (`today.yaml` written but not run: no emulator was attached; the
+  due-list plan's "no-show control will clean those up" note is marked withdrawn.
+  Review fixes: `TodayStopStatus` in `rewizyta_view_models` replaces
+  `AppointmentStatus` on `TodayStopViewModel`; a failed load shows `todayLoadFailed`
+  and "Otwórz terminy" instead of a blank body; the week header drops
+  `Colors.transparent`)
 - **Scope:** This phase covers:
   - "Nie było klienta" on the card, with the "Cofnij" snackbar carrying the
     stop's id.

@@ -23,12 +23,12 @@ void main() {
     updatedAt: now,
   );
 
-  DayStop stop({String? town}) => DayStop(
+  DayStop stop({String? town, AppointmentStatus status = AppointmentStatus.done}) => DayStop(
     appointment: Appointment(
       id: 'a1',
       clientId: 'c1',
       startsAt: startsAt,
-      status: AppointmentStatus.done,
+      status: status,
       createdAt: now,
       updatedAt: now,
     ),
@@ -61,8 +61,19 @@ void main() {
     expect(vm.name, 'Jan');
     expect(vm.phone, '+48601234567');
     expect(vm.startsAt, startsAt);
-    expect(vm.status, AppointmentStatus.done);
+    expect(vm.status, TodayStopStatus.done);
     expect(vm.subtitle(l10n), 'Nysa · Przegląd przewodów kominowych, Kocioł');
+  });
+
+  test('maps planned and no-show to their own status', () {
+    TodayStopStatus statusOf(AppointmentStatus status) => TodayStopViewModel.fromDomain(
+      stop(status: status),
+      equipment: const [],
+      serviceTypes: const [],
+    ).status;
+
+    expect(statusOf(AppointmentStatus.planned), TodayStopStatus.planned);
+    expect(statusOf(AppointmentStatus.noShow), TodayStopStatus.noShow);
   });
 
   test('the subtitle drops what is unknown', () {

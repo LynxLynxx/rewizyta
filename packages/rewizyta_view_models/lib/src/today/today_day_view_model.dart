@@ -39,12 +39,12 @@ final class const TodayDayViewModel({
     isToday: day == today,
   );
 
-  int get doneCount => stops.where((stop) => stop.status == AppointmentStatus.done).length;
+  int get doneCount => stops.where((stop) => stop.status == TodayStopStatus.done).length;
 
   /// The card: the first planned stop in route order, and only today, because
   /// a visit can't be recorded in the future.
   TodayStopViewModel? get nextStop =>
-      isToday ? stops.where((stop) => stop.status == AppointmentStatus.planned).firstOrNull : null;
+      isToday ? stops.where((stop) => stop.status == TodayStopStatus.planned).firstOrNull : null;
 
   /// Today had stops and none is left planned.
   bool get isAllDone => isToday && stops.isNotEmpty && nextStop == null;

@@ -272,6 +272,10 @@
   "@todayEmpty": {
     "description": "Dziś when the selected day has no booked visits."
   },
+  "todayLoadFailed": "Nie udało się wczytać planu.",
+  "@todayLoadFailed": {
+    "description": "On Dziś in place of the day when its data failed to load; the toast above says why."
+  },
   "todayOpenDue": "Otwórz terminy",
   "@todayOpenDue": {
     "description": "Button under the empty day on Dziś; switches to the Terminy tab."
@@ -314,6 +318,14 @@
   "todayNoShowTag": "nie było",
   "@todayNoShowTag": {
     "description": "Tag on a Dziś row where the client was not there."
+  },
+  "todayNoShow": "Nie było klienta",
+  "@todayNoShow": {
+    "description": "Button on the next-stop card on Dziś: the client was not there."
+  },
+  "todayNoShowMarked": "Oznaczono: nie było klienta.",
+  "@todayNoShowMarked": {
+    "description": "Toast after 'Nie było klienta', with an undo action."
   },
   "todayAllDone": "Wszystko zrobione.",
   "@todayAllDone": {

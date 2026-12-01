@@ -15,7 +15,6 @@ import 'package:rewizyta/router/routes/routing/due_route.dart';
 import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -41,7 +40,7 @@ void main() {
   TodayStopViewModel stop(
     String id, {
     int hour = 9,
-    AppointmentStatus status = AppointmentStatus.planned,
+    TodayStopStatus status = TodayStopStatus.planned,
     String? phone,
   }) => TodayStopViewModel(
     appointmentId: 'a$id',
@@ -134,6 +133,18 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
   });
 
+  testWidgets('a failed load says so and offers Terminy instead of a blank screen', (
+    tester,
+  ) async {
+    when(() => cubit.state).thenReturn(const TodayState(isLoading: false));
+
+    await tester.pumpApp(subject());
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Nie udało się wczytać planu.'), findsOneWidget);
+    expect(find.text('Otwórz terminy'), findsOneWidget);
+  });
+
   group('subtitle', () {
     testWidgets('leaves out 0 zrobione', (tester) async {
       showing([busyDay]);
@@ -145,7 +156,7 @@ void main() {
 
     testWidgets('counts the done visits', (tester) async {
       showing([
-        day([stop('1', status: AppointmentStatus.done), stop('2', hour: 11)]),
+        day([stop('1', status: TodayStopStatus.done), stop('2', hour: 11)]),
       ]);
 
       await tester.pumpApp(subject());
@@ -230,7 +241,7 @@ void main() {
     testWidgets("shows today's first planned stop with its actions", (tester) async {
       showing([
         day([
-          stop('1', status: AppointmentStatus.done),
+          stop('1', status: TodayStopStatus.done),
           stop('2', hour: 10, phone: '+48601234567'),
           stop('3', hour: 11),
         ]),
@@ -243,6 +254,7 @@ void main() {
       expect(find.descendant(of: card, matching: find.text('Klient 2')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Zadzwoń')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Zapisz wizytę')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Nie było klienta')), findsOneWidget);
     });
 
     testWidgets('its buttons are their own button nodes', (tester) async {
@@ -251,7 +263,7 @@ void main() {
 
       await tester.pumpApp(subject());
 
-      for (final label in ['Zadzwoń', 'Zapisz wizytę']) {
+      for (final label in ['Zadzwoń', 'Zapisz wizytę', 'Nie było klienta']) {
         expect(tester.getSemantics(find.text(label)), isSemantics(label: label, isButton: true));
       }
       semantics.dispose();
@@ -280,7 +292,9 @@ void main() {
 
     testWidgets('Zadzwoń opens the dialer', (tester) async {
       final launcher = FakeUrlLauncher();
+      final previous = UrlLauncherPlatform.instance;
       UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = previous);
       showing([busyDay]);
 
       await tester.pumpApp(subject());
@@ -299,6 +313,23 @@ void main() {
 
       expect(find.text('NASTĘPNA'), findsNothing);
       expect(find.text('Klient 1'), findsOneWidget);
+    });
+
+    testWidgets('Nie było klienta marks the stop and Cofnij plans it again', (tester) async {
+      showing([busyDay]);
+      when(() => cubit.markNoShow(any())).thenAnswer((_) async {});
+      when(() => cubit.undoNoShow(any())).thenAnswer((_) async {});
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Nie było klienta'));
+      verify(() => cubit.markNoShow('a1')).called(1);
+
+      signals.add(const NoShowMarked('a1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Oznaczono: nie było klienta.'), findsOneWidget);
+      await tester.tap(find.text('Cofnij'));
+
+      verify(() => cubit.undoNoShow('a1')).called(1);
     });
 
     group('Zapisz wizytę', () {
@@ -332,8 +363,8 @@ void main() {
     testWidgets('show time, name, town and the status tag', (tester) async {
       showing([
         day([
-          stop('1', status: AppointmentStatus.done),
-          stop('2', hour: 10, status: AppointmentStatus.noShow),
+          stop('1', status: TodayStopStatus.done),
+          stop('2', hour: 10, status: TodayStopStatus.noShow),
           stop('3', hour: 11),
           stop('4', hour: 12),
         ]),
@@ -370,7 +401,7 @@ void main() {
               ),
             ],
             startsAt: DateTime(2026, 11, 24, 9).toUtc(),
-            status: AppointmentStatus.done,
+            status: TodayStopStatus.done,
           ),
         ]),
       ]);
@@ -386,7 +417,7 @@ void main() {
 
     testWidgets('a tap opens the client, and a delete there offers Cofnij', (tester) async {
       showing([
-        day([stop('1', status: AppointmentStatus.done)]),
+        day([stop('1', status: TodayStopStatus.done)]),
       ]);
       when(() => cubit.restoreClient('c1')).thenAnswer((_) async {});
 
@@ -479,8 +510,8 @@ void main() {
   testWidgets('says all done today once nothing is planned, and keeps the rows', (tester) async {
     showing([
       day([
-        stop('1', status: AppointmentStatus.done),
-        stop('2', hour: 10, status: AppointmentStatus.noShow),
+        stop('1', status: TodayStopStatus.done),
+        stop('2', hour: 10, status: TodayStopStatus.noShow),
       ]),
     ]);
 
@@ -557,11 +588,16 @@ void main() {
       await tester.tap(find.text('Tydzień'));
       await tester.pump();
 
-      Color? header(String label) => tester
-          .widget<ColoredBox>(
-            find.ancestor(of: find.text(label), matching: find.byType(ColoredBox)).first,
-          )
-          .color;
+      Color? header(String label) =>
+          (tester
+                      .widget<DecoratedBox>(
+                        find
+                            .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .color;
       final selected = AppTheme.light().extension<AppColors>()!.selectedBackground;
       expect(header('wt 24.11'), selected);
       expect(header('śr 25.11'), isNot(selected));
@@ -579,9 +615,9 @@ void main() {
         [
           day(
             [
-              stop('1', status: AppointmentStatus.done),
+              stop('1', status: TodayStopStatus.done),
               stop('2', hour: 10, phone: '+48601234567'),
-              stop('3', hour: 11, status: AppointmentStatus.noShow),
+              stop('3', hour: 11, status: TodayStopStatus.noShow),
             ],
             canOptimise: true,
           ),
