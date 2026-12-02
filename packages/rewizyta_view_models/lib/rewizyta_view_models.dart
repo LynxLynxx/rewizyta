@@ -20,3 +20,5 @@ export 'src/formatters/booking_formatter.dart';
 export 'src/formatters/date_formatter.dart';
 export 'src/formatters/money_formatter.dart';
 export 'src/formatters/phone_formatter.dart';
+export 'src/today/today_day_view_model.dart';
+export 'src/today/today_stop_view_model.dart';

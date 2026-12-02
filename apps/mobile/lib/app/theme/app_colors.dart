@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Design tokens the Material scheme has no slot for (`docs/DESIGN_BRIEF.md`,
 /// "Tokens"). Widgets read them through `context.appColors`; colour literals

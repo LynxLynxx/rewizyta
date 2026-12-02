@@ -140,6 +140,33 @@ void main() {
     await cubit.close();
   });
 
+  test('a visit opened for a booking closes that booking', () async {
+    when(
+      () => visitsService.saveVisit(
+        clientId: 'c1',
+        doneAt: today,
+        equipmentIds: {'e1', 'e2'},
+        note: '',
+        appointmentId: 'a1',
+      ),
+    ).thenAnswer((_) async => visit);
+    final cubit = build();
+
+    await cubit.init('c1', appointmentId: 'a1');
+    await cubit.save();
+
+    verify(
+      () => visitsService.saveVisit(
+        clientId: 'c1',
+        doneAt: today,
+        equipmentIds: {'e1', 'e2'},
+        note: '',
+        appointmentId: 'a1',
+      ),
+    ).called(1);
+    await cubit.close();
+  });
+
   test('an empty price saves no price', () async {
     when(
       () => visitsService.saveVisit(

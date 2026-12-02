@@ -14,8 +14,11 @@ name: Clients - add, edit, delete, undo, search
     clearState: true
 # A cold start of a debug build on a CI emulator takes longer than assertVisible waits.
 - extendedWaitUntil:
-    visible: "Nie masz jeszcze żadnych klientów."
+    visible: "Wolne."
     timeout: 30000
+# The app opens on Dziś.
+- tapOn: "(?s)Klienci.*"
+- assertVisible: "Nie masz jeszcze żadnych klientów."
 
 # Add
 - tapOn: "Dodaj klienta"
@@ -88,7 +91,10 @@ name: Clients - add, edit, delete, undo, search
 
 # Journey 2 from the card: record today's visit with everything ticked. The
 # next date moves a year on, so the client leaves the due list.
-- tapOn: "(?s)Jan Kowalski jr.*Nysa.*"
+# Tap the name, not the row's centre: the centre can land on "Umów termin".
+- tapOn:
+    text: "(?s)Jan Kowalski jr.*Nysa.*"
+    point: "20%,20%"
 - tapOn: "Zapisz wizytę"
 - assertVisible: "Wykonane"
 - tapOn: "Zapisz"

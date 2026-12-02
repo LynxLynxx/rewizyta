@@ -178,5 +178,14 @@ final class Dependencies._() extends DependencyProvider {
         get<AppointmentsService>(),
       ),
     );
+    registerFactory<TodayCubit>(
+      () => TodayCubit(
+        get<DayPlanService>(),
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<CatalogService>(),
+        get<AppointmentsService>(),
+      ),
+    );
   }
 }

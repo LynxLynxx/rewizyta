@@ -50,6 +50,32 @@ final class const DueListItemViewModel({
     );
   }
 
+  /// Every client of [clients] that is due, with its open booking from
+  /// [bookings] (by client id). The one rule for Terminy and the Dziś banner,
+  /// so the two never disagree. In [clients] order.
+  static List<DueListItemViewModel> listFrom(
+    List<Client> clients, {
+    required List<Equipment> equipment,
+    required List<ServiceType> serviceTypes,
+    required Map<String, Appointment> bookings,
+    required DateTime today,
+  }) {
+    final byClient = <String, List<Equipment>>{};
+    for (final item in equipment) {
+      (byClient[item.clientId] ??= []).add(item);
+    }
+    return [
+      for (final client in clients)
+        ?fromDomain(
+          client,
+          equipment: byClient[client.id] ?? const [],
+          serviceTypes: serviceTypes,
+          today: today,
+          bookingAt: bookings[client.id]?.startsAt,
+        ),
+    ];
+  }
+
   /// "town · service, service", or null when neither is known.
   String? subtitle(AppLocalizations l10n) {
     final services = this.services.map((type) => type.localizedName(l10n)).join(', ');

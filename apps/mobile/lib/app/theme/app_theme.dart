@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/theme/app_colors.dart';
 
 /// The design system's raw tokens (`docs/DESIGN_BRIEF.md`, "Tokens"). Private:

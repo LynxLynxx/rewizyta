@@ -50,8 +50,10 @@ rewizyta/
 
 ## Getting started
 
-Prerequisites: Flutter 3.47 (bundles Dart 3.13), Docker (for the local backend),
-and these global tools:
+Prerequisites: Flutter 3.50 (bundles Dart 3.14), Docker (for the local backend),
+and these global tools. The website still needs Dart 3.13 on `PATH` (Jaspr 0.23
+does not resolve on Dart 3.14 yet); with only Flutter 3.50 installed, the
+website step of `melos bootstrap` fails while the app's packages resolve.
 
 ```bash
 dart pub global activate melos

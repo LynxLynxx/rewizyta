@@ -1,0 +1,688 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/app.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/theme/app_colors.dart';
+import 'package:rewizyta/app/theme/app_theme.dart';
+import 'package:rewizyta/pages/today/today_page.dart';
+import 'package:rewizyta/pages/visits/visit_sheet.dart';
+import 'package:rewizyta/router/routes/routing/due_route.dart';
+import 'package:rewizyta/router/routes/routing/today_route.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+import '../../helpers/fake_url_launcher.dart';
+import '../../helpers/pump_app.dart';
+
+class MockTodayCubit() extends MockCubit<TodayState> implements TodayCubit;
+
+class MockVisitFormCubit() extends MockCubit<VisitFormState> implements VisitFormCubit;
+
+/// Registers into the get_it instance that `Dependencies` resolves from;
+/// `register*` is protected to subclasses.
+class _TestDependencies() extends DependencyProvider {
+  void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
+}
+
+void main() {
+  // Tuesday.
+  final today = DateTime.utc(2026, 11, 24);
+  final tomorrow = DateTime.utc(2026, 11, 25);
+
+  TodayStopViewModel stop(
+    String id, {
+    int hour = 9,
+    TodayStopStatus status = TodayStopStatus.planned,
+    String? phone,
+  }) => TodayStopViewModel(
+    appointmentId: 'a$id',
+    clientId: 'c$id',
+    name: 'Klient $id',
+    town: 'Nysa',
+    phone: phone,
+    startsAt: DateTime(2026, 11, 24, hour).toUtc(),
+    status: status,
+  );
+
+  TodayDayViewModel day(
+    List<TodayStopViewModel> stops, {
+    DateTime? on,
+    bool canOptimise = false,
+  }) {
+    final date = on ?? today;
+    return TodayDayViewModel(
+      day: date,
+      stops: stops,
+      canOptimise: canOptimise,
+      isToday: date == today,
+    );
+  }
+
+  final freeDay = day(const []);
+  final busyDay = day([stop('1', phone: '+48601234567'), stop('2', hour: 11)]);
+
+  late MockTodayCubit cubit;
+  late StreamController<TodaySignal> signals;
+
+  setUp(() {
+    cubit = MockTodayCubit();
+    signals = StreamController<TodaySignal>.broadcast();
+    when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+    when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
+  });
+
+  tearDown(() => signals.close());
+
+  void showing(List<TodayDayViewModel> days, {int selected = 0, int overdueUnbooked = 0}) {
+    when(() => cubit.state).thenReturn(
+      TodayState(
+        days: days,
+        selected: selected,
+        overdueUnbooked: overdueUnbooked,
+        isLoading: false,
+      ),
+    );
+  }
+
+  Widget subject() => BlocProvider<TodayCubit>.value(value: cubit, child: const TodayView());
+
+  /// Dziś under a router with Terminy and a client card that pops with
+  /// `true` ("deleted") when its button is tapped.
+  Future<GoRouter> pumpRouted(WidgetTester tester) async {
+    final router = GoRouter(
+      initialLocation: const TodayRoute().location,
+      routes: [
+        GoRoute(path: const TodayRoute().location, builder: (context, state) => subject()),
+        GoRoute(path: const DueRoute().location, builder: (context, state) => const Text('due')),
+        GoRoute(
+          path: '/clients/:id',
+          builder: (context, state) => TextButton(
+            onPressed: () => context.pop(true),
+            child: Text('card ${state.pathParameters['id']}'),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+    return router;
+  }
+
+  testWidgets('shows a spinner while loading', (tester) async {
+    when(() => cubit.state).thenReturn(const TodayState());
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Dziś'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('a failed load says so and offers Terminy instead of a blank screen', (
+    tester,
+  ) async {
+    when(() => cubit.state).thenReturn(const TodayState(isLoading: false));
+
+    await tester.pumpApp(subject());
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Nie udało się wczytać planu.'), findsOneWidget);
+    expect(find.text('Otwórz terminy'), findsOneWidget);
+  });
+
+  group('subtitle', () {
+    testWidgets('leaves out 0 zrobione', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('24.11 · 2 wizyty'), findsOneWidget);
+    });
+
+    testWidgets('counts the done visits', (tester) async {
+      showing([
+        day([stop('1', status: TodayStopStatus.done), stop('2', hour: 11)]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('24.11 · 2 wizyty · 1 zrobione'), findsOneWidget);
+    });
+  });
+
+  group('strip', () {
+    testWidgets('reads each day with its visits, selected state included', (tester) async {
+      final semantics = tester.ensureSemantics();
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('wtorek 24.11, 2 wizyty')),
+        isSemantics(label: 'wtorek 24.11, 2 wizyty', isButton: true, isSelected: true),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('środa 25.11, 0 wizyt')),
+        isSemantics(label: 'środa 25.11, 0 wizyt', isButton: true, isSelected: false),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('each day is at least a 48 dp target', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+      final chip = tester.getSize(find.byType(ChoiceChip));
+
+      expect(chip.width, greaterThanOrEqualTo(48));
+      expect(chip.height, greaterThanOrEqualTo(48));
+    });
+
+    testWidgets('a tap selects the day', (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('25'));
+
+      verify(() => cubit.selectDay(1)).called(1);
+    });
+  });
+
+  group('banner', () {
+    testWidgets('is hidden at 0', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.textContaining('po terminie bez umówionej wizyty'), findsNothing);
+    });
+
+    testWidgets('counts the overdue clients and opens Terminy', (tester) async {
+      showing([busyDay], overdueUnbooked: 3);
+
+      final router = await pumpRouted(tester);
+      expect(find.text('3 klientów po terminie bez umówionej wizyty ›'), findsOneWidget);
+      await tester.tap(find.textContaining('po terminie bez umówionej wizyty'));
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, '/due');
+    });
+
+    testWidgets('reads the words, not the glyph', (tester) async {
+      final semantics = tester.ensureSemantics();
+      showing([busyDay], overdueUnbooked: 1);
+
+      await tester.pumpApp(subject());
+
+      expect(
+        find.bySemanticsLabel('1 klient po terminie bez umówionej wizyty'),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+  });
+
+  group('next-stop card', () {
+    testWidgets("shows today's first planned stop with its actions", (tester) async {
+      showing([
+        day([
+          stop('1', status: TodayStopStatus.done),
+          stop('2', hour: 10, phone: '+48601234567'),
+          stop('3', hour: 11),
+        ]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsOneWidget);
+      final card = find.ancestor(of: find.text('NASTĘPNA'), matching: find.byType(Card));
+      expect(find.descendant(of: card, matching: find.text('Klient 2')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Zadzwoń')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Zapisz wizytę')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Nie było klienta')), findsOneWidget);
+    });
+
+    testWidgets('its buttons are their own button nodes', (tester) async {
+      final semantics = tester.ensureSemantics();
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      for (final label in ['Zadzwoń', 'Zapisz wizytę', 'Nie było klienta']) {
+        expect(tester.getSemantics(find.text(label)), isSemantics(label: label, isButton: true));
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('a tap on the card opens the client', (tester) async {
+      showing([busyDay]);
+
+      await pumpRouted(tester);
+      await tester.tap(find.text('NASTĘPNA'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('card c1'), findsOneWidget);
+    });
+
+    testWidgets('hides Zadzwoń without a phone', (tester) async {
+      showing([
+        day([stop('1')]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsOneWidget);
+      expect(find.text('Zadzwoń'), findsNothing);
+    });
+
+    testWidgets('Zadzwoń opens the dialer', (tester) async {
+      final launcher = FakeUrlLauncher();
+      final previous = UrlLauncherPlatform.instance;
+      UrlLauncherPlatform.instance = launcher;
+      addTearDown(() => UrlLauncherPlatform.instance = previous);
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Zadzwoń'));
+      await tester.pump();
+
+      expect(launcher.launched, ['tel:+48601234567']);
+    });
+
+    testWidgets('is not shown on another day', (tester) async {
+      showing([
+        day([stop('1')], on: tomorrow),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsNothing);
+      expect(find.text('Klient 1'), findsOneWidget);
+    });
+
+    testWidgets('Nie było klienta marks the stop and Cofnij plans it again', (tester) async {
+      showing([busyDay]);
+      when(() => cubit.markNoShow(any())).thenAnswer((_) async {});
+      when(() => cubit.undoNoShow(any())).thenAnswer((_) async {});
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Nie było klienta'));
+      verify(() => cubit.markNoShow('a1')).called(1);
+
+      signals.add(const NoShowMarked('a1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Oznaczono: nie było klienta.'), findsOneWidget);
+      await tester.tap(find.text('Cofnij'));
+
+      verify(() => cubit.undoNoShow('a1')).called(1);
+    });
+
+    group('Zapisz wizytę', () {
+      late MockVisitFormCubit visitCubit;
+
+      setUp(() {
+        visitCubit = MockVisitFormCubit();
+        when(() => visitCubit.state).thenReturn(const VisitFormState(isLoading: false));
+        when(() => visitCubit.errorStream).thenAnswer((_) => const Stream.empty());
+        when(() => visitCubit.signalStream).thenAnswer((_) => const Stream.empty());
+        when(() => visitCubit.init('c1', appointmentId: 'a1')).thenAnswer((_) async {});
+        _TestDependencies().factory<VisitFormCubit>(() => visitCubit);
+      });
+
+      tearDown(() => Dependencies.instance.reset);
+
+      testWidgets('opens the visit sheet for the stop', (tester) async {
+        showing([busyDay]);
+
+        await tester.pumpApp(subject());
+        await tester.tap(find.text('Zapisz wizytę'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(VisitSheetView), findsOneWidget);
+        verify(() => visitCubit.init('c1', appointmentId: 'a1')).called(1);
+      });
+    });
+  });
+
+  group('rows', () {
+    testWidgets('show time, name, town and the status tag', (tester) async {
+      showing([
+        day([
+          stop('1', status: TodayStopStatus.done),
+          stop('2', hour: 10, status: TodayStopStatus.noShow),
+          stop('3', hour: 11),
+          stop('4', hour: 12),
+        ]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('09:00'), findsOneWidget);
+      expect(find.text('Klient 1'), findsOneWidget);
+      expect(find.text('zrobione'), findsOneWidget);
+      expect(find.text('nie było'), findsOneWidget);
+      expect(find.text('Nysa'), findsNWidgets(4));
+      // Klient 3 is the card; Klient 4 is a planned row without a tag.
+      expect(find.text('Klient 4'), findsOneWidget);
+    });
+
+    testWidgets('keep the tag at the end of the row beside a long subtitle', (tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      showing([
+        day([
+          TodayStopViewModel(
+            appointmentId: 'a1',
+            clientId: 'c1',
+            name: 'Klient 1',
+            town: 'Nysa',
+            services: const [
+              ServiceTypeViewModel(
+                id: 's1',
+                cycleMonths: 12,
+                name: 'Przegląd przewodów kominowych',
+              ),
+            ],
+            startsAt: DateTime(2026, 11, 24, 9).toUtc(),
+            status: TodayStopStatus.done,
+          ),
+        ]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      final tag = tester.getRect(find.text('zrobione'));
+      expect(tag.left, greaterThan(tester.getRect(find.textContaining('Przegląd')).right));
+      // The row's padding and the tag's own end padding before the drag handle.
+      final handle = tester.getRect(find.byType(ReorderableDragStartListener));
+      expect(tag.right, closeTo(handle.left - AppSpacing.md - AppSpacing.sm, 1));
+    });
+
+    testWidgets('a tap opens the client, and a delete there offers Cofnij', (tester) async {
+      showing([
+        day([stop('1', status: TodayStopStatus.done)]),
+      ]);
+      when(() => cubit.restoreClient('c1')).thenAnswer((_) async {});
+
+      await pumpRouted(tester);
+      await tester.tap(find.text('Klient 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('card c1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Usunięto klienta.'), findsOneWidget);
+      await tester.tap(find.text('Cofnij'));
+      verify(() => cubit.restoreClient('c1')).called(1);
+    });
+  });
+
+  group('drag', () {
+    final threeTomorrow = day([stop('1'), stop('2', hour: 10), stop('3', hour: 11)], on: tomorrow);
+
+    setUp(() => when(() => cubit.moveStop(any(), any())).thenAnswer((_) async {}));
+
+    /// Presses at [from], waits [hold], then moves 50 px down in steps: past
+    /// the next row's middle, short of the one after it.
+    Future<void> dragDown(WidgetTester tester, Finder from, {Duration hold = Duration.zero}) async {
+      final gesture = await tester.startGesture(tester.getCenter(from));
+      await tester.pump(hold);
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('every stop has a handle, the card included, and no long-press one', (
+      tester,
+    ) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsOneWidget);
+      expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
+      expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
+    });
+
+    testWidgets('a handle drag moves the stop through the cubit', (tester) async {
+      showing([threeTomorrow]);
+
+      await tester.pumpApp(subject());
+      await dragDown(tester, find.byIcon(Icons.drag_handle).first);
+
+      verify(() => cubit.moveStop('a1', 1)).called(1);
+    });
+
+    testWidgets('a long press on a row does not start a drag', (tester) async {
+      showing([threeTomorrow]);
+
+      await tester.pumpApp(subject());
+      await dragDown(tester, find.text('Klient 1'), hold: const Duration(seconds: 1));
+
+      verifyNever(() => cubit.moveStop(any(), any()));
+    });
+
+    testWidgets('touching a handle does not open the client', (tester) async {
+      showing([threeTomorrow]);
+
+      final router = await pumpRouted(tester);
+      await tester.tap(find.byIcon(Icons.drag_handle).first);
+      await tester.pumpAndSettle();
+
+      expect(router.state.uri.path, const TodayRoute().location);
+    });
+  });
+
+  testWidgets('an empty day says Wolne. under the strip and Otwórz terminy goes to Terminy', (
+    tester,
+  ) async {
+    showing([freeDay]);
+
+    final router = await pumpRouted(tester);
+    expect(find.text('Wolne.'), findsOneWidget);
+    expect(find.text('wt'), findsOneWidget);
+    await tester.tap(find.text('Otwórz terminy'));
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, '/due');
+    expect(find.text('due'), findsOneWidget);
+  });
+
+  testWidgets('says all done today once nothing is planned, and keeps the rows', (tester) async {
+    showing([
+      day([
+        stop('1', status: TodayStopStatus.done),
+        stop('2', hour: 10, status: TodayStopStatus.noShow),
+      ]),
+    ]);
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Wszystko zrobione.'), findsOneWidget);
+    expect(find.text('NASTĘPNA'), findsNothing);
+    expect(find.text('Klient 1'), findsOneWidget);
+    expect(find.text('Klient 2'), findsOneWidget);
+  });
+
+  group('Ułóż trasę najkrócej', () {
+    testWidgets('is hidden when the order would not change', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('Ułóż trasę najkrócej'), findsNothing);
+    });
+
+    testWidgets('optimises the day and says so', (tester) async {
+      showing([
+        day([stop('1'), stop('2', hour: 11)], canOptimise: true),
+      ]);
+      when(() => cubit.optimise()).thenAnswer((_) async {});
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Ułóż trasę najkrócej'));
+      signals.add(const RouteOptimised());
+      await tester.pump();
+
+      verify(() => cubit.optimise()).called(1);
+      expect(find.text('Trasa ułożona'), findsOneWidget);
+    });
+  });
+
+  group('Tydzień', () {
+    testWidgets('shows a card per day with its count or wolne, and its stops', (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+
+      expect(find.text('wt 24.11'), findsOneWidget);
+      expect(find.text('2 wiz.'), findsOneWidget);
+      expect(find.text('Klient 1 · Nysa'), findsOneWidget);
+      expect(find.text('11:00'), findsOneWidget);
+      expect(find.text('śr 25.11'), findsOneWidget);
+      expect(find.text('wolne'), findsOneWidget);
+      // Dzień's strip and card are gone.
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('NASTĘPNA'), findsNothing);
+    });
+
+    testWidgets('a card tap selects that day and goes back to Dzień', (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+      await tester.tap(find.text('śr 25.11'));
+      await tester.pump();
+
+      verify(() => cubit.selectDay(1)).called(1);
+      expect(find.text('wolne'), findsNothing);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+    });
+
+    testWidgets("highlights today's header", (tester) async {
+      showing([busyDay, day(const [], on: tomorrow)]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+
+      Color? header(String label) =>
+          (tester
+                      .widget<DecoratedBox>(
+                        find
+                            .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+                            .first,
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .color;
+      final selected = AppTheme.light().extension<AppColors>()!.selectedBackground;
+      expect(header('wt 24.11'), selected);
+      expect(header('śr 25.11'), isNot(selected));
+    });
+  });
+
+  group('fits a phone at 200% text', () {
+    /// A full week on a 360 × 640 screen at 200% text.
+    Future<void> pumpLargeText(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(360, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      showing(
+        [
+          day(
+            [
+              stop('1', status: TodayStopStatus.done),
+              stop('2', hour: 10, phone: '+48601234567'),
+              stop('3', hour: 11, status: TodayStopStatus.noShow),
+            ],
+            canOptimise: true,
+          ),
+          for (var i = 1; i < 7; i++) day([stop('x$i')], on: today.add(Duration(days: i))),
+        ],
+        overdueUnbooked: 12,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: subject(),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('on Dzień', (tester) async {
+      await pumpLargeText(tester);
+
+      // The list builds lazily: scroll to the card and the footer to lay them out.
+      final list = find
+          .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
+          .first;
+      for (final text in ['NASTĘPNA', 'Ułóż trasę najkrócej']) {
+        await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('on Tydzień', (tester) async {
+      await pumpLargeText(tester);
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      final week = find
+          .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(find.text('Klient x6 · Nysa'), 200, scrollable: week);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('a resume asks the cubit to check the date', (tester) async {
+    showing([busyDay]);
+
+    await tester.pumpApp(subject());
+    // The listener asserts each step, so go through every state, out and back.
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+
+    verify(() => cubit.refreshDay()).called(1);
+  });
+}
