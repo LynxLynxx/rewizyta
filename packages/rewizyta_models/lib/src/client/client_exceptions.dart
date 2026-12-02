@@ -11,6 +11,13 @@ final class const ClientValidationException(final ClientValidationError error)
   String toString() => 'ClientValidationException($error)';
 }
 
+/// Thrown when the phone's geocoder can't answer: offline, none on the device,
+/// or no answer in time. Not shown on any screen; the lookup is retried later.
+final class const GeocoderUnavailableException() implements Exception {
+  @override
+  String toString() => 'GeocoderUnavailableException()';
+}
+
 /// Field-level validation outcomes. Localized in the view-model layer.
 enum ClientValidationError() {
   nameEmpty,

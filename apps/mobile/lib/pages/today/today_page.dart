@@ -185,7 +185,7 @@ class const _Day({
               padding: const EdgeInsets.all(AppSpacing.md),
               child: OutlinedButton(
                 onPressed: () => cubit().optimise(),
-                child: Text(l10n.todayOptimise),
+                child: Text(day.optimiseLabel(l10n)),
               ),
             )
           : null,
@@ -404,7 +404,8 @@ class const _NextStopCard({
   }
 }
 
-/// A stop that is not the card: time, name, "town · service", a status tag.
+/// A stop that is not the card: time, name, "town · service", then a status
+/// tag, or on a planned stop the km from the one before.
 class const _StopRow({
   super.key,
   required final int index,
@@ -425,7 +426,8 @@ class const _StopRow({
       ),
       TodayStopStatus.planned => null,
     };
-    final tagBox = switch (tag) {
+    final legLabel = stop.legLabel(l10n);
+    final trailing = switch (tag) {
       (final text, final background, final foreground) => DecoratedBox(
         decoration: BoxDecoration(
           color: background,
@@ -442,10 +444,16 @@ class const _StopRow({
           ),
         ),
       ),
+      null when legLabel != null => Text(
+        legLabel,
+        style: context.textTheme.labelMedium?.copyWith(
+          color: context.colorScheme.onSurfaceVariant,
+        ),
+      ),
       null => null,
     };
-    // At large text the time and a trailing tag leave the name no room, so the
-    // tag moves under the text lines.
+    // At large text the time and a trailing tag or km leave the name no room,
+    // so they move under the text lines.
     final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -492,16 +500,16 @@ class const _StopRow({
                                   color: context.colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                            if (tagBox != null && stacked) ...[
+                            if (trailing != null && stacked) ...[
                               const SizedBox(height: AppSpacing.xs),
-                              tagBox,
+                              trailing,
                             ],
                           ],
                         ),
                       ),
-                      if (tagBox != null && !stacked) ...[
+                      if (trailing != null && !stacked) ...[
                         const SizedBox(width: AppSpacing.sm),
-                        tagBox,
+                        trailing,
                       ],
                     ],
                   ),
@@ -549,7 +557,7 @@ class const _Week({
   }
 }
 
-/// "wt 25.11 … 2 wiz." (today's header highlighted), then time and
+/// "wt 25.11 … 2 wiz. · 7,4 km" (today's header highlighted), then time and
 /// "name · town" per stop.
 class const _WeekCard({
   required final TodayDayViewModel day,
@@ -585,11 +593,10 @@ class const _WeekCard({
                         ),
                       ),
                     ),
-                    Text(
-                      day.stops.isEmpty
-                          ? l10n.todayWeekFree
-                          : l10n.todayWeekCount(day.stops.length),
-                      style: muted,
+                    const SizedBox(width: AppSpacing.sm),
+                    // Wraps at large text rather than push the date off.
+                    Flexible(
+                      child: Text(day.weekSummary(l10n), style: muted, textAlign: TextAlign.end),
                     ),
                   ],
                 ),

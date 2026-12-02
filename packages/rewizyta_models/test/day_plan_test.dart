@@ -275,6 +275,46 @@ void main() {
     expect(plan.totalKm, closeTo(28.911, 0.001));
   });
 
+  group('routeKm', () {
+    test('is null while a stop has no coordinates', () {
+      final plan = DayPlan.of([
+        onEquator('a', 8, 0.1),
+        stop('b', hour: 9),
+        onEquator('c', 10, 0.2),
+      ], const PlannerSettings(home: home));
+
+      expect(plan.totalKm, greaterThan(0));
+      expect(plan.routeKm, isNull);
+    });
+
+    test('is null for a lone stop without a home, and for an empty day', () {
+      expect(DayPlan.of([onEquator('a', 8, 0.1)], const PlannerSettings()).routeKm, isNull);
+      expect(DayPlan.of(const [], const PlannerSettings(home: home)).routeKm, isNull);
+    });
+
+    test('without a home is the legs between the stops', () {
+      final plan = DayPlan.of([
+        onEquator('a', 8, 0.1),
+        onEquator('b', 9, 0.3),
+        onEquator('c', 10, 0.2),
+      ], const PlannerSettings());
+
+      expect(plan.routeKm, closeTo(43.366, 0.001));
+      expect(plan.routeKm, plan.totalKm);
+    });
+
+    test('with a home includes the way out and back', () {
+      final lone = DayPlan.of([onEquator('a', 8, 0.1)], const PlannerSettings(home: home));
+      final two = DayPlan.of([
+        onEquator('a', 8, 0.1),
+        onEquator('b', 9, 0.2),
+      ], const PlannerSettings(home: home));
+
+      expect(lone.routeKm, closeTo(28.911, 0.001));
+      expect(two.routeKm, closeTo(57.821, 0.001));
+    });
+  });
+
   group('capacity', () {
     test('slotsLeft goes negative when the day is overbooked', () {
       final plan = DayPlan.of([

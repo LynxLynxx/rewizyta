@@ -76,6 +76,19 @@ void main() {
     expect(statusOf(AppointmentStatus.noShow), TodayStopStatus.noShow);
   });
 
+  test('carries the leg km and labels it when known', () {
+    TodayStopViewModel build(double? legKm) => TodayStopViewModel.fromDomain(
+      stop(),
+      equipment: const [],
+      serviceTypes: const [],
+      legKm: legKm,
+    );
+
+    expect(build(3.24).legKm, 3.24);
+    expect(build(3.24).legLabel(l10n), '3,2 km');
+    expect(build(null).legLabel(l10n), isNull);
+  });
+
   test('the subtitle drops what is unknown', () {
     TodayStopViewModel build({String? town, List<Equipment> items = const []}) =>
         TodayStopViewModel.fromDomain(

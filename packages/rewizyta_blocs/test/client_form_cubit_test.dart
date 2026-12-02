@@ -100,6 +100,7 @@ void main() {
     ).thenAnswer((_) => Stream.value([archived, yearly, quarterly]));
     when(() => clients.getClient('c1')).thenAnswer((_) async => jan);
     when(() => equipment.findByClient('c1')).thenAnswer((_) async => [kitchen]);
+    when(clients.locateClients).thenAnswer((_) async {});
   });
 
   group('canSave', () {
@@ -429,6 +430,27 @@ void main() {
         ),
       ]);
       expect(cubit.state.isSaving, isFalse);
+      verify(clients.locateClients).called(1);
+      await cubit.close();
+    });
+
+    test('locates the clients after the save, without waiting for it', () async {
+      final saved = Completer<Client>();
+      stubSave(() => saved.future);
+      final locating = Completer<void>();
+      when(clients.locateClients).thenAnswer((_) => locating.future);
+      final cubit = build();
+      await cubit.init('c1');
+
+      final save = cubit.save();
+      await Future<void>.delayed(Duration.zero);
+      verifyNever(clients.locateClients);
+      saved.complete(jan);
+      await save;
+
+      verify(clients.locateClients).called(1);
+      expect(locating.isCompleted, isFalse);
+      expect(cubit.state.isSaving, isFalse);
       await cubit.close();
     });
 
@@ -478,6 +500,7 @@ void main() {
           error: ClientValidationError.phoneInvalid,
         ),
       ],
+      verify: (_) => verifyNever(clients.locateClients),
     );
 
     test('a failing write stops saving and goes to the error channel', () async {
@@ -492,6 +515,7 @@ void main() {
 
       expect(errors.single, isA<LocalizedServiceTypeNotFoundException>());
       expect(cubit.state.isSaving, isFalse);
+      verifyNever(clients.locateClients);
       await sub.cancel();
       await cubit.close();
     });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
@@ -12,12 +14,35 @@ class MockEquipmentService() extends Mock implements EquipmentService;
 
 class MockVisitsService() extends Mock implements VisitsService;
 
+class MockGeocodingService() extends Mock implements GeocodingService;
+
+/// Rows in memory; [watchAll] shows what [upsert] left, as the database does.
+final class FakeClientsRepository() implements ClientsRepository {
+  final rows = <String, Client>{};
+
+  @override
+  Stream<List<Client>> watchAll() => Stream.value([
+    for (final client in rows.values)
+      if (!client.isDeleted) client,
+  ]);
+
+  @override
+  Stream<Client?> watch(String id) => Stream.value(rows[id]);
+
+  @override
+  Future<Client?> find(String id) async => rows[id];
+
+  @override
+  Future<void> upsert(Client client) async => rows[client.id] = client;
+}
+
 void main() {
   final now = DateTime.utc(2026, 9, 28, 12);
   late MockClientsRepository repository;
   late MockEquipmentService equipment;
   late MockVisitsService visits;
   late FakeTransactionRunner transaction;
+  late MockGeocodingService geocoding;
   late ClientsServiceImpl service;
 
   setUpAll(() => registerFallbackValue(Client(id: '', name: '', createdAt: now, updatedAt: now)));
@@ -27,8 +52,16 @@ void main() {
     equipment = MockEquipmentService();
     visits = MockVisitsService();
     transaction = FakeTransactionRunner();
+    geocoding = MockGeocodingService();
     when(() => repository.upsert(any())).thenAnswer((_) async {});
-    service = ClientsServiceImpl(repository, equipment, visits, transaction, now: () => now);
+    service = ClientsServiceImpl(
+      repository,
+      equipment,
+      visits,
+      transaction,
+      geocoding,
+      now: () => now,
+    );
   });
 
   group('saveClient', () {
@@ -388,6 +421,187 @@ void main() {
           note: 'N',
         ),
       ).called(1);
+    });
+  });
+  group('locateClients', () {
+    final created = DateTime.utc(2026);
+    const polna = 'ul. Polna 3, 37-100 Łańcut';
+    const inPoland = (lat: 50.07, lng: 22.24);
+    late FakeClientsRepository rows;
+    late ClientsServiceImpl locating;
+
+    Client client(
+      String id, {
+      String? addressLine = 'ul. Polna 3',
+      String? postalCode = '37-100',
+      String? town = 'Łańcut',
+      double? lat,
+      double? lng,
+      DateTime? deletedAt,
+    }) => Client(
+      id: id,
+      name: 'Klient $id',
+      phone: '+48601234567',
+      note: 'Pies na podwórku',
+      addressLine: addressLine,
+      postalCode: postalCode,
+      town: town,
+      lat: lat,
+      lng: lng,
+      createdAt: created,
+      updatedAt: created,
+      deletedAt: deletedAt,
+    );
+
+    void store(Client client) => rows.rows[client.id] = client;
+
+    setUp(() {
+      rows = FakeClientsRepository();
+      locating = ClientsServiceImpl(
+        rows,
+        equipment,
+        visits,
+        transaction,
+        geocoding,
+        now: () => now,
+      );
+      when(() => geocoding.locate(any())).thenAnswer((_) async => inPoland);
+    });
+
+    test('saves the coordinates, looked up by the address alone', () async {
+      store(client('c1'));
+
+      await locating.locateClients();
+
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1'], client('c1', lat: 50.07, lng: 22.24).copyWith(updatedAt: now));
+      // The re-read and the write, not the lookup.
+      expect(transaction.runs, 1);
+    });
+
+    test('leaves out the empty address parts', () async {
+      store(client('c1', addressLine: 'Wola Mała 12', postalCode: null));
+      store(client('c2', addressLine: null, postalCode: ' '));
+      store(client('c3', addressLine: null, town: null));
+
+      await locating.locateClients();
+
+      verify(() => geocoding.locate('Wola Mała 12, Łańcut')).called(1);
+      verify(() => geocoding.locate('Łańcut')).called(1);
+      verify(() => geocoding.locate('37-100')).called(1);
+    });
+
+    test('skips located, address-less and deleted clients', () async {
+      store(client('located', lat: 50, lng: 22));
+      store(client('nowhere', addressLine: null, postalCode: null, town: null));
+      store(client('deleted', deletedAt: created));
+
+      await locating.locateClients();
+
+      verifyNever(() => geocoding.locate(any()));
+      expect(rows.rows['nowhere']!.lat, isNull);
+      expect(rows.rows['deleted']!.lat, isNull);
+    });
+
+    test('an address found nowhere is not asked again until it changes', () async {
+      when(() => geocoding.locate(any())).thenAnswer((_) async => null);
+      store(client('c1'));
+
+      await locating.locateClients();
+      await locating.locateClients();
+
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1']!.lat, isNull);
+
+      store(client('c1', addressLine: 'ul. Polna 5'));
+      await locating.locateClients();
+
+      verify(() => geocoding.locate('ul. Polna 5, 37-100 Łańcut')).called(1);
+    });
+
+    test('a match outside Poland counts as not found', () async {
+      when(() => geocoding.locate(any())).thenAnswer((_) async => (lat: 48.0, lng: 10.0));
+      store(client('c1'));
+
+      await locating.locateClients();
+      await locating.locateClients();
+
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1']!.lat, isNull);
+    });
+
+    test('an unavailable geocoder skips that client for the run, and the next call tries '
+        'it again', () async {
+      // iOS reports a plain "no match" this way too, so one bad address must
+      // not hold up the clients after it.
+      when(() => geocoding.locate(polna)).thenThrow(const GeocoderUnavailableException());
+      store(client('c1'));
+      store(client('c2', addressLine: 'ul. Leśna 1'));
+
+      await locating.locateClients();
+
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1']!.lat, isNull);
+      expect(rows.rows['c2']!.lat, 50.07);
+
+      when(() => geocoding.locate(polna)).thenAnswer((_) async => inPoland);
+      await locating.locateClients();
+
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1']!.lat, 50.07);
+    });
+
+    test('an address changed while it was looked up is not written', () async {
+      final pending = Completer<LatLng?>();
+      when(() => geocoding.locate(polna)).thenAnswer((_) => pending.future);
+      when(() => geocoding.locate('ul. Polna 5, 37-100 Łańcut')).thenAnswer((_) async => null);
+      store(client('c1'));
+
+      final run = locating.locateClients();
+      await Future<void>.delayed(Duration.zero);
+      store(client('c1', addressLine: 'ul. Polna 5'));
+      pending.complete(inPoland);
+      await run;
+
+      expect(rows.rows['c1'], client('c1', addressLine: 'ul. Polna 5'));
+    });
+
+    test('a call during a run joins it', () async {
+      final pending = Completer<LatLng?>();
+      when(() => geocoding.locate(any())).thenAnswer((_) => pending.future);
+      store(client('c1'));
+
+      final first = locating.locateClients();
+      final second = locating.locateClients();
+      pending.complete(inPoland);
+      await Future.wait([first, second]);
+
+      expect(second, same(first));
+      verify(() => geocoding.locate(polna)).called(1);
+      expect(rows.rows['c1']!.lat, 50.07);
+    });
+
+    test('a client saved during a run is located by the same run', () async {
+      final pending = Completer<LatLng?>();
+      when(() => geocoding.locate(polna)).thenAnswer((_) => pending.future);
+      store(client('c1'));
+
+      final run = locating.locateClients();
+      await Future<void>.delayed(Duration.zero);
+      store(client('c2', addressLine: 'ul. Leśna 1'));
+      pending.complete(inPoland);
+      await run;
+
+      verify(() => geocoding.locate('ul. Leśna 1, 37-100 Łańcut')).called(1);
+      expect(rows.rows['c2']!.lat, 50.07);
+    });
+
+    test('a database failure ends the run quietly', () async {
+      when(() => repository.watchAll())
+          .thenAnswer((_) => Stream.error(const ClientNotFoundException('x')));
+
+      await expectLater(service.locateClients(), completes);
+      verifyNever(() => geocoding.locate(any()));
     });
   });
 }

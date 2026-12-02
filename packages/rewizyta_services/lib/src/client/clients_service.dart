@@ -44,6 +44,11 @@ abstract interface class ClientsService() {
     required List<EquipmentDraft> equipment,
   });
 
+  /// Looks up and saves the coordinates of live clients that have an address
+  /// and none yet. Never awaited by the UI: the client form calls it after a
+  /// save, Dziś when it opens and on resume. Never throws an [Exception].
+  Future<void> locateClients();
+
   Future<void> deleteClient(String id);
 
   /// Undoes [deleteClient].

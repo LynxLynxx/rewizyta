@@ -113,6 +113,7 @@ void main() {
     when(equipmentService.watchAll).thenAnswer((_) => equipment.stream);
     when(catalogService.watchServiceTypes).thenAnswer((_) => serviceTypes.stream);
     when(appointmentsService.watchOpenBookings).thenAnswer((_) => bookings.stream);
+    when(clientsService.locateClients).thenAnswer((_) async {});
   });
 
   tearDown(() async {
@@ -127,6 +128,18 @@ void main() {
     final cubit = build();
     expect(cubit.state, const TodayState());
     unawaited(cubit.close());
+  });
+
+  test('init locates the clients without waiting for it', () async {
+    when(clientsService.locateClients).thenAnswer((_) => Completer<void>().future);
+    final cubit = build()..init();
+    addTearDown(cubit.close);
+    addRest();
+    days.add(week());
+    await Future<void>.delayed(Duration.zero);
+
+    verify(clientsService.locateClients).called(1);
+    expect(cubit.state.isLoading, isFalse);
   });
 
   group('waits for all five streams', () {
@@ -530,6 +543,8 @@ void main() {
       verify(() => dayPlanService.watchDays(today, 7)).called(1);
       verifyNever(() => dayPlanService.watchDays(tomorrow, 7));
       expect(cubit.state.selected, 2);
+      // Once from init, once from the resume.
+      verify(clientsService.locateClients).called(2);
     });
 
     test('after midnight watches the week from the new today and selects it', () async {
@@ -561,6 +576,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       verify(() => dayPlanService.watchDays(tomorrow, 7)).called(1);
+      verify(clientsService.locateClients).called(2);
       expect(cubit.state.days.first.day, tomorrow);
       expect(cubit.state.days.first.isToday, isTrue);
       expect(cubit.state.days.first.nextStop?.appointmentId, 'new');
