@@ -298,6 +298,9 @@ comment that names the limit.
   catalogue, not global tables (works offline, fully editable, self-hoster can
   change the defaults in code).
 - MIT licence.
+- MVP scope (2026-12-02): first-run onboarding, the Android caller card,
+  per-user column encryption (Vault, plus SQLCipher on the phone) and a
+  security audit before launch (M10) are in the MVP; billing stays V1.
 - Trunk-based git: `main` is the only long-lived branch, protected by a ruleset
   (PR required, five CI checks, squash-only, linear history). Releases are `v*`
   tags on `main`; no `develop` or `release/*` branches. Hotfixes are ordinary PRs.

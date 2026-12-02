@@ -711,7 +711,7 @@ name, phone, the linked cards with their equipment (service type name,
 visits with the labels of what was serviced. Never `price_grosze`, notes, the
 address or coordinates, and never anything about another client. No synced
 table gets a second RLS policy; the own-rows rule in `BACKEND_SCHEMA.md` stays the
-only one. When V1's per-user column encryption lands, the function is the
+only one. With M5's per-user column encryption, the function is the
 second server-side reader of ciphertext after the reminder job and decrypts
 with the card owner's key, for linked cards only.
 
@@ -763,7 +763,7 @@ that the portal shows a card on the technician's instruction.
 
 ## Platform notes
 
-- **Caller card (V1, Android).** `CallScreeningService` (Android 10+) gives the
+- **Caller card (MVP, M7, Android).** `CallScreeningService` (Android 10+) gives the
   number without call-log permissions; the card itself is an overlay
   (`SYSTEM_ALERT_WINDOW`) or a full-screen notification. Play review needs the
   privacy policy URL and a declaration form. iOS gets no overlay; CallKit's
@@ -796,7 +796,7 @@ that the portal shows a card on the technician's instruction.
 | 2026-09-28 | Own mailing list with double opt-in and one-click unsubscribe; promo code per sign-up | GDPR consent trail without a marketing vendor owning the list. |
 | 2026-09-28 | Trades and service types per user, seeded from a Dart default catalogue | Works offline on first run, fully editable per user, self-hoster edits one file. |
 | 2026-09-28 | Day planning from user settings (slots, hours, speed, home), haversine distances, fixed vs flexible stops | Configurable without a routing API; still nearest-neighbour on the phone. |
-| 2026-09-28 | No end-to-end encryption; per-user data key in Supabase Vault + column encryption (V1), 30-day purge with tombstones, hard delete on account deletion | Server-sent SMS needs plaintext at send time; per-user keys plus crypto-shredding is the strongest measure that keeps the promise. |
+| 2026-09-28 | No end-to-end encryption; per-user data key in Supabase Vault + column encryption (MVP since 2026-12-02, first planned for V1), 30-day purge with tombstones, hard delete on account deletion | Server-sent SMS needs plaintext at send time; per-user keys plus crypto-shredding is the strongest measure that keeps the promise. |
 | 2026-09-28 | MIT licence | Simplest for adoption and contributions. |
 | 2026-09-28 | Free app; "Przypomnienia" sold in-app through Google Play Billing as one-time passes (12 months, 1 month) plus 200-SMS top-ups, 300 SMS/month fair use, verified by `verify-purchase` | Charges only for what costs money and matches the market's flat-with-SMS norm. Play's 15% buys one-tap purchase, restore, refunds, Google as merchant of record (no customer invoices) and the iOS path; a 0% web checkout would force the app to stay silent about buying. One-time products because BLIK on Play is one-time only and there is no subscription lifecycle to handle. Self-hosted is the same app with billing off. RevenueCat deferred until an App Store path exists. |
 | 2026-09-28 | Waitlist collects e-mail and an optional trade | One tap sizes the segments and picks which default catalogue to polish first. |
@@ -808,3 +808,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-09-28 | CodeRabbit on every PR, advisory only | Free for open source; a second reviewer for a one-person project; the repo is public so no EU concern. |
 | 2026-09-28 | Two-way SMS stays in "Later"; reminders carry `{telefon}` | A receiving number is a fixed monthly cost, but an alphanumeric sender cannot receive replies, so two-way costs the `KOMINIARZ` branding. |
 | 2026-10-01 | Client portal on the website after MVP, in two stages: e-mail code sign-in and a read-only list of the client's technicians, due dates and visits; then an account with phone verification and requests the technician accepts in the app | Replaces "no client-facing portal": the client-side half of "no client gets lost", a selling point, and a way in for technicians invited by their clients. Portal users are plain Auth users without a profile; links live in `client_links`, reads go through `security definer` functions, so no synced table gets a second RLS policy and the phone stays the source of truth. A web page, not an app, so the store listings are untouched. |
+| 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |

@@ -96,7 +96,7 @@ their sheets cover the bar.
 | Przypomnienia SMS | `/more/reminders` | Więcej | Auto-send toggle, offsets, SMS usage bar, template preview, "ZAPLANOWANE" queue, buy more | M6, buying V1 |
 | Podsumowanie miesiąca | `/more/summary` | Więcej | Month switcher, visits and the change on last month, revenue, average, weekly bars, services, next month's due count; send to the accountant | V1 |
 | Ustawienia | `/more/settings` | Więcej | Name, phone, trade chips, SMS template with placeholder chips and live preview ("{chars} znaków · {n} SMS"), offsets; planner settings, account (export, delete, sign out) | M5–M7 |
-| Połączenie przychodzące | system overlay | Incoming call | "KARTA KLIENTA": name, phone, due tag, address, equipment, last two visits, note; Odrzuć / Odbierz. Answer opens Klient | V1 |
+| Połączenie przychodzące | system overlay | Incoming call | "KARTA KLIENTA": name, phone, due tag, address, equipment, last two visits, note; Odrzuć / Odbierz. Answer opens Klient | M7 |
 | Połączenie wychodzące | `/call/:clientId` | Zadzwoń | "Łączenie…", then a timer; "Umów termin" or "Zmień termin wizyty"; hang up → toast "Rozmowa mm:ss z: {name}." | V1 |
 
 ## Journeys
@@ -117,7 +117,7 @@ each path is a budget: a change that adds a step needs a reason.
    termin on the same row → day and slot → Umów. The row shows "umówiony pn 29.09, 09:30".
 4. **Run the day.** Dziś → Ułóż trasę najkrócej (reorders the open stops; fixed
    hours stay) → Dojazd (sheet → maps) → Zadzwoń → Zapisz wizytę.
-5. **Client calls (V1).** The client card shows over the incoming call;
+5. **Client calls (Android).** The client card shows over the incoming call;
    Odbierz, and after the call Klient is open.
 6. **Lost phone.** New phone → Logowanie with the same account → restore →
    Dziś with everything back, purchases included.

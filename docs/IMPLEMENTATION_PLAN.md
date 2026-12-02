@@ -12,12 +12,18 @@
 - [M7 – Settings, onboarding and integrations](#m7--settings-onboarding-and-integrations)
 - [M8 – Waitlist site and mailing](#m8--waitlist-site-and-mailing)
 - [M9 – Product website](#m9--product-website)
+- [M10 – Security audit](#m10--security-audit)
 - [V1 (after MVP ships)](#v1-after-mvp-ships)
 - [Client portal (after MVP)](#client-portal-after-mvp)
 - [Later](#later)
 
 Milestones in build order. Each one is meant to be a working, testable slice.
 Tick items as they land; add a short note when a decision changes.
+
+The MVP is M1–M7, M10 and the launch items of M8 and M9; V1 starts after it
+ships. Moved into the MVP from V1: the Android caller card (2026-11-24),
+first-run onboarding, per-user column encryption, SQLCipher on the phone and
+the security audit (2026-12-02).
 
 ## M0 – Repository and design (done)
 
@@ -41,6 +47,7 @@ Tick items as they land; add a short note when a decision changes.
 - [x] Due-date recompute in the services, inside one `TransactionRunner.run` with the writes that cause it: `VisitsService` (`saveVisit` ticks, unticks and restores items; `deleteVisit`), `EquipmentService.saveEquipment` (a new service type moves the dates), `CatalogService.setCycle` (all equipment of the type). They share an internal `DueDateUpdater` that reads `VisitsRepository.lastDoneAt`, applies `nextDue` and saves only equipment whose caches changed (2026-10-22).
 - [x] Repository tests on `NativeDatabase.memory()` (2026-10-01), service tests with mocktail (2026-10-22).
 - [x] `TransactionRunner`, the catalogue, equipment and visit repositories and their services registered in `dependencies.dart` (2026-10-22). Reminders, devices, settings and sync state wait for the services that use them.
+- [ ] SQLCipher for the local database (`sqlcipher_flutter_libs` with drift) behind a setting, key in the platform keystore (moved from V1 on 2026-12-02; `BACKEND_SCHEMA.md`, "Personal data, encryption and retention").
 - [ ] Before the first release: snapshot drift schema v1 with `make-migrations` (see `BACKEND_SCHEMA.md`, "Migrations").
 
 ## M2 – Clients
@@ -70,6 +77,7 @@ Tick items as they land; add a short note when a decision changes.
 ## M5 – Backend and sync
 
 - [ ] Supabase project in `eu-central-1`; migrations for every table, RLS forced, `sync_push` / `sync_pull` RPCs. `sync_push` enforces the server-owned `reminders` columns, and the phone's pull skips and reports a row it cannot decode (an unknown enum value, a `template_key` from a newer catalogue included) instead of storing it (`BACKEND_SCHEMA.md`, "Principles" and "Sync support in Postgres").
+- [ ] Per-user data key in Supabase Vault, `pii_encrypt`/`pii_decrypt`, encrypted personal-data columns, key drop on deletion. Built with the tables and `sync_push`/`sync_pull`, so the columns are encrypted from the first synced row and never need a migration of live plaintext (moved from V1 on 2026-12-02; `BACKEND_SCHEMA.md`, "Personal data, encryption and retention").
 - [ ] Auth (email + password or magic link), custom SMTP (Scaleway TEM), profile.
 - [ ] `SyncApi` (Supabase impl + no-op) in the network tier; `SyncService`: outbox push, incremental pull, last-write-wins, connectivity and app-start triggers; `SyncStatusObserver`.
 - [ ] `devices` upload from `PushNotificationsService.onTokenRefresh`.
@@ -91,8 +99,9 @@ Tick items as they land; add a short note when a decision changes.
 - [ ] Profile, sender name, template, offsets, SMS balance.
 - [ ] Planner settings: working hours, slots per day, slot length, home location, travel speed, route mode.
 - [ ] Settings → "Eksportuj dane" and "Usuń konto" (export first, re-auth, confirmation word, local wipe); "export this client" on the client screen.
-- [ ] First-run onboarding: profile → pick trades (seeds service types, replacing the `CatalogService.ensureDefaults` call in `ClientFormCubit`) → import contacts → promo code → notification permission.
+- [ ] First-run onboarding: profile → pick trades (seeds service types, replacing the `CatalogService.ensureDefaults` call in `ClientFormCubit`) → import contacts → promo code → notification permission → on Android, the call-screening role and contacts for the caller card.
 - [x] Trades and service types editor (rename, cycle, price, archive, add; add a custom trade; restore defaults). Więcej (`/more`, the last tab, one row for now) → Usługi i cykle (`/more/services`, inside the tab; its sheets cover the bar) lists the trades as groups. The service-type sheet renames (a blank name brings a default's localized name back), changes the cycle (1 to 120 months, `ServiceType.maxCycleMonths`; the equipment's due dates move in the same transaction), sets the default price (`parseMoney` → grosze) and archives (`is_archived`: hidden from pickers, kept on cards, in the history and on the due list; not `deleted_at`, which would drop the name everywhere). "Dodaj usługę" under each trade, "Dodaj branżę" and "Przywróć domyślne" (`copyDefaults(TradeTemplate.values)`: copies the missing templates and restores soft-deleted ones, keeps the user's values, so an archived type stays archived). `CatalogService.saveServiceType` replaces `setCycle`; the editor does not seed the catalogue. Not yet: renaming or archiving a trade, prefilling the visit price from the default (2026-11-12).
+- [ ] Android caller card (moved from V1 on 2026-11-24): a call from a number in the book shows the client's card (`APP_FLOW.md`, "Połączenie przychodzące"). `CallScreeningService` stays Kotlin, since the OS instantiates it; it screens calls from contacts only while the app holds `READ_CONTACTS`, must call `respondToCall` within 5 s, and shows the card by launching an activity rather than an overlay. Onboarding asks for the call-screening role and contacts. Play's permissions declaration and the privacy policy URL (M9) are needed before review.
 - [ ] Vendor adapters in `apps/mobile/lib/app/integrations/`: `SentryReportingService` (EU DSN), `PosthogAnalyticsService` (EU host), `FcmPushNotificationsService`; chosen from `AppConfig` in `_registerReporting()`.
 - [ ] Analytics events as constants in the services that emit them; no strings in cubits.
 
@@ -140,14 +149,18 @@ web version of the app (see `TRD.md`, "Websites").
 - [x] Account deletion page: the in-app path and an e-mail request route that works without reinstalling (Play Data safety "Delete account URL"). `/usun-konto/`, Polish, pre-launch wording, on the shared `TextPage` frame (2026-11-12).
 - [ ] At launch: rewrite `/pomoc/` and `/usun-konto/` for the shipped app (drop the pre-launch lines and waitlist questions, check the Settings path and sign-in wording against M5/M7, name the SMS gateway and its log retention), add the `/usun-konto/` footer link and the EN versions.
 
+## M10 – Security audit
+
+Last before launch, after M5–M7 (moved into the MVP on 2026-12-02): real
+client data reaches the server for the first time at launch.
+
+- [ ] Audit the whole system and fix what it finds before the first public release: RLS and grants on every table and function (pgTAP proves a user reaches no other user's rows, through `sync_push`/`sync_pull` and every `security definer` function included); the edge functions (auth, origin and input checks, rate limits, secrets); encryption and keys (Vault, the SQLCipher keystore key); the app (no secrets in the bundle, logs and crash reports free of personal data, exported Android components, the caller card's permissions, deep links); dependencies; and the export and deletion paths. Findings not yet fixed are tracked privately, never in a public issue (`SECURITY.md`).
+
 ## V1 (after MVP ships)
 
-- [ ] Android caller card (`CallScreeningService` / overlay).
 - [ ] Monthly summary and export.
 - [ ] "Przypomnienia" passes and SMS top-ups: Play one-time products (`pass_12m`, `pass_1m`, `sms_200`) with `in_app_purchase`, `verify-purchase` function (Play Developer API, `purchases` table, `paid_until` / `sms_balance`), 300 SMS/month fair-use check in `send-pending-sms`, expiry push + e-mail, `BILLING_ENABLED` off for self-hosters. See `docs/PRD.md`, "Pricing" and `docs/TRD.md`, "Billing".
 - [ ] Push notifications from the server ("3 clients due this week", low balance) through `devices`; `PushSender` adapter with `PUSH_PROVIDER` (fcm | ntfy | console).
-- [ ] Per-user data key in Supabase Vault, `pii_encrypt`/`pii_decrypt`, encrypted personal-data columns, key drop on deletion.
-- [ ] Optional SQLCipher for the local database, key in the platform keystore.
 - [ ] `reminders` 12-month purge.
 
 ## Client portal (after MVP)
