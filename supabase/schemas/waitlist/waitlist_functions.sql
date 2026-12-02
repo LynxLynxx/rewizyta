@@ -1,0 +1,266 @@
+-- The waitlist's SQL functions (grants in waitlist_security.sql). The waitlist-*
+-- edge functions call the operations as the service role; only pg_cron, as
+-- postgres, calls the purge.
+
+-- ---------------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------------
+
+-- 32 random bytes as unpadded base64url (43 characters).
+create or replace function public.waitlist_random_token()
+returns text
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select rtrim(translate(encode(extensions.gen_random_bytes(32), 'base64'), '+/', '-_'), '=');
+$$;
+
+-- REWI-XXXX-XXXX from Crockford base32 minus the vowels A and E (30 symbols,
+-- 30^8 codes), so a code is easy to read aloud and never spells a word.
+-- Rejection sampling keeps every symbol equally likely.
+create or replace function public.waitlist_promo_code()
+returns text
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  alphabet constant text := '0123456789BCDFGHJKMNPQRSTVWXYZ';
+  code text := '';
+  b integer;
+begin
+  while length(code) < 8 loop
+    b := get_byte(extensions.gen_random_bytes(1), 0);
+    if b < 240 then
+      code := code || substr(alphabet, b % 30 + 1, 1);
+    end if;
+  end loop;
+  return 'REWI-' || substr(code, 1, 4) || '-' || substr(code, 5, 4);
+end;
+$$;
+
+-- HMAC-SHA256 of a stored (trimmed, lower-cased) address.
+create or replace function public.waitlist_email_hash(p_email text)
+returns bytea
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select extensions.hmac(convert_to(p_email, 'UTF8'), key, 'sha256')
+  from public.waitlist_opt_out_key;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Operations called by the edge functions
+-- ---------------------------------------------------------------------------
+
+-- Adds an address to the list, or finds it again.
+--
+-- Returns {status, mail, promo_code, confirm_token, unsubscribe_token}:
+--   status  created       new row
+--           pending       known, not confirmed yet
+--           confirmed     known and confirmed
+--           resubscribed  had unsubscribed (its row may be purged since);
+--                         needs a fresh confirmation
+--   mail    confirm       send the double-opt-in mail (confirm_token is set)
+--           code          send a reminder with the promo code
+--           null          throttled: a mail went out less than 15 minutes ago
+--
+-- The caller shows the promo code only for 'created'; for a known address it
+-- goes by mail, so typing someone else's address never reveals their code.
+-- For the same reason a repeat changes none of the stored data (answers,
+-- phone, consent, trade, source): anyone can type any address. It only decides
+-- which mail to send, and a re-subscription stays opted out until its new link
+-- is confirmed (waitlist_confirm lifts the opt-out).
+--
+-- A purged address comes back as a new row that is already unsubscribed, so it
+-- behaves as it did before the purge; its 30 days start again, so an
+-- unconfirmed comeback is purged again.
+--
+-- The last three parameters have defaults, so a caller that sends only
+-- {email, trade, source} (the previous edge function) still resolves here.
+create or replace function public.waitlist_signup(
+  p_email text,
+  p_trade text default null,
+  p_source text default null,
+  p_answers jsonb default null,
+  p_phone text default null,
+  p_consent boolean default false
+)
+returns jsonb
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_email constant text := lower(trim(p_email));
+  v_consented_at constant timestamptz := case when p_consent then now() end;
+  v_opted_out constant boolean := exists (
+    select 1 from public.waitlist_opt_outs where email_hash = public.waitlist_email_hash(v_email)
+  );
+  v_row public.waitlist_signups;
+  v_status text;
+  v_mail text;
+begin
+  for attempt in 1..5 loop
+    begin
+      insert into public.waitlist_signups (
+        email, trade, source, answers, phone, consented_at,
+        confirm_token, signup_mailed_at, unsubscribe_token, promo_code, unsubscribed_at
+      )
+      values (
+        v_email, p_trade, p_source, p_answers, case when p_consent then p_phone end, v_consented_at,
+        public.waitlist_random_token(), now(), public.waitlist_random_token(), public.waitlist_promo_code(),
+        case when v_opted_out then now() end
+      )
+      on conflict (email) do nothing
+      returning * into v_row;
+      exit;
+    exception when unique_violation then
+      -- The e-mail conflict is handled above, so this is a promo code
+      -- collision (about 1 in 10^11 per row). Draw again.
+      if attempt = 5 then
+        raise;
+      end if;
+    end;
+  end loop;
+
+  if v_row.id is not null then
+    return jsonb_build_object(
+      'status', case when v_opted_out then 'resubscribed' else 'created' end,
+      'mail', 'confirm',
+      'promo_code', v_row.promo_code,
+      'confirm_token', v_row.confirm_token,
+      'unsubscribe_token', v_row.unsubscribe_token
+    );
+  end if;
+
+  select * into strict v_row from public.waitlist_signups where email = v_email for update;
+
+  if v_row.unsubscribed_at is not null then
+    v_status := 'resubscribed';
+  elsif v_row.confirmed_at is not null then
+    v_status := 'confirmed';
+  else
+    v_status := 'pending';
+  end if;
+
+  if v_row.signup_mailed_at is null or v_row.signup_mailed_at <= now() - interval '15 minutes' then
+    v_mail := case when v_status = 'confirmed' then 'code' else 'confirm' end;
+  end if;
+
+  update public.waitlist_signups
+  set
+    confirm_token = case
+      when v_mail = 'confirm' then coalesce(confirm_token, public.waitlist_random_token())
+      else confirm_token
+    end,
+    signup_mailed_at = case when v_mail is not null then now() else signup_mailed_at end
+  where id = v_row.id
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'status', v_status,
+    'mail', v_mail,
+    'promo_code', v_row.promo_code,
+    'confirm_token', case when v_mail = 'confirm' then v_row.confirm_token end,
+    'unsubscribe_token', v_row.unsubscribe_token
+  );
+end;
+$$;
+
+-- Double opt-in. True when the token matched; a used or unknown token returns
+-- false. Unsubscribing clears the token, so a token on an unsubscribed row was
+-- issued by a re-subscription, and using it opts the address in again, which
+-- also ends the opt-out record of a purged row.
+create or replace function public.waitlist_confirm(p_token text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with confirmed as (
+    update public.waitlist_signups
+    set confirmed_at = now(), confirm_token = null, unsubscribed_at = null
+    where confirm_token = p_token
+    returning email
+  ), forgotten as (
+    delete from public.waitlist_opt_outs
+    where email_hash in (select public.waitlist_email_hash(email) from confirmed)
+  )
+  select exists (select 1 from confirmed);
+$$;
+
+-- Opt-out. Idempotent: an already unsubscribed row still returns true. The
+-- row stays as the record of the opt-out; the phone number does not, because
+-- unsubscribing withdraws the consent it was given under.
+create or replace function public.waitlist_unsubscribe(p_token text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with unsubscribed as (
+    update public.waitlist_signups
+    set unsubscribed_at = coalesce(unsubscribed_at, now()), confirm_token = null, phone = null
+    where unsubscribe_token = p_token
+    returning 1
+  )
+  select exists (select 1 from unsubscribed);
+$$;
+
+-- Counts one hit for p_key in the current fixed window and says whether the
+-- caller is still within p_max hits. Prunes day-old windows as it goes.
+create or replace function public.rate_limit_hit(p_key text, p_max integer, p_window interval)
+returns boolean
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_hits integer;
+begin
+  delete from public.rate_limits where window_start < now() - interval '1 day';
+
+  insert into public.rate_limits as r (key, window_start)
+  values (p_key, date_bin(p_window, now(), timestamptz '2000-01-01 00:00:00+00'))
+  on conflict (key, window_start) do update set hits = r.hits + 1
+  returning r.hits into v_hits;
+
+  return v_hits <= p_max;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- The daily purge (scheduled in waitlist_cron.sql)
+-- ---------------------------------------------------------------------------
+
+-- Keeps the retention promise of /wypisz/ and /prywatnosc/ (docs/BACKEND_SCHEMA.md,
+-- "Retention and purge"): deletes a row 30 days after its opt-out, keeps the
+-- keyed hash of its address, and drops rate_limits windows older than a day.
+create or replace function public.waitlist_purge()
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with purged as (
+    delete from public.waitlist_signups
+    where unsubscribed_at <= now() - interval '30 days'
+    returning email
+  )
+  insert into public.waitlist_opt_outs (email_hash)
+  select public.waitlist_email_hash(email) from purged
+  on conflict (email_hash) do nothing;
+
+  delete from public.rate_limits where window_start < now() - interval '1 day';
+$$;

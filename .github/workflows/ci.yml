@@ -80,6 +80,17 @@ jobs:
       - run: supabase db lint --level warning --fail-on error
       # pgTAP tests under supabase/tests/ (RLS, grants, the SQL functions).
       - run: supabase test db
+      # supabase/schemas/ must describe what migrations/ builds. The sync writes a
+      # migration for any difference, so a new file there is drift.
+      - name: Declarative schemas match the migrations
+        run: |
+          supabase db schema declarative sync --no-apply
+          drift=$(git status --porcelain -- supabase/migrations)
+          if [ -n "$drift" ]; then
+            echo "::error::supabase/schemas/ and supabase/migrations/ differ. The missing migration:"
+            git ls-files --others --exclude-standard -- supabase/migrations | xargs cat
+            exit 1
+          fi
 
   functions:
     name: Edge functions

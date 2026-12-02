@@ -624,8 +624,11 @@ Due-list buckets: `overdue` (`next_due_at < today`), `soon` (within 60 days),
 
 ## Migrations
 
+- `supabase/schemas/` is what is deployed today, one file per area and kind;
+  this document describes the target, including tables not built yet.
 - Files under `supabase/migrations/` named `YYYYMMDDHHMMSS_<what>.sql`, applied
-  in order by `supabase db reset` / `supabase db push`.
+  in order by `supabase db reset` / `supabase db push`, and generated from
+  `supabase/schemas/` (see `supabase/README.md`, "Changing the schema").
 - A table's DDL, RLS, policies, indexes and triggers live in the same file.
 - Local drift schema versions track the same changes; bump `schemaVersion` and
   add a migration step in `AppDatabase` in the same PR as the SQL file.
