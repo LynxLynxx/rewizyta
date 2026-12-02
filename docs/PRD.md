@@ -62,14 +62,15 @@ Everything else is measured against that sentence.
 | Appointments | Book a day and hour. Day plan and week view. |
 | SMS reminders | Sent automatically 30 and 7 days before the due date (offsets configurable), from a template with placeholders such as `{imie}`, `{usluga}`, `{termin}`, `{firma}`, `{telefon}`. |
 | Offline-first | Everything works with no signal and syncs later. The phone is the source of truth. |
+| Caller card | Android: a call from a number in the book shows the client's card over the call (name, equipment, last visit, next due); answering opens the client. In the MVP since 2026-11-24. |
+| Onboarding | First run: profile and sender name, the trades to start from, where the clients come from (import from contacts), the waitlist promo code, notification permission, and on Android the call-screening role and contacts for the caller card. In the MVP since 2026-12-02. |
 
 ### V1
 
-- Caller card on incoming calls (Android): name, equipment, last visit, next due.
 - Open the address in Google Maps / Apple Maps; order the day's stops by route.
 - Monthly summary (visits, revenue) and CSV/PDF export for the accountant.
 - "Przypomnienia" passes and SMS top-ups through Google Play Billing (see
-  "Pricing"); first-run onboarding (profile, sender name, import contacts).
+  "Pricing").
 
 ### Later
 
@@ -103,7 +104,7 @@ Everything else is measured against that sentence.
    The row turns to "booked".
 4. **Run the day** → today's plan, ordered by route; tap to navigate, call, or
    record the visit on the doorstep.
-5. **Client calls** (V1) → caller card pops with everything the technician needs
+5. **Client calls** (Android) → caller card pops with everything the technician needs
    to sound like he remembers them.
 6. **Client checks the portal** (after MVP) → opens the link from the reminder
    SMS or types an e-mail and the code it receives; sees the technicians, the
@@ -268,14 +269,18 @@ top-ups instead of the price rising for everyone. The numbers behind this
   processor, with Supabase, the SMS gateway and the mail provider as
   sub-processors. Consequences: EU hosting only, a DPA in the terms, a
   privacy policy listing sub-processors, export and deletion as server
-  functions, 30-day purge of deleted rows, and (V1) per-user encryption keys
-  so dumps and backups hold ciphertext. Full end-to-end encryption is ruled
+  functions, 30-day purge of deleted rows, and per-user encryption keys (in
+  the MVP since 2026-12-02) so dumps and backups hold ciphertext. Full end-to-end encryption is ruled
   out because the server must read a name and a number to send an SMS while
   the phone is off. The client portal shows a client their own card on the
   technician's instruction (the e-mail typed on the card, the link put in the
   SMS, the account-wide switch); for the portal sign-in itself we are the
   controller, with its own section in the privacy notice. See `BACKEND_SCHEMA.md`,
   "Personal data, encryption and retention".
+- **Security audit before launch.** Real client data reaches the server for the
+  first time at launch, so the MVP ends with an audit of the whole system
+  (database access rules, edge functions, encryption, the app, dependencies,
+  export and deletion) and fixes for what it finds (`IMPLEMENTATION_PLAN.md`, M10).
 - **Backup and account loss.** Since the phone is the source of truth and sync is
   the backup, a technician who loses the phone must be able to log in on a new one
   and pull everything back. This is a first-class requirement of the sync design.
