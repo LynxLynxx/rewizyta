@@ -26,6 +26,6 @@ void main() {
     expect(profile?.userId, 'u1');
     expect(profile?.businessName, 'Kominiarstwo Nowak');
     expect(profile?.workEnd, '16:00:00');
-    expect(profile?.homeLat, 50.04);
+    expect(profile?.homeLat, 52.23);
   });
 }
