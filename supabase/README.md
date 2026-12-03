@@ -104,7 +104,7 @@ migrations with it.
 | Target | Project | Deployed by |
 |---|---|---|
 | staging | free tier, EU region | `.github/workflows/deploy-supabase.yml` on every merge to `main` that touches this folder |
-| production | Pro (or self-hosted), EU region | the same workflow on a `v*` tag, after approval on the `production` GitHub environment |
+| production | Pro (or [self-hosted](#self-hosting-docker-compose-on-hetzner)), EU region | the same workflow on a `v*` tag, after approval on the `production` GitHub environment |
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and
@@ -131,6 +131,192 @@ migration that does not apply cannot reach `main`.
 `export-account` and `delete-account` keep `verify_jwt = true`. The gateway
 also passes the legacy anon and service-role JWTs and a bare `apikey`, so both
 functions check that the caller is a signed-in user (`functions/_shared/auth.ts`).
+
+## Self-hosting (Docker Compose on Hetzner)
+
+The fully-EU route: Supabase's own Docker stack on a VM, plus this folder's
+migrations and functions. Written from the official docs, not yet run end to
+end; the checks below are there to catch what differs. Docs move, so take
+commands and tags from
+[Self-Hosting with Docker](https://supabase.com/docs/guides/self-hosting/docker)
+and use this section for what is specific to Rewizyta.
+
+**You need**
+
+- A Hetzner Cloud server in `fsn1`, `nbg1` or `hel1` (the EU locations).
+  Supabase asks for at least 4 GB RAM, 2 cores and 40 GB SSD, and recommends 8 GB,
+  4 cores and 80 GB. A firewall that opens only SSH, 80 and 443.
+- A domain, with an A record for the API host. TLS comes from the stack's Caddy
+  override (`sh run.sh config add caddy`; Let's Encrypt certificates).
+- An SMTP account for Auth mail. Nothing else is required: Sentry, PostHog and
+  push keys stay empty (no-op adapters). Waitlist mail needs a Brevo API key, only
+  if you run the waitlist. An SMS gateway account comes with M6; no function reads
+  one yet.
+
+**The stack**
+
+1. Fetch it and generate the secrets. Never run on the placeholders in `.env.example`.
+
+   ```bash
+   git clone --depth 1 --branch self-hosted/v0.8.6 https://github.com/supabase/supabase   # the tag the docs name today
+   mkdir supabase-project && cp -rf supabase/docker/. supabase-project && cd supabase-project
+   cp .env.example .env
+   sh utils/generate-keys.sh                    # JWT secret, legacy keys, the other secrets
+   sh utils/add-new-auth-keys.sh --update-env   # the sb_publishable_ / sb_secret_ keys
+   ```
+
+   (`curl -fsSL https://supabase.link/setup.sh | sh` does the same on Linux.)
+   Use letters and digits only in `POSTGRES_PASSWORD`; the CLI needs it in a URL.
+
+2. Edit `.env`:
+
+   | Variable | Value |
+   |---|---|
+   | `SUPABASE_PUBLIC_URL` | `https://api.example.com` |
+   | `API_EXTERNAL_URL` | `https://api.example.com/auth/v1` |
+   | `SITE_URL` | the website's origin, `https://example.com`; the base of links in auth mail |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME` | your SMTP account (the default is a fake mail server) |
+   | `FUNCTIONS_VERIFY_JWT` | `false`. One switch for every function; `config.toml`'s per-function `verify_jwt` is not read here. `export-account` and `delete-account` check the caller themselves |
+
+3. The compose file passes only some of GoTrue's settings. Add the rest to
+   `environment:` of the `auth` service in `docker-compose.yml` (`update.sh`
+   merges your edit with each release; look at it after every update). The names
+   come from the [Auth README](https://github.com/supabase/auth); confirm them
+   against the image version:
+
+   | `config.toml` (local) | Self-hosted | Note |
+   |---|---|---|
+   | `minimum_password_length = 6` | `GOTRUE_PASSWORD_MIN_LENGTH` | 6 is also GoTrue's default |
+   | `otp_length = 6` | `GOTRUE_MAILER_OTP_LENGTH` | the client portal's e-mail code, later |
+   | `otp_expiry = 3600` | `GOTRUE_MAILER_OTP_EXP` | seconds; GoTrue's default is a day |
+   | `enable_confirmations = false` | `ENABLE_EMAIL_AUTOCONFIRM=true` | decide it for production |
+
+   This repo has no Polish auth templates yet (`config.toml` sets none, and
+   sign-in is open M5 work), so a new stack sends GoTrue's English defaults. Once
+   they exist: GoTrue fetches each template from a **URL**
+   (`GOTRUE_MAILER_TEMPLATES_<TYPE>`; subjects in `GOTRUE_MAILER_SUBJECTS_<TYPE>`),
+   so host the files where the `auth` container can reach them. Whether a local
+   path works is not documented.
+
+4. `sh run.sh start`. `curl -I https://api.example.com/auth/v1/` should answer 401.
+
+**The database**
+
+Supabase recommends a direct connection for migrations. In `docker-compose.yml`
+publish the `db` port on loopback only (`127.0.0.1:5433:${POSTGRES_PORT}` under
+`db: ports:`), open an SSH tunnel to it and run, from this repository:
+
+```bash
+supabase db push --db-url "postgres://postgres:<POSTGRES_PASSWORD>@127.0.0.1:5433/postgres" --dry-run
+```
+
+then again without `--dry-run`. That is CLI 2.118, the version CI pins; CLI 3 calls
+the flag `--remote`. Without the CLI, running each file with `psql -v
+ON_ERROR_STOP=1 -1 -f` in filename order works too, but you then track what has run.
+
+What the migrations need from the image (`supabase/postgres`, which Compose runs):
+
+| Needs | Used for | Where it comes from |
+|---|---|---|
+| `pg_cron` | jobs `waitlist-purge` (02:30 UTC) and `purge-deleted` (03:00 UTC), both plain SQL | the image preloads it; the migration runs `create extension if not exists` |
+| `supabase_vault` | per-user data keys: `vault.create_secret`, `vault.decrypted_secrets`, `pii_encrypt`/`pii_decrypt` | preloaded too. Its root key is in the `db-config` Docker volume, `/etc/postgresql-custom/pgsodium_root.key` |
+| `pgcrypto` in the `extensions` schema | `extensions.gen_random_bytes`, `hmac`, `pgp_sym_encrypt` | the Supabase images put it there |
+| `pg_net` | nothing yet; the reminder job (M6) will call a function over HTTP | preloaded too |
+| roles `anon`, `authenticated`, `service_role`, `postgres` | grants, RLS policies, the cron jobs | the image |
+
+The image's `shared_preload_libraries` lists `pg_cron`, `pg_net` and
+`supabase_vault`, but nothing there shows the grants, so check once after the first
+push (`docker compose exec db psql -U postgres`):
+
+```sql
+select extname, extnamespace::regnamespace from pg_extension
+ where extname in ('pg_cron', 'supabase_vault', 'pgcrypto');     -- three rows, pgcrypto in extensions
+
+select rolbypassrls                                                          as bypass_rls,
+       has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')   as audit,
+       has_table_privilege('postgres', 'auth.users', 'delete')               as users,
+       has_table_privilege('postgres', 'vault.secrets', 'delete')            as vault,
+       pg_has_role('postgres', 'pg_read_all_stats', 'usage')                 as stats
+  from pg_roles where rolname = 'postgres';                                  -- all five true
+```
+
+`bypass_rls` and `audit` decide whether the nightly purge works (without them it
+fails or deletes nothing), `stats` whether `sync_pull` works, and `users`, `vault`
+and `audit` whether account deletion does. A `false` is for the superuser
+`supabase_admin` to fix. We have not tried those grants on this image, so say what
+you had to do.
+
+**The edge functions**
+
+The stack serves `volumes/functions/<name>/index.ts` at `/functions/v1/<name>`, one
+worker per function. Copy this folder in, keeping `_shared` beside the functions
+(they import `../_shared/`):
+
+```bash
+cp -r <repo>/supabase/functions/. volumes/functions/
+sh run.sh restart functions
+```
+
+Secrets go in a git-ignored env file that the `functions` service reads
+(`env_file: .env.functions` in `docker-compose.yml`); there is no `supabase secrets
+set`. After a change run `sh run.sh recreate functions`. `functions/.env.example`
+explains every name. The runtime injects `SUPABASE_URL` (the internal one), the
+publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
+
+| Function | Reads |
+|---|---|
+| `export-account`, `delete-account` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
+| `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
+
+`EMAIL_PROVIDER=console` prints each mail to the functions log
+(`docker compose logs -f functions`), so you can start without a mail vendor.
+There is no `SMS_PROVIDER` or `PUSH_PROVIDER` yet; they come with the reminder
+functions. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
+volume keeps it), so the server needs outbound internet.
+
+**The app**
+
+Build with a git-ignored `.env.<name>` (`.env.example` lists the keys):
+
+```dotenv
+SUPABASE_URL=https://api.example.com
+SUPABASE_PUBLISHABLE_KEY=<SUPABASE_PUBLISHABLE_KEY from the server's .env>
+```
+
+and `flutter build apk --dart-define-from-file=.env.<name>`. Leave Sentry and
+PostHog empty.
+
+**Running it**
+
+- **Backups are yours.** Nothing here makes any. Take `docker compose exec db
+  pg_dumpall -U postgres` dumps off the server **and** the `db-config` volume (the
+  Vault root key): personal data is encrypted with keys in Vault, so a dump without
+  the root key restores to ciphertext. Keep `.env` (the JWT secrets) and
+  `volumes/functions/` too. Hetzner's Cloud Backups (daily, seven kept) copy the
+  server disk but not attached Volumes: a second layer, not the only one. Never run
+  `docker compose down -v`: it deletes named volumes, the key with them. Restore
+  into a scratch server once. Keep dumps no longer than the 30 days `docs/TRD.md`
+  promises for deleted accounts.
+- **Updates.** A release may bring migrations. Apply them (`db push`, above) and
+  copy the functions **before** the new app build ships: phones run old builds, so
+  migrations are expand-only (hard rule 12). The stack itself: `update.sh`; Supabase
+  publishes snapshots about monthly.
+- **Cron.** After the first night, read both jobs:
+
+  ```sql
+  select j.jobname, d.status, d.return_message, d.start_time
+    from cron.job_run_details d join cron.job j using (jobid)
+   order by d.start_time desc limit 10;
+  ```
+
+- **Deleting an account on request** (below) is the same function through Docker:
+  `docker compose exec db psql -U postgres -c "select public.delete_account_by_email('<address>', '<YYYY-MM-DD>')"`.
+
+**Not checked.** The Envoy gateway (Compose's default) on `/functions/v1/` without
+an `apikey` (the waitlist site sends none; the Kong config passes it);
+`auth.getClaims` in the two account functions against self-hosted Auth; the
+extensions, roles and grants above on the self-hosted image.
 
 ## Deleting an account on request
 

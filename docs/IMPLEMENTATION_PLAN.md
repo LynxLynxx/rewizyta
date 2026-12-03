@@ -89,7 +89,7 @@ the security audit (2026-12-02).
   - `delete-account`: requires a password sign-in from the last 5 minutes (`amr`), then runs `delete_account`.
   - Both functions verify the caller themselves (`_shared/auth.ts`) and have handler tests with fakes.
   - Not yet: the confirmation e-mail, and the PostHog and Sentry deletes. The nightly purge of audit entries older than 30 days came with `purge_deleted()` (2026-12-03).
-- [ ] Self-hosting notes (Docker compose on Hetzner) in `supabase/README.md`.
+- [x] Self-hosting notes (Docker compose on Hetzner) in `supabase/README.md` (2026-12-03), written from the official docs and not yet run end to end: the stack and its `.env`, GoTrue settings that match `config.toml`, `db push --db-url`, the extensions, roles and grants the migrations need with a check query, the functions and their secrets, the app's `.env`, backups, updates and the cron check. Open: a first real install on a scratch server, which also settles the "Not checked" list at the end of that section; the Polish auth templates (none exist yet).
 
 ## M6 – SMS reminders
 

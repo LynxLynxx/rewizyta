@@ -725,8 +725,10 @@ Three tiers, three answers:
 
 Self-hosting is the fully-EU route: the Supabase Docker stack on a Hetzner
 VPS (Falkenstein or Helsinki) with the same migrations and functions; the
-`keepalive()` function is harmless there. `supabase/README.md` will carry the
-compose notes once M5 lands.
+`keepalive()` function is harmless there. `supabase/README.md`, "Self-hosting",
+has the compose notes: the stack, the settings that match `config.toml`, the
+extensions and grants the migrations need, the functions and their secrets,
+backups and updates.
 
 ## Environments and deployment
 
