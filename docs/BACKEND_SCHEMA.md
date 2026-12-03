@@ -374,7 +374,9 @@ row, so only the latest one has to reach the server.
 
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 `last_push_at`, `device_id`, `user_id` (the account whose rows the phone
-syncs, stored by the first sync; a session of another account does not sync).
+syncs, stored by the first sync; a session of another account does not sync),
+`incomplete_equipment` (equipment whose history a pull skipped, whose cache
+the sync never recomputes).
 
 ### `profiles` on the phone
 

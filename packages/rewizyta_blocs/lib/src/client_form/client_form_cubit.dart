@@ -19,9 +19,10 @@ class ClientFormCubit(
   DateTime Function()? now,
 }) extends Cubit<ClientFormState>
     with
-        SubscriptionManagerMixin<ClientFormState>,
         BlocErrorEmitterMixin<ClientFormState>,
-        BlocSignalEmitterMixin<ClientFormSaved, ClientFormState> {
+        BlocSignalEmitterMixin<ClientFormSaved, ClientFormState>,
+        // Last, so close() cancels the streams before the error channel shuts.
+        SubscriptionManagerMixin<ClientFormState> {
   this : super(const ClientFormState());
 
   final DateTime Function() _now = now ?? DateTime.now;

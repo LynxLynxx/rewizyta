@@ -152,8 +152,10 @@ void main() {
     test("the first pull seeds a new account's catalogue once its rows are stored", () async {
       session.session = user;
       String? cursorWhenSeeding;
+      bool? seededInTransaction;
       when(catalog.ensureDefaults).thenAnswer((_) async {
         cursorWhenSeeding = syncState.values[SyncStateKey.lastPulledAt];
+        seededInTransaction = transaction.isRunning;
       });
 
       await service.sync();
@@ -161,6 +163,19 @@ void main() {
 
       verify(catalog.ensureDefaults).called(1);
       expect(cursorWhenSeeding, isNotNull);
+      expect(seededInTransaction, isFalse);
+    });
+
+    test('a sign-out during the first pull seeds nothing', () async {
+      session.session = user;
+      when(() => repository.applyPulled(any())).thenAnswer((_) async {
+        session.session = null;
+        return nothingApplied;
+      });
+
+      await service.sync();
+
+      verifyNever(catalog.ensureDefaults);
     });
 
     test('the next pull asks for what changed since the stored server time', () async {
@@ -374,6 +389,27 @@ void main() {
         expect(saved().nextDueAt, DateTime.utc(2027, 11, 2));
         expect(savedInTransaction, [true]);
       });
+
+      test(
+        'are never recomputed for equipment whose history a pull skipped, then or later',
+        () async {
+          session.session = user;
+          staleEquipment();
+          var pulls = 0;
+          when(() => repository.applyPulled(any())).thenAnswer(
+            (_) async => pulls++ == 0
+                ? const AppliedRows(skipped: [], equipmentIds: {}, incompleteEquipmentIds: {'e1'})
+                // A later pull writes the equipment row alone (a label edit).
+                : const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+          );
+
+          await service.sync();
+          await service.sync();
+
+          verifyNever(() => equipment.upsert(any()));
+          expect(syncState.values[SyncStateKey.incompleteEquipment], '["e1"]');
+        },
+      );
 
       test('a row stamped ahead of this clock is stamped just after it, never behind', () async {
         session.session = user;

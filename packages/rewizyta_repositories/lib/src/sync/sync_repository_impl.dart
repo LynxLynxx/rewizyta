@@ -249,9 +249,12 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
       }
     }
     if (found.isNotEmpty) throw _OrphansFound(found);
-    final equipmentIds = await _equipmentOf(written)
-      ..removeAll(await _equipmentOfSkippedVisits(changes, skipped));
-    return AppliedRows(skipped: skipped, equipmentIds: equipmentIds);
+    final incomplete = await _equipmentOfSkippedVisits(changes, skipped);
+    return AppliedRows(
+      skipped: skipped,
+      equipmentIds: (await _equipmentOf(written)).difference(incomplete),
+      incompleteEquipmentIds: incomplete,
+    );
   }
 
   /// The equipment whose due-date caches the written rows can move: written
@@ -293,9 +296,9 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
         if (row.table == 'visits' && row.id != null) row.id!,
     ];
     return {
+      // A skipped item without a readable id matches the null in [items].
       for (final json in changes['visit_items'] ?? const <Map<String, dynamic>>[])
-        if ((json['id'], json['equipment_id']) case (final id, final String equipmentId)
-            when items.contains(id is String ? id : null))
+        if (json['equipment_id'] case final String equipmentId when items.contains(json['id']))
           equipmentId,
       ...await _select('SELECT equipment_id AS e FROM visit_items WHERE visit_id', visits),
     };

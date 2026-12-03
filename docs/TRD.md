@@ -277,7 +277,7 @@ addresses another device.
   a copy made earlier would carry a newer `updated_at` than the account's own
   rows with the same ids and overwrite them. The first pull seeds a new
   account's catalogue itself (`CatalogService.ensureDefaults` once its rows
-  are stored); before it, "Przywróć domyślne" says the data is still
+  are stored, unless the account has defaults, deleted ones included); before it, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -339,9 +339,11 @@ pulled and stale rows alike: a visit recorded on another phone moves the next
 due date even when this phone's equipment row won last-write-wins. Only a
 changed cache is saved, through the outbox like any other edit, stamped no
 earlier than the row it replaces, so another phone's clock running ahead
-cannot bounce it back. The equipment of a skipped visit or visit item is not
-recomputed: the phone lacks part of its history, so its cache stays as
-pulled rather than go back to an older date.
+cannot bounce it back. The equipment of a skipped visit or visit item is
+never recomputed by the sync, in that pull or a later one
+(`sync_state.incomplete_equipment`): the phone lacks part of its history, and
+the cursor has moved past it, so its cache stays as pulled rather than go
+back to an older date.
 
 ### Triggers
 

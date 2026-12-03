@@ -120,8 +120,13 @@ final class CatalogServiceImpl(
   Future<void> ensureDefaults() async {
     // The first sync calls this again once the account's rows are here.
     if (!await _mayCopyDefaults()) return;
-    final existing = await _serviceTypes.watchAll().first;
-    if (existing.isEmpty) await copyDefaults(TradeTemplate.values);
+    if ((await _serviceTypes.watchAll().first).isNotEmpty) return;
+    // Deleted defaults are the user's choice: copying would bring them back
+    // with a newer updated_at, on every phone.
+    for (final template in ServiceTypeTemplate.values) {
+      if (await _serviceTypes.findByTemplate(template) != null) return;
+    }
+    await copyDefaults(TradeTemplate.values);
   }
 
   @override

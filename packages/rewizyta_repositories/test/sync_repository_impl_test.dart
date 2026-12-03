@@ -259,6 +259,7 @@ void main() {
         DateTime.utc(2026, 9, 29, 10),
       );
       expect(applied.equipmentIds, isEmpty);
+      expect(applied.incompleteEquipmentIds, {'e1'});
     });
 
     test('leaves out the equipment of a skipped visit item', () async {
@@ -278,6 +279,7 @@ void main() {
 
       expect(applied.skipped.single.id, 'i1');
       expect(applied.equipmentIds, isEmpty);
+      expect(applied.incompleteEquipmentIds, {'e1'});
     });
 
     test('compares every row past the 500-key lookup chunk', () async {

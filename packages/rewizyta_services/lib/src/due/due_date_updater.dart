@@ -22,9 +22,9 @@ final class const DueDateUpdater(
     // Never behind the row it read: a row another phone stamped ahead of this
     // clock would otherwise win last-write-wins back, and the sync would send
     // the recompute and get the stale row in turn, run after run.
-    final updatedAt = !now.isBefore(equipment.updatedAt)
-        ? now
-        : equipment.updatedAt.add(const Duration(microseconds: 1));
+    final updatedAt = now.isBefore(equipment.updatedAt)
+        ? equipment.updatedAt.add(const Duration(microseconds: 1))
+        : now;
     return equipment.withDue(lastVisitAt: lastVisitAt, nextDueAt: nextDueAt, updatedAt: updatedAt);
   }
 

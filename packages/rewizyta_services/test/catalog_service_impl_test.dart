@@ -548,5 +548,24 @@ void main() {
       verifyNever(() => trades.upsert(any()));
       verifyNever(() => serviceTypes.upsert(any()));
     });
+
+    test('leaves deleted defaults deleted: the user removed them', () async {
+      when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
+      when(() => serviceTypes.findByTemplate(ServiceTypeTemplate.boilerService)).thenAnswer(
+        (_) async => ServiceType(
+          id: 's',
+          cycleMonths: 12,
+          template: ServiceTypeTemplate.boilerService,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: now,
+        ),
+      );
+
+      await service.ensureDefaults();
+
+      verifyNever(() => trades.upsert(any()));
+      verifyNever(() => serviceTypes.upsert(any()));
+    });
   });
 }

@@ -186,6 +186,26 @@ void main() {
     },
   );
 
+  test('an error on the service types after opening goes to the error channel', () async {
+    final types = StreamController<List<ServiceType>>.broadcast();
+    addTearDown(types.close);
+    var calls = 0;
+    when(catalog.watchServiceTypes).thenAnswer(
+      (_) => calls++ == 0 ? Stream.value([yearly]) : types.stream,
+    );
+    final cubit = build();
+    final errors = <Object>[];
+    final subscription = cubit.errorStream.listen(errors.add);
+    addTearDown(subscription.cancel);
+
+    await cubit.init(null);
+    types.addError(const ServiceTypeNotFoundException('s'));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(errors.single, isA<LocalizedServiceTypeNotFoundException>());
+    await cubit.close();
+  });
+
   test('an edit loads the client, the phone formatted, and locks a saved last visit', () async {
     final cubit = build();
 

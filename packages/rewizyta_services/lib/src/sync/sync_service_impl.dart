@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -245,14 +246,27 @@ final class SyncServiceImpl(
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
     // now, if the pull brought none.
-    if (since == null) await _catalog.ensureDefaults();
+    if (since == null) {
+      _ensureSignedIn(userId);
+      await _catalog.ensureDefaults();
+    }
   }
 
   /// Recomputes the due-date caches the stored rows can move, in the same
   /// transaction (a visit pulled from another phone moves its equipment's
   /// next due date), and returns the skipped rows. Saves only what changed.
+  /// Equipment whose history a pull skipped is never recomputed here, this
+  /// pull or a later one (`SyncStateKey.incompleteEquipment`).
   Future<List<SkippedRow>> _stored(AppliedRows applied) async {
-    await _due.updateEquipment(applied.equipmentIds, _now());
+    final stored = await _syncState.read(SyncStateKey.incompleteEquipment);
+    final incomplete = {
+      if (stored != null) ...(jsonDecode(stored) as List<Object?>).cast<String>(),
+    };
+    if (!incomplete.containsAll(applied.incompleteEquipmentIds)) {
+      incomplete.addAll(applied.incompleteEquipmentIds);
+      await _syncState.write(SyncStateKey.incompleteEquipment, jsonEncode(incomplete.toList()));
+    }
+    await _due.updateEquipment(applied.equipmentIds.difference(incomplete), _now());
     return applied.skipped;
   }
 
