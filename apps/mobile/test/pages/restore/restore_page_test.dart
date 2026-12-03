@@ -20,6 +20,12 @@ void main() {
     when(cubit.signOut).thenAnswer((_) async {});
   });
 
+  /// The live region that holds [text], announced when the state changes.
+  Finder liveRegionOf(String text) => find.ancestor(
+    of: find.textContaining(text),
+    matching: find.byWidgetPredicate((w) => w is Semantics && (w.properties.liveRegion ?? false)),
+  );
+
   Future<void> pumpView(WidgetTester tester, RestoreState state) async {
     when(() => cubit.state).thenReturn(state);
     await tester.pumpApp(
@@ -32,7 +38,8 @@ void main() {
 
     expect(find.text('Pobieramy Twoje dane'), findsOneWidget);
     expect(find.textContaining('Możesz w tym czasie wyjść z aplikacji'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pobieramy Twoje dane'), findsWidgets);
+    expect(liveRegionOf('Pobieramy Twoje dane'), findsOneWidget);
+    expect(liveRegionOf('Możesz w tym czasie'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
 
@@ -45,6 +52,7 @@ void main() {
 
     expect(find.text('Dane jeszcze nie wróciły'), findsOneWidget);
     expect(find.textContaining('Brak internetu'), findsOneWidget);
+    expect(liveRegionOf('Brak internetu'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
     await tester.tap(find.text('Spróbuj ponownie'));
@@ -70,11 +78,18 @@ void main() {
     verify(cubit.signOut).called(1);
   });
 
-  testWidgets('five unsent changes read in the plural', (tester) async {
-    await pumpView(tester, const RestoreOtherAccount(5));
+  for (final (count, text) in [
+    (1, '1 zmiana z tamtego konta nie trafiła'),
+    (5, '5 zmian z tamtego konta nie trafiło'),
+    (12, '12 zmian z tamtego konta nie trafiło'),
+    (22, '22 zmiany z tamtego konta nie trafiły'),
+  ]) {
+    testWidgets('$count unsent changes read in Polish', (tester) async {
+      await pumpView(tester, RestoreOtherAccount(count));
 
-    expect(find.textContaining('5 zmian z tamtego konta nie trafiło'), findsOneWidget);
-  });
+      expect(find.textContaining(text), findsOneWidget);
+    });
+  }
 
   testWidgets('coming back to the app asks for a retry', (tester) async {
     await pumpView(tester, const RestoreFailed(SyncFailure.offline));

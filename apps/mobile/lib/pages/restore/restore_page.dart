@@ -79,28 +79,27 @@ class _RestoreViewState() extends State<RestoreView> {
               Text(l10n.appTitle, style: context.textTheme.titleMedium),
               const SizedBox(height: AppSpacing.lg),
               // Announced when the state changes, the reason and the count
-              // with it: a failure, another failure, the question.
+              // with it: a failure, another failure, the question. The
+              // heading stays its own node.
               Semantics(
+                container: true,
                 liveRegion: true,
-                child: MergeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(title, style: context.textTheme.headlineSmall),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(lead),
-                    ],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(title, style: context.textTheme.headlineSmall),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(lead),
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
               switch (state) {
-                RestoreRunning() => Center(
-                  child: CircularProgressIndicator(semanticsLabel: l10n.restoreTitle),
-                ),
+                // The heading above already says what runs.
+                RestoreRunning() => const Center(child: CircularProgressIndicator()),
                 RestoreFailed() => FilledButton(
                   onPressed: () => unawaited(cubit().retry()),
                   child: Text(l10n.restoreRetry),

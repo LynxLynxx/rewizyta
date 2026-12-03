@@ -32,14 +32,33 @@ void main() {
   RestoreCubit build() => RestoreCubit(syncService, authService);
 
   test('starts running before the first run reports', () {
-    expect(build().state, const RestoreRunning());
+    final cubit = build();
+    addTearDown(cubit.close);
+
+    expect(cubit.state, const RestoreRunning());
   });
 
   test('starts from a failure the service already reported', () {
     when(() => syncService.status).thenReturn(const SyncStatus(lastError: SyncFailure.offline));
+    final cubit = build();
+    addTearDown(cubit.close);
 
-    expect(build().state, const RestoreFailed(SyncFailure.offline));
+    expect(cubit.state, const RestoreFailed(SyncFailure.offline));
   });
+
+  blocTest<RestoreCubit, RestoreState>(
+    'a background run keeps the question steady; after "Usuń i kontynuuj" it shows progress',
+    build: build,
+    seed: () => const RestoreOtherAccount(2),
+    act: (cubit) async {
+      cubit.init();
+      statuses.add(const SyncStatus(lastError: SyncFailure.otherAccount, isSyncing: true));
+      await pumpEventQueue();
+      await cubit.wipeOtherAccount();
+      statuses.add(const SyncStatus(lastError: SyncFailure.otherAccount, isSyncing: true));
+    },
+    expect: () => const [RestoreRunning()],
+  );
 
   blocTest<RestoreCubit, RestoreState>(
     'follows the sync: a failure, a retry running, the confirmation',

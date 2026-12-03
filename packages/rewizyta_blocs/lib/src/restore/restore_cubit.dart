@@ -14,8 +14,17 @@ class RestoreCubit(final SyncService _syncService, final AuthService _authServic
     with SubscriptionManagerMixin<RestoreState> {
   this : super(_stateOf(_syncService.status));
 
+  /// Set by "Usuń i kontynuuj": from then on a run is the wipe's.
+  bool _agreed = false;
+
   void init() {
-    subscribe(#status, _syncService.watchStatus(), (status) => emit(_stateOf(status)));
+    subscribe(#status, _syncService.watchStatus(), (status) {
+      final next = _stateOf(status);
+      // A background run (the connection returning) refuses again; the
+      // question stays put instead of flickering into a spinner.
+      if (state is RestoreOtherAccount && next is RestoreRunning && !_agreed) return;
+      emit(next);
+    });
   }
 
   /// Only after a failure: a retry while the confirmation shows would flicker
@@ -25,7 +34,10 @@ class RestoreCubit(final SyncService _syncService, final AuthService _authServic
   }
 
   /// "Usuń i kontynuuj".
-  Future<void> wipeOtherAccount() => _syncService.wipeOtherAccount();
+  Future<void> wipeOtherAccount() {
+    _agreed = true;
+    return _syncService.wipeOtherAccount();
+  }
 
   /// "Wyloguj": the gate returns to Logowanie; the local data stays.
   Future<void> signOut() => _authService.signOut();

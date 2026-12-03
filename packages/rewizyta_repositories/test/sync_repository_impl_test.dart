@@ -429,12 +429,17 @@ void main() {
           await settings.write(key, 'x');
         }
         final lastId = (await sync.watchOutbox().first).lastId!;
+        Future<int> count(String table) async =>
+            (await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle()).read<int>('n');
+        final tables = [...SyncRepository.tables, 'outbox', 'sync_state'];
+        for (final table in tables) {
+          expect(await count(table), greaterThan(0), reason: '$table seeded');
+        }
 
         await sync.wipe();
 
-        for (final table in [...SyncRepository.tables, 'outbox', 'sync_state']) {
-          final rows = await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle();
-          expect(rows.read<int>('n'), 0, reason: table);
+        for (final table in tables) {
+          expect(await count(table), 0, reason: table);
         }
         expect(await settings.read(AppSettingKey.themeMode), 'x');
         expect(await settings.read(AppSettingKey.onboardingDone), isNull);

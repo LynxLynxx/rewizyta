@@ -748,6 +748,30 @@ void main() {
       });
     });
 
+    test('a new session starts its retries from the first delay', () {
+      fakeAsync((async) {
+        when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+        unawaited(service.init());
+        session.session = user;
+        // Four failed runs: the next retry would wait 4 × 5 s → the 20 s cap.
+        async
+          ..flushMicrotasks()
+          ..elapse(firstRetry * 7);
+        verify(() => api.pull(any())).called(4);
+
+        session.session = null;
+        async.flushMicrotasks();
+        session.session = user;
+        async.flushMicrotasks();
+        verify(() => api.pull(any())).called(1);
+
+        async.elapse(firstRetry - const Duration(milliseconds: 1));
+        verifyNever(() => api.pull(any()));
+        async.elapse(const Duration(milliseconds: 1));
+        verify(() => api.pull(any())).called(1);
+      });
+    });
+
     test('a sign-out stops the triggers and the pending retry', () {
       fakeAsync((async) {
         when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));

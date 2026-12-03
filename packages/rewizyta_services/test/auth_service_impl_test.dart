@@ -258,14 +258,27 @@ void main() {
   });
 
   test('signOut signs out through the API and clears the session', () async {
-    when(() => api.currentSession).thenReturn(user);
-    when(api.signOut).thenAnswer((_) async {});
+    UserSession? current = user;
+    when(() => api.currentSession).thenAnswer((_) => current);
+    when(api.signOut).thenAnswer((_) async => current = null);
     service.init();
 
     await service.signOut();
 
     verify(api.signOut).called(1);
     expect(service.session, isNull);
+  });
+
+  test('a sign-in while the sign-out waited on the server keeps its session', () async {
+    const next = UserSession(userId: 'user-2');
+    UserSession? current = user;
+    when(() => api.currentSession).thenAnswer((_) => current);
+    when(api.signOut).thenAnswer((_) async => current = next);
+    service.init();
+
+    await service.signOut();
+
+    expect(service.session, next);
   });
 
   group('resetPassword', () {
