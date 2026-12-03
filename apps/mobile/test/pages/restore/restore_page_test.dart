@@ -20,11 +20,18 @@ void main() {
     when(cubit.signOut).thenAnswer((_) async {});
   });
 
-  /// The live region that holds [text], announced when the state changes.
-  Finder liveRegionOf(String text) => find.ancestor(
-    of: find.textContaining(text),
-    matching: find.byWidgetPredicate((w) => w is Semantics && (w.properties.liveRegion ?? false)),
-  );
+  /// The heading is its own node; the reason (or the count) is announced
+  /// from the live region around it.
+  void expectAnnounced(WidgetTester tester, {required String title, required String lead}) {
+    expect(
+      tester.getSemantics(find.text(title)),
+      isSemantics(isHeader: true, isLiveRegion: false, label: title),
+    );
+    expect(
+      tester.getSemantics(find.textContaining(lead)),
+      isSemantics(isHeader: false, isLiveRegion: true),
+    );
+  }
 
   Future<void> pumpView(WidgetTester tester, RestoreState state) async {
     when(() => cubit.state).thenReturn(state);
@@ -38,8 +45,7 @@ void main() {
 
     expect(find.text('Pobieramy Twoje dane'), findsOneWidget);
     expect(find.textContaining('Możesz w tym czasie wyjść z aplikacji'), findsOneWidget);
-    expect(liveRegionOf('Pobieramy Twoje dane'), findsOneWidget);
-    expect(liveRegionOf('Możesz w tym czasie'), findsOneWidget);
+    expectAnnounced(tester, title: 'Pobieramy Twoje dane', lead: 'Możesz w tym czasie');
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
 
@@ -52,7 +58,7 @@ void main() {
 
     expect(find.text('Dane jeszcze nie wróciły'), findsOneWidget);
     expect(find.textContaining('Brak internetu'), findsOneWidget);
-    expect(liveRegionOf('Brak internetu'), findsOneWidget);
+    expectAnnounced(tester, title: 'Dane jeszcze nie wróciły', lead: 'Brak internetu');
     expect(find.byType(CircularProgressIndicator), findsNothing);
 
     await tester.tap(find.text('Spróbuj ponownie'));

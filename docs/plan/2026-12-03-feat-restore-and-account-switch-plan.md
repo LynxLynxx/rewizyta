@@ -40,7 +40,7 @@ account's clients.
 
 ## Proposed Solution
 
-Decisions D-03 to D-14 in the decision log; the PR body carries the summary.
+The decisions behind this plan are summarised in the PR body.
 
 ### 1. Models (`rewizyta_models`)
 

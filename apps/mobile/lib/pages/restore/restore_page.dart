@@ -88,6 +88,7 @@ class _RestoreViewState() extends State<RestoreView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Semantics(
+                      container: true,
                       header: true,
                       child: Text(title, style: context.textTheme.headlineSmall),
                     ),
