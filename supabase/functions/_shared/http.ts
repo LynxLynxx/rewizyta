@@ -1,4 +1,4 @@
-/** Small helpers shared by the public (no-JWT) edge functions. */
+/** Small helpers shared by the edge functions. */
 
 /**
  * CORS for browser calls from the static sites. Only the listed origins get
@@ -35,9 +35,31 @@ export async function readJsonObject(
   request: Request,
   maxBytes = 4096,
 ): Promise<Record<string, unknown> | null> {
-  if (!(request.headers.get('content-type') ?? '').startsWith('application/json')) return null;
+  if (!isJson(request)) return null;
+  const bytes = await readAtMost(request, maxBytes);
+  return bytes === null ? null : parseObject(bytes);
+}
+
+/**
+ * Like [readJsonObject], for a body that may be left out: no body (or an empty
+ * one) reads as `{}`. A body that is there must be a JSON object, so a mangled
+ * option is refused rather than ignored.
+ */
+export async function readOptionalJsonObject(
+  request: Request,
+  maxBytes = 4096,
+): Promise<Record<string, unknown> | null> {
   const bytes = await readAtMost(request, maxBytes);
   if (bytes === null) return null;
+  if (bytes.byteLength === 0) return {};
+  return isJson(request) ? parseObject(bytes) : null;
+}
+
+function isJson(request: Request): boolean {
+  return (request.headers.get('content-type') ?? '').startsWith('application/json');
+}
+
+function parseObject(bytes: Uint8Array): Record<string, unknown> | null {
   try {
     const value = JSON.parse(new TextDecoder().decode(bytes));
     return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null;

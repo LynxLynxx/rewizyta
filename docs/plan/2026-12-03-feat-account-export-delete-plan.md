@@ -187,7 +187,7 @@ this client") call these two functions.
 
 ### Phase 2: the edge functions
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** First, serve a stub and check that the gateway accepts an ES256
   user token under `verify_jwt`; if it refuses, that is Blocked. Then add
   `_shared/auth.ts` (the verified caller) and the two functions, each
