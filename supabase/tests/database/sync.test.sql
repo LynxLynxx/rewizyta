@@ -9,7 +9,10 @@
 -- 7 visit_items, 8 devices, 9 reminders).
 begin;
 
-select plan(72);
+select plan(78);
+
+-- Not UTC, so the tests show the functions' own time zone at work.
+set local timezone = 'Europe/Warsaw';
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -119,9 +122,14 @@ select ok(
 
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(current_setting('test.pull')::jsonb -> 'changes') k),
-  array['appointments', 'clients', 'devices', 'equipment', 'profiles', 'reminders', 'service_types',
-    'trades', 'visit_items', 'visits'],
-  'a pull carries every synced table'
+  (select array_agg(tgrelid::regclass::text order by tgrelid::regclass::text) from pg_trigger
+   where tgname = 'set_server_updated_at'),
+  'a pull carries every synced table (every table with the server_updated_at trigger)'
+);
+select is(
+  public.sync_push(current_setting('test.rows')::jsonb),
+  '{"stale": {}, "rejected": {}}'::jsonb,
+  'replaying the same push is acknowledged with nothing returned'
 );
 select ok(
   not exists (select 1 from jsonb_each(current_setting('test.pull')::jsonb -> 'changes') t,
@@ -166,12 +174,30 @@ select is(
   0,
   'personal data is stored encrypted'
 );
+create function pg_temp.bytea_values_are_pgp(p_user uuid) returns boolean language plpgsql as $f$
+declare
+  r record;
+  v_ok boolean;
+begin
+  for r in
+    select c.relname, a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
+    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0
+      and not a.attisdropped and a.atttypid = 'bytea'::regtype
+      and exists (select 1 from pg_attribute u where u.attrelid = c.oid and u.attname = 'user_id')
+  loop
+    execute format('select bool_and(substr(%I, 1, 1) = ''\xc3''::bytea) from public.%I where user_id = $1',
+      r.attname, r.relname)
+    into v_ok using p_user;
+    if v_ok is false then
+      return false;
+    end if;
+  end loop;
+  return true;
+end;
+$f$;
 select ok(
-  (select bool_and(substr(c, 1, 1) = '\xc3'::bytea) from (
-    select name c from public.clients where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-    union all select owner_name from public.profiles where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-  ) x),
-  'the stored values are OpenPGP symmetric-key messages'
+  pg_temp.bytea_values_are_pgp('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  'every bytea value of A''s is an OpenPGP symmetric-key message'
 );
 
 -- ---------------------------------------------------------------------------
@@ -272,6 +298,12 @@ select is(
   '{"stale": {}, "rejected": {}}'::jsonb,
   'deleted_at: null restores the row'
 );
+select is(
+  (select r -> 'deleted_at' from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients') r
+   where r ->> 'id' = '10000000-0000-4000-8000-000000000001'),
+  'null'::jsonb,
+  '... and the pull shows it live again'
+);
 
 -- ---------------------------------------------------------------------------
 -- B and A's ids: rejected, nothing of A's row comes back
@@ -324,6 +356,25 @@ select results_eq(
   $$values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, '2026-12-02T13:00:00Z'::timestamptz)$$,
   'A''s row is untouched'
 );
+
+-- The server soft-deletes A's client; an older edit from a phone gets the deletion back.
+update public.clients set deleted_at = '2026-12-02T14:00:00Z', updated_at = '2026-12-02T14:00:00Z'
+where id = '10000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true);
+select is(
+  public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "note": "Edycja offline",
+    "updated_at": "2026-12-02T13:30:00+00:00"}]}$j$) -> 'stale' -> 'clients' -> 0 ->> 'deleted_at',
+  '2026-12-02T14:00:00+00:00',
+  'an older edit of a row deleted since comes back stale, deleted'
+);
+select is(
+  public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "deleted_at": null,
+    "updated_at": "2026-12-02T15:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}}'::jsonb,
+  'a newer restore wins over it'
+);
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- Reminders: the server owns delivery
@@ -386,6 +437,18 @@ select is(
     "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}]}$j$),
   '{"stale": {}, "rejected": {}}'::jsonb,
   'the phone creates a manual reminder'
+);
+select is(
+  public.sync_push($j${"reminders": [{"id": "92000000-0000-4000-8000-000000000001", "body": "Poprawiony",
+    "updated_at": "2026-12-01T11:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}}'::jsonb,
+  'an edit that leaves out status and kind keeps them and is applied'
+);
+select is(
+  (select r ->> 'body' from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'reminders') r
+   where r ->> 'id' = '92000000-0000-4000-8000-000000000001'),
+  'Poprawiony',
+  '... with the new body'
 );
 select is(
   public.sync_push($j${"reminders": [{"id": "92000000-0000-4000-8000-000000000001", "kind": "due",
@@ -510,7 +573,7 @@ select results_eq(
 select ok(
   not exists (select 1 from jsonb_each(current_setting('test.r')::jsonb -> 'rejected') e(t, v),
     jsonb_array_elements(v) r where r ->> 'message' ~ '(Key \(|Failing row)'),
-  'rejected messages carry no row values'
+  'rejected messages carry no DETAIL quoting a stored row'
 );
 select ok(
   (select count(*) = 2 from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients') r

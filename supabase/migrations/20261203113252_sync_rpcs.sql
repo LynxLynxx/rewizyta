@@ -33,9 +33,8 @@ CREATE OR REPLACE FUNCTION public.sync_pull (
   AS $function$
 declare
   v_server_now timestamptz;
-  v_table text;
-  v_rows jsonb;
-  v_changes jsonb := '{}'::jsonb;
+  v_query text;
+  v_changes jsonb;
 begin
   if (select auth.uid()) is null then
     raise exception 'sync_pull: no session' using errcode = '28000';
@@ -49,18 +48,18 @@ begin
 
   v_server_now := public.sync_watermark();
 
-  for v_table in select unnest(array[
+  -- One statement, so one snapshot: a push committing midway cannot hand the
+  -- phone a child without its parent.
+  select format('select jsonb_build_object(%s)', string_agg(format(
+      '%L, (select coalesce(jsonb_agg(public.sync_decrypt(%L, to_jsonb(t))), ''[]'')
+        from public.%I t where $1 is null or t.server_updated_at > $1)',
+      t, t, t), ', '))
+  into v_query
+  from unnest(array[
     'profiles', 'trades', 'service_types', 'clients', 'equipment', 'appointments', 'visits',
     'visit_items', 'devices', 'reminders'
-  ]) loop
-    execute format(
-      'select coalesce(jsonb_agg(public.sync_decrypt(%L, to_jsonb(t))), ''[]'')
-       from public.%I t where $1 is null or t.server_updated_at > $1',
-      v_table, v_table)
-    into v_rows
-    using since;
-    v_changes := v_changes || jsonb_build_object(v_table, v_rows);
-  end loop;
+  ]) t;
+  execute v_query into v_changes using since;
 
   return jsonb_build_object('server_now', v_server_now, 'changes', v_changes);
 end;
@@ -141,22 +140,20 @@ begin
         into v_old
         using v_id;
 
+        v_write := null;
         if v_old is null then
           v_write := 'INSERT';
         elsif v_updated_at > (v_old ->> 'updated_at')::timestamptz
           -- reminders_check_phone_write() would refuse these; the phone gets
-          -- the server's row instead.
+          -- the server's row instead. A key the row leaves out keeps its value.
           and not (v_table = 'reminders' and (
             v_old ->> 'status' <> 'pending'
-            or v_row ->> 'status' not in ('pending', 'cancelled')
-            or v_row ->> 'kind' <> v_old ->> 'kind'))
+            or coalesce(v_row ->> 'status', v_old ->> 'status') not in ('pending', 'cancelled')
+            or coalesce(v_row ->> 'kind', v_old ->> 'kind') <> v_old ->> 'kind'))
         then
           v_write := 'UPDATE';
-        elsif v_updated_at = (v_old ->> 'updated_at')::timestamptz then
-          -- The same write, already applied.
-          v_write := null;
-        else
-          v_write := null;
+        elsif v_updated_at <> (v_old ->> 'updated_at')::timestamptz then
+          -- Older, or a refused reminder change. (Equal: the same write, done.)
           v_stale := v_stale || jsonb_build_object(v_table,
             coalesce(v_stale -> v_table, '[]') || jsonb_build_array(public.sync_decrypt(v_table, v_old)));
         end if;
@@ -196,7 +193,8 @@ begin
           end if;
         end if;
       exception when others then
-        -- SQLERRM only: a DETAIL could carry values.
+        -- SQLERRM, never DETAIL, which can quote a stored row. (A cast error
+        -- quotes the caller's own input.)
         v_rejected := v_rejected || jsonb_build_object(v_table,
           coalesce(v_rejected -> v_table, '[]') || jsonb_build_array(jsonb_build_object(
             'id', case v_table when 'profiles' then to_jsonb(v_uid) else v_in -> 'id' end,

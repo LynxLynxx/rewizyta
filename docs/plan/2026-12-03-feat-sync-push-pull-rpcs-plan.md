@@ -77,7 +77,7 @@ migration (`supabase db schema declarative sync --no-apply --name sync_rpcs`).
   `transaction_isolation` is read committed (the server_now argument needs a
   fresh snapshot after the watermark).
 - `server_now := public.sync_watermark()` before the first data read.
-- For each of the ten tables: every row with `since is null or
+- In one statement (one snapshot), for each of the ten tables: every row with `since is null or
   server_updated_at > since` (RLS: the caller's), through
   `public.sync_decrypt`, as `changes.<table>` (`[]` when none).
 
@@ -86,7 +86,7 @@ migration (`supabase db schema declarative sync --no-apply --name sync_rpcs`).
 - `sync_decrypt(p_table text, p_row jsonb) returns jsonb`, security invoker:
   the stored row's JSON with every bytea column decrypted (the four
   coordinates as numbers) and `server_updated_at` removed. Shared by pull and
-  `stale`. Raises for a table outside the ten.
+  `stale`.
 - `sync_watermark() returns timestamptz`, security definer: `min(xact_start)`
   over `pg_stat_activity` for this database, minus 5 seconds, after
   `pg_stat_clear_snapshot()`. Raises 42501 when its owner lacks
@@ -132,7 +132,7 @@ Prepared transactions are off (`max_prepared_transactions = 0`).
 ### Phase 1: Functions, migration and pgTAP
 
 - **Status:** Done
-- **Scope:** The four functions and their grants in `schemas/synced/`, the generated migration, `sync.test.sql` covering every case in the brief plus: no session (28000), missing `updated_at` and malformed or missing id rejected beside a good row, unknown table and row keys ignored, explicit null clears a column while an absent key keeps it, a child pointing at another account's parent (23503), a refused new reminder rejected (42501), both response keys present, `server_now <= now() - 5 s`, the watermark owner holds `pg_read_all_stats`, `sync_decrypt` refuses other tables. Then the large-account timing.
+- **Scope:** The four functions and their grants in `schemas/synced/`, the generated migration, `sync.test.sql` covering every case in the brief plus: no session (28000), missing `updated_at` and malformed or missing id rejected beside a good row, unknown table and row keys ignored, explicit null clears a column while an absent key keeps it, a child pointing at another account's parent (23503), a refused new reminder rejected (42501), both response keys present, `server_now <= now() - 5 s`, the watermark owner holds `pg_read_all_stats`. Then the large-account timing.
 - **Files touched:** `supabase/schemas/synced/synced_functions.sql`, `supabase/schemas/synced/synced_security.sql`, `supabase/migrations/<stamp>_sync_rpcs.sql`, `supabase/tests/database/sync.test.sql`
 - **Acceptance criteria:** reset applies; a second sync writes nothing; lint clean; all pgTAP passes; first push and pull of a large account under 8 s.
 - **Validation:** `supabase db reset && supabase db lint --level warning --fail-on error && melos run db:test`

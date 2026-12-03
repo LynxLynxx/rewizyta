@@ -294,8 +294,9 @@ Each local write appends `outbox(entity, entity_id, op, payload, created_at)`.
 distinction is only for logging). The payload is the full row as its DTO, so
 pushes are idempotent and order-independent within one entity, and a newer
 write to the same row replaces its pending entry instead of queueing a second
-one. Foreign keys on both sides are checked at commit, so neither the push nor
-the pull has to order rows by dependency within a transaction.
+one. Neither the push nor the pull has to order rows by dependency: the phone
+checks foreign keys at commit, and `sync_push` applies tables parents first,
+checking each row's keys as it goes so an orphan is rejected on its own.
 
 ### Push
 

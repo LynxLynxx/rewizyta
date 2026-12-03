@@ -721,7 +721,7 @@ Both functions run as `security invoker`, so RLS applies inside them. They are g
 
 ### Ids of default-catalogue rows
 
-Decided by the owner on 2026-12-03 (FINDING-17).
+Decided by the owner on 2026-12-03.
 A trade or service type copied from the default catalogue gets the id
 `UUID v5(namespace = the user's id, name = template_key)`, so two phones that seed the same
 account produce the same ids and converge under LWW. A build with no backend (local mode, no
@@ -741,7 +741,8 @@ and an unknown key is ignored. It starts with `set constraints all immediate`,
 so a foreign key is checked at the end of each row's statement rather than at
 commit: a row whose parent is neither on the server nor earlier in the call is
 a `rejected` 23503 on its own, instead of a commit that fails the whole call on
-every retry. It ends with `set constraints all deferred`. Each row runs in its
+every retry; this is how the contract's "rows may arrive in any order" holds
+without deferring to commit. It ends with `set constraints all deferred`. Each row runs in its
 own `begin … exception` block (a savepoint):
 
 1. `user_id` is set to `auth.uid()`; a row without `updated_at` is rejected
@@ -772,9 +773,11 @@ own `begin … exception` block (a savepoint):
    `rejected`: `id` is the row's `id` as sent (or the caller's user id for
    `profiles`), `message` is SQLERRM, never the DETAIL that would quote values.
 
-**`sync_pull`** reads the watermark, then each of the ten tables with
-`since is null or server_updated_at > since` (RLS keeps it to the caller's
-rows), and returns every table under `changes`, `[]` when nothing changed.
+**`sync_pull`** reads the watermark, then all ten tables in one statement, so
+in one snapshot (a push that commits midway cannot hand the phone a child
+without its parent), with `since is null or server_updated_at > since` (RLS
+keeps it to the caller's rows), and returns every table under `changes`, `[]`
+when nothing changed.
 Rows are `to_jsonb` of the stored row through `sync_decrypt(table, row)`: every
 `bytea` column decrypted, the four coordinates as numbers, `server_updated_at`
 left out. `sync_push`'s `stale` rows go through the same function, so they
@@ -792,10 +795,10 @@ writer's transaction start (`now()`), which is that transaction's `xact_start`.
 Why no later pull skips a row:
 
 - `sync_pull` reads the watermark before any table. It is VOLATILE and refuses
-  anything but read committed (0A000), so each table read takes a snapshot
+  anything but read committed (0A000), so the table read takes its snapshot
   after the watermark.
-- Take a row that a table read cannot see. Its writer W had not committed when
-  that read's snapshot was taken. If W started after the watermark read, its
+- Take a row that the table read cannot see. Its writer W had not committed
+  when that snapshot was taken. If W started after the watermark read, its
   stamp is later than the pull's own start, which is at or after `server_now`.
   Otherwise W was open at the watermark read, so its `xact_start` was in
   `pg_stat_activity` (Postgres clears it only after the commit is visible to
@@ -823,9 +826,12 @@ returned it, where a cursor at the first pull's own time returned nothing.
 **Size.** Measured locally (2026-12-03) as `authenticated` under its 8 s
 `statement_timeout`: a first push of 12,000 rows (1,500 clients with their
 equipment, visits, visit items, appointments and reminders; 3.4 MB) took
-2.5 s, and the pull of the same account 1.1 s (4.6 MB). A push of up to 2,000
+2.5 to 3 s, and the pull of the same account 1.1 s (4.6 MB). A push of up to 2,000
 rows stays well inside the timeout on a slower hosted CPU, so the phone sends a
-larger outbox in batches of that size.
+larger outbox in batches of that size. Each written row is a savepoint, and past
+64 in one transaction Postgres spills subtransaction ids to `pg_subtrans`,
+which slows other sessions' snapshots while the push runs; lower the batch if
+many accounts push at once.
 
 ## Due dates
 
