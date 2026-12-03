@@ -284,7 +284,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
 
 ### Phase 2: Cubits, l10n and localized errors
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** `SessionCubit`, `SignInCubit` and their states; ARB strings; `LocalizedException.create` branches.
 - **Files touched:** `packages/rewizyta_blocs/lib/src/session/*`, `packages/rewizyta_blocs/lib/src/sign_in/*`, `packages/rewizyta_blocs/lib/rewizyta_blocs.dart`, `packages/rewizyta_blocs/test/session_cubit_test.dart`, `packages/rewizyta_blocs/test/sign_in_cubit_test.dart`, `packages/rewizyta_localization/lib/l10n/app_pl.arb`, `packages/rewizyta_view_models/lib/src/exceptions/localized_exception.dart`, `packages/rewizyta_view_models/test/localized_exception_test.dart`
 - **Acceptance criteria:** Cubit tests cover every step's submit, the unconfirmed sign-in, resend, back, errors and busy flags.
