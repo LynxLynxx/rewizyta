@@ -31,9 +31,9 @@ Declarative schema in two new areas, then one generated migration
 - `synced_tables.sql`: `profiles`, `clients`, `trades`, `service_types`,
   `equipment`, `visits`, `visit_items`, `appointments`, `devices`,
   `reminders`. Not `client_links`, `clients.email`, `profiles.portal_enabled`
-  (portal migration, D-10).
+  (the portal's migration).
   - Std columns: `id uuid primary key` (profiles: `user_id` is the key),
-    `user_id uuid not null references auth.users on delete cascade` (D-08),
+    `user_id uuid not null references auth.users on delete cascade`,
     `created_at`/`updated_at timestamptz not null default now()`,
     `deleted_at timestamptz`, `server_updated_at timestamptz not null default now()`.
   - Columns, nullability and defaults copied from
@@ -46,15 +46,15 @@ Declarative schema in two new areas, then one generated migration
     name-or-template on trades and service types) plus enum value checks from
     the Dart enums (`appointments.status`, `reminders.kind/status`,
     `devices.platform/push_provider`, `profiles.route_mode`); none on
-    `template_key` (D-09). Profiles: `slot_minutes > 0`, `travel_speed_kmh > 0`
+    `template_key`. Profiles: `slot_minutes > 0`, `travel_speed_kmh > 0`
     (the `PlannerSettings` asserts).
   - Personal-data columns as `bytea` (the doc's list, plus the technician's
-    home coordinates after review):
+    home coordinates):
     `clients.name/phone/address_line/town/postal_code/lat/lng/note/contact_id`,
     `equipment.label/note`, `visits.note`, `appointments.note`,
     `reminders.phone/body`, `profiles.owner_name/phone/home_lat/home_lng`. Not-null stays where
     drift has it (`clients.name`, `reminders.phone/body`).
-  - FKs tenant-scoped (D-02): parents get `unique (user_id, id)`; children
+  - FKs tenant-scoped: parents get `unique (user_id, id)`; children
     `foreign key (user_id, x_id) references parent (user_id, id) deferrable initially deferred`
     with the documented actions: cascade for `equipment`, `visits`,
     `appointments`, `reminders` → `clients` and `visit_items` → `visits`,
@@ -65,17 +65,17 @@ Declarative schema in two new areas, then one generated migration
   `new.server_updated_at := now()`.
 - `synced_triggers.sql`: `before insert or update` on each of the ten tables.
 - `synced_indexes.sql`: the doc's lists minus the two ciphertext indexes on
-  `clients` (D-06), plus `(user_id, server_updated_at)` on every table (D-07).
+  `clients`, plus `(user_id, server_updated_at)` on every table.
   Unique `(user_id, template_key) where template_key is not null` on trades
   and service types; unique `(visit_id, equipment_id)`; unique
   `(equipment_id, due_on, offset_days) where kind = 'due'`.
 - `synced_security.sql`: enable + force RLS; one policy per table
   `"<t>: own rows" for all to authenticated using (user_id = (select auth.uid())) with check (same)`;
   `revoke all … from anon, authenticated`; `grant select, insert, update … to authenticated`
-  (D-03) except `profiles` (select + column update on user-writable columns)
+  except `profiles` (select + column update on user-writable columns)
   and `reminders` (no insert/update on `provider_message_id`, `sent_at`,
-  `error`) (D-04). A trigger, `reminders_check_phone_write()`, holds
-  `authenticated` to manual, pending inserts and pending-only changes (review). `service_role` keeps the generated full grants (D-05).
+  `error`). A trigger, `reminders_check_phone_write()`, holds
+  `authenticated` to manual, pending inserts and pending-only changes. `service_role` keeps the generated full grants.
 
 ### `supabase/schemas/pii/`
 
@@ -83,7 +83,7 @@ Declarative schema in two new areas, then one generated migration
   - `pii_key() returns text` — Vault lookup of `'pii_key:' || auth.uid()`,
     raises when missing; execute revoked from every API role.
   - `pii_encrypt(p_plain text) returns bytea` — `strict`, `security definer`,
-    `search_path = ''`, `extensions.pgp_sym_encrypt(p_plain, public.pii_key(), 'cipher-algo=aes256, s2k-mode=1')` (D-11).
+    `search_path = ''`, `extensions.pgp_sym_encrypt(p_plain, public.pii_key(), 'cipher-algo=aes256, s2k-mode=1')`.
   - Every function pins `search_path = ''` and qualifies `extensions.`,
     `vault.` and `public.` names.
   - `pii_decrypt(p_cipher bytea) returns text` — the same, `pgp_sym_decrypt`.
@@ -101,7 +101,7 @@ Declarative schema in two new areas, then one generated migration
   second sync then writes them again); `supabase/README.md`, step 3, says so.
 - The spike confirmed the sync emits the `auth.users` trigger and the
   `on delete set null (<col>)` FKs, and a second sync leaves them alone.
-- Append the backfill (D-13): a key and a profile for every existing
+- Append the backfill: a key and a profile for every existing
   `auth.users` row without them.
 
 ### CI and tooling
@@ -206,4 +206,4 @@ Slice 2 builds `sync_push`/`sync_pull` on these tables without a schema change.
 - https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically
 - https://supabase.com/docs/guides/database/vault, https://supabase.com/docs/guides/auth/managing-user-data
 - https://www.postgresql.org/docs/17/pgcrypto.html
-- Decisions are recorded in `BACKEND_SCHEMA.md` and the PR body.
+- Decisions are recorded in `BACKEND_SCHEMA.md`.
