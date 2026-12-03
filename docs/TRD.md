@@ -420,7 +420,9 @@ its outbox never drains); a row the server keeps rejecting holds the local
 purge back (the server's `purged` still removes the same rows); a phone
 restored with a null `since` learns of a purged default only when a re-add of
 it comes back `purged`, so that one re-add disappears once and the next takes
-a v4 id.
+a v4 id; the local purge can run before the server's, and a parent another
+phone restores in between comes back without the children this phone's
+cascade removed, until they change on the server again.
 
 ### Triggers
 

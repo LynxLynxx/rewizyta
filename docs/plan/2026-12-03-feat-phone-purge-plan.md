@@ -124,8 +124,9 @@ only when it ran.
 
 ### Docs
 
-- `TRD.md`: a "### Purged rows on the phone" subsection before "### Why this
-  is enough" (decision D-11).
+- `TRD.md`: the phone side inside "### Purge", next to the server's text
+  (after merging main's version of that section); the two new `sync_state`
+  keys in `BACKEND_SCHEMA.md`, "sync_state".
 - `IMPLEMENTATION_PLAN.md`: tick the M5 line with the phone side and a
   "Not yet".
 
