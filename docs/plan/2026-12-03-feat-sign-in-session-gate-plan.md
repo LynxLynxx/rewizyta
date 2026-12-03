@@ -300,7 +300,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
 
 ### Phase 4: Supabase templates, config and docs
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** The two mail templates and their `config.toml` wiring; the docs.
 - **Files touched:** `supabase/templates/confirmation.html`, `supabase/templates/recovery.html`, `supabase/config.toml`, `docs/IMPLEMENTATION_PLAN.md`, `docs/APP_FLOW.md`, `docs/TRD.md`
 - **Acceptance criteria:** Templates contain `{{ .Token }}` and no URL; config points at them; docs describe the gate and the code mails.

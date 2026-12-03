@@ -201,7 +201,9 @@ format → analyze matters; `melos run check` does it right.
   Vendor implementations (PostHog EU, Sentry EU, FCM, flutter_contacts, the
   platform geocoder through `geocoding`) live in
   `apps/mobile/lib/app/integrations/` and are chosen in
-  `_registerReporting()` from `AppConfig`. Nothing else knows the vendor.
+  `_registerReporting()` from `AppConfig`. Supabase Auth sits behind
+  `AuthApi` the same way (`SupabaseAuthApi` or `NoopAuthApi`, chosen in
+  `_registerNetwork()`). Nothing else knows the vendor.
 
 ## Conventions – website (apps/website)
 

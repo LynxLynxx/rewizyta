@@ -24,7 +24,8 @@ and handoff notes in the git-ignored `docs/private/design/`; looks, tokens and
 the places where it disagrees with the other docs in `DESIGN_BRIEF.md`). Its
 copy is final; take strings from it.
 
-Status today (2026-12-02): the tab bar has Dziś (the start screen: Dzień with
+Status today (2026-12-03): with a backend configured, Logowanie stands in
+front of the app (sign in, create an account, reset the password); the tab bar has Dziś (the start screen: Dzień with
 the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
 the route, leg and saved km show once the day's clients are located by the
 platform geocoder; no Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient
@@ -44,10 +45,22 @@ launch
        └─ session and profile ────────────────────────────────────────────────────────────────────► Dziś
 ```
 
-- The gates are `GoRouter` redirects driven by a session cubit through
-  `refreshListenable` (`app_router.dart`). A screen never checks auth itself.
-- After the first sign-in on a phone the app opens from the local database:
-  no network call stands between launch and the first screen.
+- The gates are `GoRouter` redirects driven by the app-wide `SessionCubit`
+  through `refreshListenable` (`AppRouterFactory.create(session:)` in
+  `app_router_factory.dart`). A screen never checks auth itself.
+- Sign in first (settled 2026-12-03, was an open question): only a build
+  with a backend (`AppConfig.hasSupabase`) has the gates, and there nothing
+  is usable before an account exists. A build without one (no `.env`: the
+  e2e workflow, a self-hoster trying the app) has no session and opens on
+  Dziś.
+- The session is the one supabase_flutter persisted on the phone, restored
+  without the network. After the first sign-in the app opens from the local
+  database: no network call stands between launch and the first screen. An
+  offline start with an expired access token still opens Dziś; only a
+  sign-out from the server (a revoked refresh token, a deleted user) sends
+  the user back to Logowanie, at once if the app is open.
+- Signing in as another account on a phone that still holds the previous
+  account's local rows is not handled yet (`IMPLEMENTATION_PLAN.md`, M5).
 - Restore on a new phone shows progress while the first pull runs, then lands
   on Dziś. It is the only screen that waits on the network, and it can be left
   running in the background.
@@ -77,7 +90,7 @@ their sheets cover the bar.
 
 | Screen | Route | Reached from | Main actions | Milestone |
 |---|---|---|---|---|
-| Logowanie | `/sign-in` | Gate | Sign in, create account, reset password | M5 |
+| Logowanie | `/sign-in` | Gate | No tab bar. Sign in (e-mail, password; "Załóż konto", "Nie pamiętasz hasła?"). Załóż konto: e-mail and a password of 8+ characters, then "Potwierdź e-mail" takes the 6-digit code from the mail ("Wyślij kod ponownie"); signing in to an account never confirmed mails a new code and opens that step. Nowe hasło: the e-mail, then the code with the new password. A session sends the gate to Dziś. System back on any step but sign in returns to sign in. Offline, a submit says "Wymaga internetu." | M5 |
 | Pierwsze uruchomienie | `/onboarding` | Gate, Więcej | Four steps with orange progress bars; profile and trades, then where the clients come from (Z kontaktów w telefonie / Z pliku Excel / Wpiszę ręcznie), promo code, notification permission. "Pomiń" on the first step | M7 |
 | Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione" or "{km} km"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
 | Dziś – Tydzień | `/today` (toggle) | Dziś | One card per day: "{n} · {km} km" or "wolne", rows of time + "name · town" | M4 |
@@ -156,9 +169,6 @@ client portal at `/klient/` (e-mail code → overview of their technicians).
 
 ## Open questions
 
-- Can the app be used before an account exists (local-only, sign up later to
-  sync)? It fits "works without signal", but the promo code and restore need an
-  account anyway. Today's assumption: sign in first.
 - The SMS sheet on Klient sends through the server (hard rule 6: it writes a
   `reminders` row of kind `manual`), so it needs an active pass and counts
   against the pool. Does a technician without a pass get the system SMS app
