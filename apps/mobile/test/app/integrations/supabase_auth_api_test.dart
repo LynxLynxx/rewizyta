@@ -77,6 +77,20 @@ void main() {
       verify(() => auth.signInWithPassword(email: email, password: password)).called(1);
     });
 
+    testWidgets('a call with no answer gives up as offline', (tester) async {
+      final never = Completer<AuthResponse>();
+      when(
+        () => auth.signInWithPassword(email: email, password: password),
+      ).thenAnswer((_) => never.future);
+
+      final signIn = expectLater(
+        api.signIn(email: email, password: password),
+        failsWith(AuthFailure.offline),
+      );
+      await tester.pump(SupabaseAuthApi.timeout + const Duration(seconds: 1));
+      await signIn;
+    });
+
     test('signIn maps wrong credentials', () async {
       when(() => auth.signInWithPassword(email: email, password: password)).thenThrow(
         const AuthApiException('Invalid login credentials', code: 'invalid_credentials'),

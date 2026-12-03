@@ -163,7 +163,28 @@ void main() {
     verify(cubit.submit).called(1);
   });
 
-  testWidgets('system back on another step returns to sign in', (tester) async {
+  testWidgets("the password field's keyboard action submits", (tester) async {
+    await pumpView(tester, const SignInState(email: email, password: 'abc'));
+
+    await tester.showKeyboard(find.byType(TextFormField).last);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+
+    verify(cubit.submit).called(1);
+  });
+
+  testWidgets('system back waits while a call runs', (tester) async {
+    await pumpView(
+      tester,
+      const SignInState(step: SignInStep.confirmSignUp, email: email, isBusy: true),
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    verifyNever(() => cubit.goTo(SignInStep.signIn));
+  });
+
+  testWidgets('system back returns to sign in from another step', (tester) async {
     await pumpView(tester, const SignInState(step: SignInStep.confirmSignUp, email: email));
 
     await tester.binding.handlePopRoute();

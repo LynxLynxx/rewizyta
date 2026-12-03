@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -130,10 +132,27 @@ void main() {
       act: (cubit) => cubit.submit(),
       expect: () => const [
         SignInState(email: email, password: password, isBusy: true),
-        SignInState(email: email, password: password),
         SignInState(step: SignInStep.confirmSignUp, email: email, password: password),
       ],
     );
+
+    test('a call that ends after the page closed emits nothing', () async {
+      final pending = Completer<void>();
+      when(
+        () => authService.signIn(email: email, password: password),
+      ).thenAnswer((_) => pending.future);
+      final cubit = build()..update(email: email, password: password);
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+
+      final submit = cubit.submit();
+      await cubit.close();
+      pending.completeError(const AuthFailedException(AuthFailure.invalidCredentials));
+      await submit;
+
+      expect(errors, isEmpty);
+      await sub.cancel();
+    });
 
     blocTest<SignInCubit, SignInState>(
       'creating the account moves to the code step',

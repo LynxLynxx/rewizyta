@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -9,6 +11,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// `Supabase.initialize` without a network call; the refresh after it is not
 /// awaited.
 final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
+  /// GoTrue and its http client set none; without it a weak connection hangs
+  /// Logowanie, whose buttons wait while a call runs.
+  static const timeout = Duration(seconds: 20);
+
   @override
   UserSession? get currentSession => _session(_auth.currentSession);
 
@@ -56,10 +62,10 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
     // until the password is saved.
     await _call(() => _auth.verifyOTP(email: email, token: code, type: OtpType.recovery));
     try {
-      await _auth.updateUser(UserAttributes(password: newPassword));
-    } on AuthException catch (error) {
+      await _auth.updateUser(UserAttributes(password: newPassword)).timeout(timeout);
+    } on Exception catch (error) {
       // The password already is the one typed.
-      if (error.code == 'same_password') return;
+      if (error is AuthException && error.code == 'same_password') return;
       // No half-recovered session stays behind: the code is spent, the user
       // asks for a new one. If the app dies between the two calls, the
       // recovery session is already persisted and the next start opens the
@@ -76,7 +82,9 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
 
   Future<T> _call<T>(Future<T> Function() request) async {
     try {
-      return await request();
+      return await request().timeout(timeout);
+    } on TimeoutException {
+      throw const AuthFailedException(AuthFailure.offline);
     } on AuthException catch (error) {
       throw authFailure(error);
     }

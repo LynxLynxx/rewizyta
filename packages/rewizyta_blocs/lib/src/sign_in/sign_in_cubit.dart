@@ -72,17 +72,16 @@ class SignInCubit(final AuthService _authService)
       emit((next == null ? state : _at(next)).copyWith(isBusy: false));
     } on AuthFailedException catch (error) {
       if (isClosed) return;
-      emit(state.copyWith(isBusy: false));
-      switch (error.failure) {
+      final next = switch (error.failure) {
         // The service mailed a new code; the code step takes it.
-        case AuthFailure.emailNotConfirmed:
-          emit(_at(SignInStep.confirmSignUp));
+        AuthFailure.emailNotConfirmed => _at(SignInStep.confirmSignUp),
         // The code is spent: back to asking for a new one.
-        case AuthFailure.resetIncomplete:
-          emit(_at(SignInStep.requestReset));
-          emitError(LocalizedException.create(error));
-        case _:
-          emitError(LocalizedException.create(error));
+        AuthFailure.resetIncomplete => _at(SignInStep.requestReset),
+        _ => state,
+      };
+      emit(next.copyWith(isBusy: false));
+      if (error.failure != AuthFailure.emailNotConfirmed) {
+        emitError(LocalizedException.create(error));
       }
     } on Exception catch (error, st) {
       if (isClosed) return;

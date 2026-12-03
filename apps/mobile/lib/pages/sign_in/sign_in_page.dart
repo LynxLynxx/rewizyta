@@ -52,7 +52,7 @@ class _SignInViewState()
       // a call runs it does nothing.
       canPop: step == SignInStep.signIn && !state.isBusy,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) context.read<SignInCubit>().goTo(SignInStep.signIn);
+        if (!didPop && !state.isBusy) context.read<SignInCubit>().goTo(SignInStep.signIn);
       },
       child: Scaffold(
         body: SafeArea(
