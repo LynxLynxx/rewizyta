@@ -43,7 +43,10 @@ export async function signedInUser(request: Request, getClaims: GetClaims): Prom
 
   const { data, error } = await getClaims(token);
   if (error) {
-    if (error.status !== undefined && error.status >= 400 && error.status < 500) return null;
+    // 400 (malformed, expired, bad signature), 401 and 403 (the auth server
+    // refused it) mean the token is not valid. Anything else, a 429 included,
+    // is a check that failed, not a caller to send back to sign-in.
+    if (error.status === 400 || error.status === 401 || error.status === 403) return null;
     throw new Error(`getClaims: ${error.message}`);
   }
   const claims = data?.claims;

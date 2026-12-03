@@ -84,6 +84,36 @@ Deno.test('a reason that is not a short string, or a body that is not JSON, is r
   assertEquals(calls, []);
 });
 
+Deno.test('a reason of exactly 200 characters is kept', async () => {
+  const { handler, calls } = setUp();
+
+  assertEquals((await handler(post(url, 'fresh', { reason: 'x'.repeat(200) }))).status, 200);
+  assertEquals(calls[0], `data ${userId} ${'x'.repeat(200)}`);
+});
+
+Deno.test('the token check failing on our side is a 500 and deletes nothing', async () => {
+  const calls: string[] = [];
+  const logs: string[] = [];
+  const handler = createDeleteHandler({
+    getClaims: () => Promise.resolve({ data: null, error: { message: 'auth server down', status: 503 } }),
+    deleteAccountData: () => {
+      calls.push('data');
+      return Promise.resolve(ok);
+    },
+    deleteAuthUser: () => {
+      calls.push('auth');
+      return Promise.resolve(ok);
+    },
+    log: (line) => logs.push(line),
+  });
+
+  const response = await handler(post(url, 'fresh'));
+
+  assertEquals(response.status, 500);
+  assertEquals(calls, []);
+  assertEquals(logs, ['delete-account: getClaims: auth server down']);
+});
+
 Deno.test('a failed data transaction is a 500 and leaves the auth user', async () => {
   const { handler, calls, logs } = setUp({ data: { data: null, error: { message: 'deadlock detected' } } });
 

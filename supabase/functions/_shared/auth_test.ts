@@ -25,6 +25,10 @@ Deno.test('no bearer token is no user, and nothing is verified', async () => {
 
 Deno.test('an invalid or expired token is no user', async () => {
   assertEquals(await signedInUser(post(url, 'forged'), fakeGetClaims({})), null);
+  for (const status of [401, 403]) {
+    const refused = () => Promise.resolve({ data: null, error: { message: 'refused', status } });
+    assertEquals(await signedInUser(post(url, 'stale'), refused), null, String(status));
+  }
 });
 
 Deno.test('a valid token that is not a signed-in user is no user', async () => {
@@ -42,7 +46,7 @@ Deno.test('a valid token that is not a signed-in user is no user', async () => {
 });
 
 Deno.test('the check failing on our side throws instead of calling the token invalid', async () => {
-  for (const status of [undefined, 0, 500, 503]) {
+  for (const status of [undefined, 0, 429, 500, 503]) {
     const getClaims = () => Promise.resolve({ data: null, error: { message: 'auth server down', status } });
     await assertRejects(() => signedInUser(post(url, 'good'), getClaims), Error, 'auth server down');
   }

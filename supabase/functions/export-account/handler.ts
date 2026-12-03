@@ -106,7 +106,7 @@ export function toCsv(rows: Row[]): string {
   if (rows.length === 0) return '';
   const columns = Object.keys(rows[0]);
   const lines = [columns, ...rows.map((row) => columns.map((column) => row[column]))];
-  return '﻿' + lines.map((cells) => cells.map(csvCell).join(',') + '\r\n').join('');
+  return '\uFEFF' + lines.map((cells) => cells.map(csvCell).join(',') + '\r\n').join('');
 }
 
 function csvCell(value: unknown): string {

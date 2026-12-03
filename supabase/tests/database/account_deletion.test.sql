@@ -6,9 +6,11 @@
 -- sync_push. A is deleted the way the delete-account function does it
 -- (delete_account as the service role), C the way the operator does it for an
 -- e-mail request (delete_account_by_email), and B must come through untouched.
+-- Records from before this test (a manual run on the local stack) are left
+-- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(32);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -70,6 +72,12 @@ create function pg_temp.tables_holding(p_user_id uuid) returns text language sql
   where (xpath('/row/n/text()', query_to_xml(
     format('select count(*) as n from public.%I where user_id = %L', t.name, p_user_id),
     false, true, '')))[1]::text::int > 0;
+$$;
+
+create function pg_temp.user_id_tables() returns text language sql as $$
+  select string_agg(table_name::text, ', ' order by table_name)
+  from information_schema.columns
+  where table_schema = 'public' and column_name = 'user_id';
 $$;
 
 create function pg_temp.key_count(p_user_id uuid) returns int language sql as $$
@@ -154,11 +162,20 @@ reset role;
 -- Before: every account has a row in all ten synced tables
 -- ---------------------------------------------------------------------------
 
+-- Against every table with a user_id, so a new one that this file does not seed
+-- fails here instead of passing the "after" checks unnoticed.
 select is(
   pg_temp.tables_holding(u),
-  'appointments, clients, devices, equipment, profiles, reminders, service_types, trades, visit_items, visits',
-  'before the deletion the account has a row in every synced table'
+  pg_temp.user_id_tables(),
+  'before the deletion the account has a row in every table with a user_id'
 ) from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
+select is(
+  pg_temp.user_id_tables(),
+  'appointments, clients, devices, equipment, profiles, reminders, service_types, trades, visit_items, visits',
+  'those are the ten synced tables'
+);
+select is(pg_temp.key_count(u), 1, 'before the deletion the account has its data key')
+from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
 
 -- ---------------------------------------------------------------------------
 -- A: delete_account, as the delete-account function calls it
@@ -182,7 +199,8 @@ select results_eq(
   'A''s pending reminder was cancelled before it was deleted'
 );
 select results_eq(
-  $$select user_id_hash, reason, requested_at = now(), completed_at >= requested_at from public.account_deletions$$,
+  $$select user_id_hash, reason, requested_at = now(), completed_at >= requested_at from public.account_deletions
+    where completed_at >= now()$$,
   $$values (pg_temp.id_hash('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), 'too_expensive', true, true)$$,
   'account_deletions holds the sha256 of A''s id, the reason and the times'
 );
@@ -200,7 +218,7 @@ select is(
 -- B is untouched.
 select is(
   pg_temp.tables_holding('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
-  'appointments, clients, devices, equipment, profiles, reminders, service_types, trades, visit_items, visits',
+  pg_temp.user_id_tables(),
   'B still has its row in every synced table'
 );
 select is(pg_temp.key_count('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'B''s key is still in Vault');
@@ -230,9 +248,27 @@ select throws_ok(
 );
 reset role;
 select results_eq(
-  $$select count(*)::int, min(reason) from public.account_deletions$$,
+  $$select count(*)::int, min(reason) from public.account_deletions where completed_at >= now()$$,
   $$values (1, 'too_expensive')$$,
   'the retry keeps the first account_deletions row'
+);
+
+-- The app never called again: the runbook finishes A, half-deleted, by e-mail.
+set local role service_role;
+select lives_ok(
+  $$select public.delete_account_by_email('a@example.com', '2026-12-24')$$,
+  'the operator finishes a half-deleted account'
+);
+reset role;
+select is(
+  (select count(*)::int from auth.users where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  0,
+  'A''s auth user is gone'
+);
+select results_eq(
+  $$select reason, requested_at = now() from public.account_deletions where completed_at >= now()$$,
+  $$values ('too_expensive', true)$$,
+  'A''s first record stays as it was'
 );
 
 -- ---------------------------------------------------------------------------

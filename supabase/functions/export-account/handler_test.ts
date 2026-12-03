@@ -173,7 +173,7 @@ Deno.test('CSV: a header from the first row, RFC 4180 quoting, null empty, lists
       { id: 1, name: 'Jan "Janek" Kowalski', note: 'a,b\r\nc', phone: '+48601234567', offsets: [30, 7], gone: null },
       { id: 2, name: 'Zażółć', note: '', phone: null, offsets: [], gone: true },
     ]),
-    '﻿id,name,note,phone,offsets,gone\r\n' +
+    '\uFEFFid,name,note,phone,offsets,gone\r\n' +
       '1,"Jan ""Janek"" Kowalski","a,b\r\nc",+48601234567,"[30,7]",\r\n' +
       '2,Zażółć,,,[],true\r\n',
   );
