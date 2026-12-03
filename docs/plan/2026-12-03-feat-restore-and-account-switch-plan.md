@@ -164,7 +164,7 @@ lines, 2026-12-03).
 
 ### Phase 3: Blocs, route, page, gate
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** `SessionState(SessionGate)`, `SessionCubit` on two services, `RestoreCubit` and its sealed state, `SyncFailureX`, `/restore`, `RestorePage`/`RestoreView`, Polish strings, `sessionRedirect` with the restore gate, DI. One phase, since the cubit's constructor and the router change together.
 - **Files touched:** `packages/rewizyta_blocs/lib/src/session/*.dart`, `packages/rewizyta_blocs/lib/src/restore/*.dart`, `packages/rewizyta_blocs/lib/rewizyta_blocs.dart`, `packages/rewizyta_blocs/test/session_cubit_test.dart`, `packages/rewizyta_blocs/test/restore_cubit_test.dart`, `packages/rewizyta_view_models/lib/src/sync/sync_failure_x.dart`, `packages/rewizyta_view_models/lib/rewizyta_view_models.dart`, `packages/rewizyta_view_models/test/sync_failure_x_test.dart`, `apps/mobile/lib/router/**`, `apps/mobile/lib/pages/restore/restore_page.dart`, `apps/mobile/lib/app/dependency/dependencies.dart`, `packages/rewizyta_localization/lib/l10n/app_pl.arb`, `apps/mobile/test/router/app_router_factory_test.dart`, `apps/mobile/test/pages/restore/restore_page_test.dart`
 - **Acceptance criteria:** Cubit tests cover every status mapping, a status-only event flipping the gate, retry only from a failure, wipe and sign-out. Router tests: no backend opens Dziś; a session with no pull opens `/restore` without the tab bar; another account's session opens `/restore`; the gate moves to Dziś when the pull lands; a sign-out from `/restore` opens Logowanie; the `sessionRedirect` table. Page tests: each state's text and buttons.
