@@ -22,7 +22,7 @@ when you change the thing they describe.
 | `packages/rewizyta_localization` | `app_pl.arb` and the generated `AppLocalizations`; `context.l10n`. | gen-l10n |
 | `packages/rewizyta_shared` | `DependencyProvider` (get_it wrapper), `Optional`. Leaf, pure Dart. | get_it |
 | `apps/website` | The app's public website, not a web version of the app. Until launch the waitlist (sign-up form, promo code, `/potwierdz/`, `/wypisz/`, privacy); from launch the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms). | Jaspr 0.23, static mode, jaspr_router, own lockfile |
-| `supabase/` | Backend: `migrations/` (SQL), `functions/` (Deno/TS edge functions), `config.toml`. | Supabase CLI |
+| `supabase/` | Backend: `schemas/` (the database as deployed, declarative SQL per area; read this), `migrations/` (generated from it; what every database runs), `functions/` (Deno/TS edge functions), `config.toml`. | Supabase CLI |
 | `tool/` | `check_layering.sh`, `format.sh` (used by the melos scripts). | bash |
 | `docs/` | Design documents. | Markdown |
 
@@ -228,8 +228,15 @@ format → analyze matters; `melos run check` does it right.
 
 ## Conventions – backend (supabase/)
 
-- One SQL file per change under `migrations/`, named `YYYYMMDDHHMMSS_<what>.sql`.
-  Tables, RLS, policies, indexes and triggers for a table are in the same file.
+- `schemas/` is the database as deployed, declarative: `_globals/` plus one
+  folder per area, split into `<area>_tables|functions|triggers|security|indexes|cron.sql`.
+  Change the schema there, then `supabase db schema declarative sync --no-apply
+  --name <what>` writes `migrations/YYYYMMDDHHMMSS_<what>.sql` (never type the
+  timestamp). Read it, drop noise, hand-write the data statements `schemas/` may
+  not hold (seed rows, backfills), and commit both together; CI fails when they
+  drift. Not `supabase db diff`: with pg-delta on it ignores `schemas/`. Remote
+  databases only ever run `migrations/`, one file per change, so a table and its
+  RLS, policies, indexes and triggers ship in one migration.
 - Edge functions in TypeScript, one folder per function, shared code under
   `functions/_shared/`. Each function is `index.ts` (reads env, wires the real
   dependencies, `Deno.serve`) plus `handler.ts` (`createXHandler(deps)`) tested

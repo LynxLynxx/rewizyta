@@ -4,7 +4,8 @@ The backend. Everything a self-hoster needs is in this folder:
 
 | Path | Contents |
 |---|---|
-| `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Schema is documented in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
+| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
+| `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
 | `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
@@ -38,6 +39,38 @@ Checks (both also run in CI):
 melos run functions:check   # deno fmt, lint, type check, unit and contract tests (needs Deno 2)
 melos run db:test           # pgTAP tests against the running local database
 ```
+
+## Changing the schema
+
+Edit `schemas/`, then let the CLI write the migration. Remote databases only
+ever run `migrations/`; edits made in Studio or by hand never reach git.
+
+```bash
+supabase db schema declarative sync --no-apply --name <what>   # writes migrations/<timestamp>_<what>.sql
+supabase db reset && supabase test db
+```
+
+1. The CLI stamps the `YYYYMMDDHHMMSS` prefix. Never type one by hand.
+2. Read the generated SQL. Drop anything unrelated to your change, and check
+   expand/contract: nothing the previous app release still uses may be dropped
+   or renamed.
+3. Add what the diff cannot see: **data**. `schemas/` must not hold data
+   statements (the sync refuses them), so seed rows such as
+   `insert into public.keepalive default values` and backfills are written by
+   hand into the migration. Everything else is generated: tables, functions with
+   `security definer` and `set search_path`, RLS including `force`, policies,
+   grants and revokes on tables and functions, default privileges, `comment on`
+   and `cron.schedule` jobs.
+4. Commit the schema files and the migration together. CI runs the same sync
+   and fails if it writes a migration, so `schemas/` and `migrations/` cannot drift.
+
+Not `supabase db diff`: with pg-delta on (`[experimental.pgdelta]` in
+`config.toml`), it compares `migrations/` with the running local database and
+ignores `schemas/`. The sync reads every file under `schemas/` in any order.
+`schema_paths` in `config.toml` gives the load order for the legacy engine,
+`supabase db diff --use-migra`, which misses `force` RLS, function grants,
+`search_path`, comments, default privileges and cron jobs, so don't write
+migrations with it.
 
 ## Hosted environments
 
@@ -74,6 +107,7 @@ migration that does not apply cannot reach `main`.
   `auth.uid()` **in the same migration that creates it**.
 - The SMS gateway credentials live in function secrets
   (`supabase secrets set SMS_API_TOKEN=...`), never in a migration or the app.
-- Schema changes are migrations. Never edit the database by hand and forget.
+- Schema changes are migrations generated from `schemas/`. Never edit the
+  database by hand and forget.
 - A migration must keep working for the previous app release: expand, then
   contract (add with defaults now, rename or drop in a later release).
