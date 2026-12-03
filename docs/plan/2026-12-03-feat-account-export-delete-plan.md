@@ -217,7 +217,7 @@ this client") call these two functions.
 
 ### Phase 3: docs and the runbook
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:**
   - `BACKEND_SCHEMA.md`: `account_deletions` as built, the two SQL functions,
     and the e-mail path.

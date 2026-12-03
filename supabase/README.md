@@ -4,9 +4,9 @@ The backend. Everything a self-hoster needs is in this folder:
 
 | Path | Contents |
 |---|---|
-| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key and `pii_encrypt`/`pii_decrypt`), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
+| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key and `pii_encrypt`/`pii_decrypt`, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -115,6 +115,62 @@ and the rate limits themselves.
 
 CI applies every migration to a fresh database on each pull request, so a
 migration that does not apply cannot reach `main`.
+
+`export-account` and `delete-account` keep `verify_jwt = true`. The gateway
+also passes the legacy anon and service-role JWTs and a bare `apikey`, so both
+functions check that the caller is a signed-in user (`functions/_shared/auth.ts`).
+
+## Deleting an account on request
+
+`/usun-konto/` lets a technician ask for deletion by e-mail, without the app.
+We promise it within a month, and the data is gone from backups within 30 days
+(`docs/TRD.md`, "Account export and deletion").
+
+1. Reply to the address on the account, never to another one, and ask it to
+   confirm. Delete only after the confirmation comes back from that address.
+   Never ask for the password or ID documents.
+2. Within a month of the request, run one command as the project's `postgres`
+   (`supabase login` first, with an access token for the project):
+
+   ```bash
+   supabase db query --project-ref <ref> \
+     "select public.delete_account_by_email('<address>', '<YYYY-MM-DD the request arrived>')"
+   ```
+
+   - In one transaction it:
+     - cancels the account's pending reminders;
+     - deletes its rows in every synced table;
+     - drops its Vault key;
+     - records the hash of its id with both dates in `account_deletions`;
+     - deletes the auth user.
+   - The address matches whatever its case. An error
+     `no account has this address` (P0002) means nothing was deleted.
+   - Locally, use `--local` in place of `--project-ref <ref>`.
+3. Reply that it is done. Keep no other record: `account_deletions` holds the
+   hash and the dates.
+
+Before the first request on a project, check that `postgres` may delete from
+Vault and from `auth.users`. Both hold on the local stack. This should return
+`true`:
+
+```bash
+supabase db query --project-ref <ref> \
+  "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')"
+```
+
+**Half-deleted accounts.** `delete-account` deletes the data first, then the
+auth user. If the second step fails and the app never calls again, the auth
+user is left without data or key. Every sign-up gets a profile, so such
+accounts are the auth users without one:
+
+```bash
+supabase db query --project-ref <ref> \
+  "select u.email, u.created_at from auth.users u
+   where not exists (select 1 from public.profiles p where p.user_id = u.id)"
+```
+
+Finish each one with `delete_account_by_email` as above. Any date will do:
+the first `account_deletions` row stays.
 
 ## Rules
 
