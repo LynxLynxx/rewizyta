@@ -118,6 +118,7 @@ void main() {
       final vm = build([stop('a', 9, lng: 0.1), stop('b', 10, lng: 0.2), stop('c', 11)]);
 
       expect(vm.stops.map((s) => s.legKm), [null, closeTo(14.455, 0.001), null]);
+      expect(vm.stops.map((s) => s.legMinutes), [null, 22, null]);
     });
 
     test('the route is known only when every stop is located', () {
