@@ -139,7 +139,7 @@ Prepared transactions are off (`max_prepared_transactions = 0`).
 
 ### Phase 2: Docs, concurrency proof and measurement
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** BACKEND_SCHEMA.md (built behaviour, pinned details, the server_now argument), TRD.md only where it contradicts the contract, IMPLEMENTATION_PLAN.md M5 item 1; the two-session psql run (steps in Success Criteria).
 - **Files touched:** `docs/BACKEND_SCHEMA.md`, `docs/TRD.md`, `docs/IMPLEMENTATION_PLAN.md`
 - **Acceptance criteria:** docs agree with the code; the two-session run shows the row reaching the second pull.
