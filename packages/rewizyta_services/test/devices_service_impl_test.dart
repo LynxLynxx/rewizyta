@@ -304,7 +304,8 @@ void main() {
       pending.complete('test-token-1');
       await pumpEventQueue();
 
-      expect(devices.rows[rowA]!.pushToken, 'test-token-2');
+      // The fetched token is older: it never reaches the outbox.
+      expect(devices.upserts.map((d) => d.pushToken), ['test-token-2']);
     });
 
     test('writes nothing when the session ends while the token is fetched', () async {
@@ -346,6 +347,28 @@ void main() {
       push.refreshes.add('test-token-2');
       await pumpEventQueue();
       expect(devices.upserts.single.pushToken, 'test-token-2');
+    });
+
+    test('reports a failed token fetch and asks again on the next event', () async {
+      final pending = push.pending = Completer();
+      session.session = userA;
+      start();
+      await pumpEventQueue();
+
+      pending.completeError(StateError('no network'));
+      await pumpEventQueue();
+      verify(
+        () => reporting.recordError(any(that: isA<StateError>()), any(), reason: 'devices'),
+      ).called(1);
+
+      push
+        ..pending = null
+        ..token = 'test-token-1';
+      session
+        ..session = null
+        ..session = userA;
+      await pumpEventQueue();
+      expect(devices.upserts.single.pushToken, 'test-token-1');
     });
   });
 
