@@ -95,6 +95,38 @@ void main() {
     verify(() => cubit.setTimeFixed(value: true)).called(1);
   });
 
+  group('proposals', () {
+    // 2 October 2026 is a Friday.
+    final proposals = [
+      BookingProposalViewModel(date: DateTime(2026, 10, 2), km: 2.44),
+      BookingProposalViewModel(date: DateTime(2026, 10, 6), km: 7),
+    ];
+
+    testWidgets('are hidden when there are none', (tester) async {
+      when(() => cubit.state).thenReturn(loaded);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('PROPONOWANE'), findsNothing);
+      expect(find.byType(ActionChip), findsNothing);
+    });
+
+    testWidgets('show each day with its km, and a tap selects it', (tester) async {
+      when(() => cubit.state).thenReturn(
+        BookingState(isLoading: false, days: days, slots: [nine], proposals: proposals),
+      );
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('PROPONOWANE'), findsOneWidget);
+      expect(find.text('pt 02.10 · 2,4 km'), findsOneWidget);
+      expect(find.text('wt 06.10 · 7,0 km'), findsOneWidget);
+      expect(find.bySemanticsLabel('wtorek 06.10, 7,0 km'), findsOneWidget);
+      await tester.tap(find.text('wt 06.10 · 7,0 km'));
+      verify(() => cubit.selectDate(DateTime(2026, 10, 6))).called(1);
+    });
+  });
+
   testWidgets('the button waits for an hour', (tester) async {
     when(() => cubit.state).thenReturn(loaded);
 

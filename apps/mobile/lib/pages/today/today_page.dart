@@ -6,6 +6,7 @@ import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
 import 'package:rewizyta/common/launch_external.dart';
 import 'package:rewizyta/pages/clients/open_client_card.dart';
+import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta/router/routes/routing/due_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -318,6 +319,7 @@ class const _NextStopCard({
     final l10n = context.l10n;
     final subtitle = stop.subtitle(l10n);
     final phone = stop.phone;
+    final address = stop.address;
     // The theme stretches buttons to full width; in the Wrap they sit side by
     // side and stack only at large text.
     const compact = Size(48, 48);
@@ -368,6 +370,12 @@ class const _NextStopCard({
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: [
+                        if (address != null)
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(minimumSize: compact),
+                            onPressed: () => DirectionsSheet.show(context, address: address),
+                            child: Text(l10n.directions),
+                          ),
                         if (phone != null)
                           OutlinedButton(
                             style: OutlinedButton.styleFrom(minimumSize: compact),
@@ -446,6 +454,8 @@ class const _StopRow({
       ),
       null when legLabel != null => Text(
         legLabel,
+        // Words, not the tildes.
+        semanticsLabel: stop.legSpokenLabel(l10n),
         style: context.textTheme.labelMedium?.copyWith(
           color: context.colorScheme.onSurfaceVariant,
         ),

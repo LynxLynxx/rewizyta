@@ -95,8 +95,10 @@ format → analyze matters; `melos run check` does it right.
    and docs are in English.
 8. **Money is an integer in grosze; phone numbers are E.164 (`+48…`);
    timestamps are ISO-8601 UTC text; dates are `YYYY-MM-DD`.** Locally and remotely.
-9. **Soft delete.** Rows get `deleted_at`; nothing is physically deleted on the
-   server, so deletions sync like any other change.
+9. **Soft delete.** Rows get `deleted_at`, so deletions sync like any other
+   change. Nothing is physically deleted on the server except by the nightly
+   `purge_deleted()` (a row 30 days after its `deleted_at`, a reminder 12 months
+   after its `send_at`, each leaving a tombstone) and by account deletion.
 10. **Layers point down, never up.** `app → blocs → services → repositories →
     models`; `view_models` beside `blocs`; `shared` and `localization` are
     leaves. A cubit never imports a repository; only `dependencies.dart` in

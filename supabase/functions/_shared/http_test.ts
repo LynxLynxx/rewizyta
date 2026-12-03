@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { readJsonObject } from './http.ts';
+import { readJsonObject, readOptionalJsonObject } from './http.ts';
 
 const request = (body: string, contentType = 'application/json') =>
   new Request('https://example.com', { method: 'POST', headers: { 'content-type': contentType }, body });
@@ -46,4 +46,13 @@ Deno.test('readJsonObject refuses a declared length over the limit without readi
   const body = request('{}');
   body.headers.set('content-length', '999999');
   assertEquals(await readJsonObject(body), null);
+});
+
+Deno.test('readOptionalJsonObject reads no body as {} and refuses a body that is not a JSON object', async () => {
+  assertEquals(await readOptionalJsonObject(new Request('https://example.com', { method: 'POST' })), {});
+  assertEquals(await readOptionalJsonObject(request('', 'text/plain')), {});
+  assertEquals(await readOptionalJsonObject(request('{"client_id":"x"}')), { client_id: 'x' });
+  for (const input of [request('{"client_id":"x"}', 'text/plain'), request('[1]'), request('{not json')]) {
+    assertEquals(await readOptionalJsonObject(input), null);
+  }
 });

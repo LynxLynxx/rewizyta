@@ -24,6 +24,7 @@ export 'src/equipment/equipment_exceptions.dart';
 export 'src/planner/day_plan.dart';
 export 'src/planner/free_slots.dart';
 export 'src/planner/planner_settings.dart';
+export 'src/planner/propose_days.dart';
 export 'src/planner/road_distance.dart';
 export 'src/reminder/reminder.dart';
 export 'src/visit/visit.dart';

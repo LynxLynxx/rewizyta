@@ -49,6 +49,7 @@ final class const TodayDayViewModel({
             equipment: equipmentByClient[stop.client.id] ?? const [],
             serviceTypes: serviceTypes,
             legKm: plan.legKm(index),
+            legMinutes: plan.legMinutes(index),
           ),
       ],
       canOptimise: optimised != plan,
