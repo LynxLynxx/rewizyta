@@ -107,7 +107,7 @@ select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaa
 
 select is(
   public.sync_push(current_setting('test.rows')::jsonb),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a first push of every table applies every row'
 );
 
@@ -128,7 +128,7 @@ select is(
 );
 select is(
   public.sync_push(current_setting('test.rows')::jsonb),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'replaying the same push is acknowledged with nothing returned'
 );
 select ok(
@@ -209,7 +209,7 @@ select is(
   public.sync_push($j${"devices": [{"id": "80000000-0000-4000-8000-000000000002", "platform": "ios",
     "user_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a row naming another user_id is accepted'
 );
 reset role;
@@ -242,7 +242,7 @@ select is(current_setting('test.r')::jsonb -> 'rejected', '{}'::jsonb, '... and 
 select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "name": "Ten sam",
     "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'an equal updated_at is acknowledged with nothing returned'
 );
 select is(
@@ -255,7 +255,7 @@ select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "name": "Jan Nowak",
     "phone": "+48601234567", "note": "Brama od podwórka",
     "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-02T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a newer row is applied with nothing returned'
 );
 select is(
@@ -268,7 +268,7 @@ select is(
 select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "note": null,
     "updated_at": "2026-12-02T11:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a partial row is applied'
 );
 select results_eq(
@@ -283,7 +283,7 @@ select results_eq(
 select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001",
     "deleted_at": "2026-12-02T12:00:00+00:00", "updated_at": "2026-12-02T12:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a soft delete is applied'
 );
 select is(
@@ -295,7 +295,7 @@ select is(
 select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001",
     "deleted_at": null, "updated_at": "2026-12-02T13:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'deleted_at: null restores the row'
 );
 select is(
@@ -321,7 +321,7 @@ select set_config('test.older', public.sync_push($j${"clients": [{"id": "1000000
 select is(
   current_setting('test.newer')::jsonb,
   '{"stale": {}, "rejected": {"clients": [{"id": "10000000-0000-4000-8000-000000000001", "code": "23505",
-    "message": "duplicate key value violates unique constraint \"clients_pkey\""}]}}'::jsonb,
+    "message": "duplicate key value violates unique constraint \"clients_pkey\""}]}, "purged": {}}'::jsonb,
   'B pushing A''s id gets it rejected, with no stale row'
 );
 select is(
@@ -371,7 +371,7 @@ select is(
 select is(
   public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "deleted_at": null,
     "updated_at": "2026-12-02T15:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a newer restore wins over it'
 );
 reset role;
@@ -394,14 +394,14 @@ set local role authenticated;
 select is(
   public.sync_push($j${"reminders": [{"id": "91000000-0000-4000-8000-000000000001", "kind": "due",
     "status": "cancelled", "updated_at": "2026-12-02T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'the phone cancels the server''s pending reminder'
 );
 select is(
   public.sync_push($j${"reminders": [{"id": "90000000-0000-4000-8000-000000000001", "kind": "manual",
     "status": "pending", "body": "Dzień dobry, zmiana terminu.", "sent_at": "2026-12-02T10:00:00+00:00",
     "provider_message_id": "fake", "error": "fake", "updated_at": "2026-12-02T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'the phone edits its pending reminder'
 );
 reset role;
@@ -435,13 +435,13 @@ select is(
     "client_id": "10000000-0000-4000-8000-000000000001", "kind": "manual", "send_at": "2026-12-05T09:00:00+00:00",
     "phone": "+48601234567", "body": "Test", "status": "pending",
     "created_at": "2026-12-01T10:00:00+00:00", "updated_at": "2026-12-01T10:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'the phone creates a manual reminder'
 );
 select is(
   public.sync_push($j${"reminders": [{"id": "92000000-0000-4000-8000-000000000001", "body": "Poprawiony",
     "updated_at": "2026-12-01T11:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'an edit that leaves out status and kind keeps them and is applied'
 );
 select is(
@@ -481,7 +481,7 @@ select is(
     "business_name": "Nowa nazwa", "work_start": "06:45", "paid_until": "2099-12-31", "sms_balance": 1000,
     "sms_sender_name": "BANK", "deleted_at": "2030-01-01T00:00:00+00:00", "created_at": "2000-01-01T00:00:00+00:00",
     "updated_at": "2030-02-01T00:00:00+00:00"}]}$j$),
-  '{"stale": {}, "rejected": {}}'::jsonb,
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a newer profile is applied'
 );
 reset role;
@@ -626,8 +626,8 @@ select ok(
 -- sync_push restores deferred foreign keys for the rest of the transaction.
 select is(
   public.sync_push('{}'),
-  '{"stale": {}, "rejected": {}}'::jsonb,
-  'an empty push answers with both keys'
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'an empty push answers with all three keys'
 );
 reset role;
 select lives_ok(

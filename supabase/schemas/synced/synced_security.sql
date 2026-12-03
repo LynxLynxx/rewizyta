@@ -123,3 +123,17 @@ grant execute on function public.sync_push(jsonb) to authenticated;
 grant execute on function public.sync_pull(timestamptz) to authenticated;
 grant execute on function public.sync_decrypt(text, jsonb) to authenticated;
 grant execute on function public.sync_watermark() to authenticated;
+
+-- tombstones: the phone reads its own (sync_pull and sync_push do, as the
+-- caller); only purge_deleted() writes them, as postgres.
+alter table public.tombstones enable row level security;
+alter table public.tombstones force row level security;
+create policy "tombstones: own rows" on public.tombstones
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+revoke all on table public.tombstones from anon, authenticated;
+grant select on table public.tombstones to authenticated;
+
+-- The purge runs only from cron (as postgres), so not even the service role
+-- may call it.
+revoke all on function public.purge_deleted() from public, anon, authenticated, service_role;

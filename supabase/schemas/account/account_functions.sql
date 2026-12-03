@@ -60,9 +60,9 @@ begin
   -- admin API's. An entry goes when any string in its payload, at any depth,
   -- is the id or the address in any case, so a key GoTrue adds later is
   -- covered too; an empty address matches nothing. It scans the whole table,
-  -- which has no index on the payload. The nightly 30-day purge, which the
-  -- purge slice adds, will keep the table small and catch an entry written
-  -- without touching the user's rows.
+  -- which has no index on the payload. The nightly purge_deleted() keeps the
+  -- table to 30 days and catches an entry written without touching the user's
+  -- rows.
   delete from auth.audit_log_entries e
   where exists (
     select 1 from jsonb_path_query(e.payload::jsonb, 'strict $.**') v

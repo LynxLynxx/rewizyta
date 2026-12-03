@@ -124,6 +124,7 @@ declare
   v_server_now timestamptz;
   v_query text;
   v_changes jsonb;
+  v_purged jsonb;
 begin
   if (select auth.uid()) is null then
     raise exception 'sync_pull: no session' using errcode = '28000';
@@ -138,8 +139,13 @@ begin
   v_server_now := public.sync_watermark();
 
   -- One statement, so one snapshot: a push committing midway cannot hand the
-  -- phone a child without its parent.
-  select format('select jsonb_build_object(%s)', string_agg(format(
+  -- phone a child without its parent, and a purge committing midway cannot put
+  -- a row in both changes and purged. A tombstone's purged_at is its purge's
+  -- now(), like server_updated_at, so server_now covers it the same way; a null
+  -- since (a phone with nothing yet) gets none.
+  select format('select jsonb_build_object(%s), (select coalesce(jsonb_object_agg(p.entity, p.ids), ''{}'')
+      from (select entity, jsonb_agg(id order by id) ids from public.tombstones
+        where purged_at > $1 group by entity) p)', string_agg(format(
       '%L, (select coalesce(jsonb_agg(public.sync_decrypt(%L, to_jsonb(t))), ''[]'')
         from public.%I t where $1 is null or t.server_updated_at > $1)',
       t, t, t), ', '))
@@ -148,14 +154,14 @@ begin
     'profiles', 'trades', 'service_types', 'clients', 'equipment', 'appointments', 'visits',
     'visit_items', 'devices', 'reminders'
   ]) t;
-  execute v_query into v_changes using since;
+  execute v_query into v_changes, v_purged using since;
 
-  return jsonb_build_object('server_now', v_server_now, 'changes', v_changes);
+  return jsonb_build_object('server_now', v_server_now, 'changes', v_changes, 'purged', v_purged);
 end;
 $$;
 
 -- Applies the phone's outbox: {"<table>": [<row>, ...]} in, {"stale": …,
--- "rejected": …} out. Each row on its own (a savepoint per row), last write
+-- "rejected": …, "purged": …} out. Each row on its own (a savepoint per row), last write
 -- wins on updated_at, user_id is the caller's. A row is written only through
 -- the columns the caller holds a grant on, so profiles' server-owned columns
 -- and reminders' delivery columns are never taken from the phone, and a key
@@ -185,6 +191,7 @@ declare
   v_cols text;
   v_stale jsonb := '{}'::jsonb;
   v_rejected jsonb := '{}'::jsonb;
+  v_purged jsonb := '{}'::jsonb;
 begin
   if v_uid is null then
     raise exception 'sync_push: no session' using errcode = '28000';
@@ -221,10 +228,6 @@ begin
       begin
         v_row := v_in || jsonb_build_object('user_id', v_uid);
         v_id := case v_table when 'profiles' then v_uid else (v_row ->> 'id')::uuid end;
-        v_updated_at := (v_row ->> 'updated_at')::timestamptz;
-        if v_updated_at is null then
-          raise exception 'sync_push: updated_at is required' using errcode = '23502';
-        end if;
 
         -- The caller's own row only (RLS): another account's id reads as new,
         -- and its insert fails on the primary key whatever its updated_at.
@@ -232,6 +235,20 @@ begin
           v_table, v_key)
         into v_old
         using v_id;
+
+        -- Purged: the phone deletes its copy. After the lock, so a purge that
+        -- held the row has committed and this statement sees its tombstone;
+        -- the caller's own tombstones only (RLS).
+        if v_old is null and exists (select 1 from public.tombstones where id = v_id) then
+          v_purged := v_purged || jsonb_build_object(v_table,
+            coalesce(v_purged -> v_table, '[]') || to_jsonb(v_id));
+          continue;
+        end if;
+
+        v_updated_at := (v_row ->> 'updated_at')::timestamptz;
+        if v_updated_at is null then
+          raise exception 'sync_push: updated_at is required' using errcode = '23502';
+        end if;
 
         v_write := null;
         if v_old is null then
@@ -294,6 +311,67 @@ begin
   end loop;
 
   set constraints all deferred;
-  return jsonb_build_object('stale', v_stale, 'rejected', v_rejected);
+  return jsonb_build_object('stale', v_stale, 'rejected', v_rejected, 'purged', v_purged);
 end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- The nightly purge (docs/BACKEND_SCHEMA.md, "Retention and purge")
+-- ---------------------------------------------------------------------------
+
+-- Writes the tombstone of a row purge_deleted() removes (synced_triggers.sql
+-- fires it only while rewizyta.purging is on). Invoker: tombstones has RLS
+-- forced and a select policy only, so only a role that bypasses RLS, postgres
+-- running the purge, gets a row in. An id already there (another account's
+-- reused id) keeps its first tombstone rather than fail the night.
+create function public.tombstone_purged_row()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  insert into public.tombstones (id, user_id, entity)
+  values (old.id, old.user_id, tg_table_name)
+  on conflict (id) do nothing;
+  return null;
+end;
+$$;
+
+-- Hard-deletes, with a tombstone each (while rewizyta.purging is on):
+--   * rows soft-deleted more than 30 days ago in every synced table but
+--     profiles, and every row their foreign keys cascade to;
+--   * reminders whose send time is more than 12 months past;
+-- and deletes Supabase Auth's audit entries older than 30 days.
+-- One statement per table: each sees the cascades of the ones before, so a
+-- service type is purged only once no equipment, purged or not, points at it
+-- (that key has no action and would fail the whole run at commit). The audit
+-- delete is last; the job is all or nothing, and a failed night is retried by
+-- the next. The flag is switched off again at the end, so a delete later in
+-- the same transaction (delete_account) leaves no tombstone; a function SET
+-- clause would restore it by itself, but postgres may not set a custom
+-- parameter there. Run nightly by pg_cron as postgres (synced_cron.sql).
+create function public.purge_deleted()
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select pg_catalog.set_config('rewizyta.purging', 'on', true);
+  delete from public.clients where deleted_at < now() - interval '30 days';
+  delete from public.equipment where deleted_at < now() - interval '30 days';
+  delete from public.appointments where deleted_at < now() - interval '30 days';
+  delete from public.visits where deleted_at < now() - interval '30 days';
+  delete from public.visit_items where deleted_at < now() - interval '30 days';
+  delete from public.reminders
+  where deleted_at < now() - interval '30 days' or send_at < now() - interval '12 months';
+  delete from public.devices where deleted_at < now() - interval '30 days';
+  delete from public.service_types s
+  where s.deleted_at < now() - interval '30 days'
+    and not exists (
+      select 1 from public.equipment e where e.user_id = s.user_id and e.service_type_id = s.id
+    );
+  delete from public.trades where deleted_at < now() - interval '30 days';
+  delete from auth.audit_log_entries where created_at < now() - interval '30 days';
+  select pg_catalog.set_config('rewizyta.purging', 'off', true);
 $$;

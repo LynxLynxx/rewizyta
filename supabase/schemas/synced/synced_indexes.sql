@@ -33,3 +33,17 @@ create unique index reminders_due_idx on public.reminders (equipment_id, due_on,
   where kind = 'due';
 -- The sender's queue.
 create index reminders_user_id_status_send_at_idx on public.reminders (user_id, status, send_at);
+
+-- sync_pull's "purged since" scan, the RLS policy's column first.
+create index tombstones_user_id_purged_at_idx on public.tombstones (user_id, purged_at);
+
+-- The foreign-key columns without an index of their own, so the cascades and
+-- set-nulls of purge_deleted() and delete_account find a parent's children
+-- without a scan. (equipment.client_id, visits.client_id and
+-- visit_items.visit_id are served above or by their unique key.)
+create index appointments_client_id_idx on public.appointments (client_id);
+create index visits_appointment_id_idx on public.visits (appointment_id);
+create index visit_items_equipment_id_idx on public.visit_items (equipment_id);
+create index reminders_client_id_idx on public.reminders (client_id);
+create index reminders_equipment_id_idx on public.reminders (equipment_id);
+create index reminders_appointment_id_idx on public.reminders (appointment_id);

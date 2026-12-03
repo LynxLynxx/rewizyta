@@ -272,3 +272,21 @@ create table public.reminders (
   foreign key (user_id, appointment_id) references public.appointments (user_id, id)
     on delete set null (appointment_id) deferrable initially deferred
 );
+
+-- ---------------------------------------------------------------------------
+-- tombstones: the id of every row purge_deleted() physically removed, so a
+-- phone deletes its copy (sync_pull's and sync_push's "purged") and cannot push
+-- it back. No personal data; kept as long as the account (docs/BACKEND_SCHEMA.md,
+-- "tombstones").
+-- ---------------------------------------------------------------------------
+
+create table public.tombstones (
+  -- The purged row's id.
+  id uuid primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  -- The purged row's table.
+  entity text not null,
+  -- The purge transaction's start, compared with sync_pull's since like
+  -- server_updated_at.
+  purged_at timestamptz not null default now()
+);
