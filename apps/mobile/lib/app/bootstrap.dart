@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -19,7 +20,11 @@ Future<void> bootstrap(AppConfig config) async {
     WidgetsFlutterBinding.ensureInitialized();
 
     if (config.hasSupabase) {
-      await Supabase.initialize(url: config.supabaseUrl, publishableKey: config.supabaseKey);
+      await Supabase.initialize(
+        url: config.supabaseUrl,
+        publishableKey: config.supabaseKey,
+        authOptions: SecureAuthStorage.authOptions,
+      );
     }
 
     await Dependencies.instance.init(config: config);

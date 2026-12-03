@@ -813,6 +813,13 @@ that the portal shows a card on the technician's instruction.
   picked contact is read, and its device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
   on first launch.
+- **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
+  would copy the local database (clients' personal data) to the user's Google
+  account, and the server restore is the backup path (APP_FLOW, "Lost phone").
+  The auth session (access and refresh tokens, PKCE verifier) lives in the
+  platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
+  supabase_flutter's plain SharedPreferences; on iOS its keychain items are
+  `first_unlock_this_device`, so no iCloud or device backup carries them.
 
 ## Decisions log
 
