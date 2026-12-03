@@ -8,6 +8,7 @@ extension SyncFailureX on SyncFailure {
     SyncFailure.offline => l10n.syncFailureOffline,
     SyncFailure.unauthorized => l10n.syncFailureUnauthorized,
     SyncFailure.server => l10n.syncFailureServer,
-    SyncFailure.otherAccount => l10n.syncFailureOtherAccount,
+    // The restore screen asks its own question; this is its title.
+    SyncFailure.otherAccount => l10n.restoreOtherAccountTitle,
   };
 }
