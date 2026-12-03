@@ -6,15 +6,17 @@ import { createDeleteHandler, isRecentPasswordSignIn, reauthenticationSeconds } 
 const url = 'https://api.example.com/functions/v1/delete-account';
 const ok: Answer<unknown> = { data: null, error: null };
 
-function setUp(answers: { data?: Answer<unknown>; auth?: Answer<unknown> } = {}) {
+/** [answers.claims] replaces the token check's answer for every token. */
+function setUp(answers: { claims?: Answer<never>; data?: Answer<unknown>; auth?: Answer<unknown> } = {}) {
   const calls: string[] = [];
   const logs: string[] = [];
+  const tokens = fakeGetClaims({
+    fresh: userClaims(10),
+    stale: userClaims(reauthenticationSeconds + 1),
+    anon: { role: 'anon' },
+  });
   const handler = createDeleteHandler({
-    getClaims: fakeGetClaims({
-      fresh: userClaims(10),
-      stale: userClaims(reauthenticationSeconds + 1),
-      anon: { role: 'anon' },
-    }),
+    getClaims: answers.claims ? () => Promise.resolve(answers.claims!) : tokens,
     deleteAccountData: (id, reason) => {
       calls.push(`data ${id} ${reason}`);
       return Promise.resolve(answers.data ?? ok);
@@ -92,19 +94,8 @@ Deno.test('a reason of exactly 200 characters is kept', async () => {
 });
 
 Deno.test('the token check failing on our side is a 500 and deletes nothing', async () => {
-  const calls: string[] = [];
-  const logs: string[] = [];
-  const handler = createDeleteHandler({
-    getClaims: () => Promise.resolve({ data: null, error: { message: 'auth server down', status: 503 } }),
-    deleteAccountData: () => {
-      calls.push('data');
-      return Promise.resolve(ok);
-    },
-    deleteAuthUser: () => {
-      calls.push('auth');
-      return Promise.resolve(ok);
-    },
-    log: (line) => logs.push(line),
+  const { handler, calls, logs } = setUp({
+    claims: { data: null, error: { message: 'auth server down', status: 503 } },
   });
 
   const response = await handler(post(url, 'fresh'));
