@@ -27,3 +27,12 @@ packages/rewizyta_localization/lib/generated/
 
 # Private business notes (pricing, margins, competitor research). See docs/private/BUSINESS.md locally.
 docs/private/
+
+# Claude Code: the shared project setup is tracked, per-machine state is not.
+# (Negates a global `.claude` ignore, if the contributor has one.)
+!.claude/
+.claude/*
+!.claude/settings.json
+!.claude/agents/
+!.claude/commands/
+!.claude/skills/

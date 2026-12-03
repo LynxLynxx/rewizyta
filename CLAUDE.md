@@ -269,6 +269,38 @@ format → analyze matters; `melos run check` does it right.
   picks its backend with `.env`, `.env.staging` or `.env.production`, all
   git-ignored. See `docs/TRD.md`, "Environments and deployment".
 
+## Claude Code setup (.claude/)
+
+`.claude/settings.json`, `.claude/agents/`, `.claude/commands/` and
+`.claude/skills/` are tracked;
+everything else under `.claude/` is per-machine and ignored.
+
+- **Hooks** (`tool/claude_hook.sh`): every edited `.dart` file is formatted on
+  the spot; when a turn ends, the packages edited in it go through `dart analyze
+  --fatal-infos` and `tool/check_layering.sh`, and the findings come back to the
+  assistant once; packages that still fail are checked again at the end of the
+  next turn. Analysis waits for the end of the turn because a single-file
+  analyze takes about 20 s. The hook skips generated files, only formats
+  `apps/website` (it does not resolve on Dart 3.14) and does not analyze before
+  the first `pub get`. It does not run tests: run the tests of what you changed
+  before calling it done.
+- **Skills, when they disagree with this file, lose.** The matching ones are the
+  `flutter-*` skills (clean architecture, state management, DI, drift,
+  navigation, testing) and the Supabase plugin's `supabase` and
+  `supabase-postgres-best-practices`: load the latter before touching a
+  migration, an RLS policy or a pgTAP test. The Very Good Ventures skills assume
+  `RepositoryProvider`, four layers without a services tier and
+  `very_good_analysis`; here it is get_it, a services tier and `leancode_lint`,
+  so take their Bloc and testing advice and ignore their wiring and layout.
+- **The Supabase plugin's hosted MCP server is denied** in the project settings:
+  it can run SQL against hosted projects, and schema changes are migrations
+  (hard rule 4). Use the Supabase CLI against the local stack instead.
+- **Project skills** (`.claude/skills/`): `maestro-flows` holds the conventions of
+  `apps/mobile/.maestro`; the `jaspr-*` skills are the ones Jaspr ships, copied
+  from the `jaspr-v0.23.5` tag because the site pins that version. Replace them
+  from the matching tag when the site moves to a newer Jaspr; do not edit them.
+- `/publish-review` runs the `publish-reviewer` agent (hard rule 5).
+
 ## Ponytail in this repo
 
 The ponytail plugin (a YAGNI ruleset for AI assistants) is on. Its ladder applies
