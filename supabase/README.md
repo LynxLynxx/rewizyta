@@ -181,25 +181,41 @@ and use this section for what is specific to Rewizyta.
 3. The compose file passes only some of GoTrue's settings. Add the rest to
    `environment:` of the `auth` service in `docker-compose.yml` (`update.sh`
    merges your edit with each release; look at it after every update). The names
-   come from the [Auth README](https://github.com/supabase/auth); confirm them
-   against the image version:
+   follow GoTrue's settings in `supabase/auth` (`internal/conf`; the
+   [README](https://github.com/supabase/auth) lists most), and the compose file's own
+   `GOTRUE_MAILER_URLPATHS_*` use the same pattern:
 
-   | `config.toml` (local) | Self-hosted | Note |
-   |---|---|---|
-   | `minimum_password_length = 6` | `GOTRUE_PASSWORD_MIN_LENGTH` | 6 is also GoTrue's default |
-   | `otp_length = 6` | `GOTRUE_MAILER_OTP_LENGTH` | the client portal's e-mail code, later |
-   | `otp_expiry = 3600` | `GOTRUE_MAILER_OTP_EXP` | seconds; GoTrue's default is a day |
+   | `config.toml` | Self-hosted (`auth` service) |
+   |---|---|
+   | `minimum_password_length = 8` | `GOTRUE_PASSWORD_MIN_LENGTH=8` |
+   | `otp_length = 6` | `GOTRUE_MAILER_OTP_LENGTH=6` |
+   | `otp_expiry = 3600` (seconds) | `GOTRUE_MAILER_OTP_EXP=3600` |
+   | `[auth.email.template.confirmation]` `subject` | `GOTRUE_MAILER_SUBJECTS_CONFIRMATION=Rewizyta: kod do potwierdzenia konta` |
+   | `[auth.email.template.recovery]` `subject` | `GOTRUE_MAILER_SUBJECTS_RECOVERY=Rewizyta: kod do nowego hasła` |
+   | `content_path` of each | `GOTRUE_MAILER_TEMPLATES_CONFIRMATION` / `_RECOVERY`: a **URL**, below |
 
-   `config.toml` turns e-mail confirmation off for local development. On a server
-   leave `ENABLE_EMAIL_AUTOCONFIRM=false` (the default), or anyone can sign up with
-   an address they do not own.
+   The app confirms a new account with the six-digit code in the mail
+   (`enable_confirmations = true`), so leave `ENABLE_EMAIL_AUTOCONFIRM=false`, its
+   default. Copy the subjects from `config.toml` if they have changed.
 
-   This repo has no Polish auth templates yet (`config.toml` sets none, and
-   sign-in is open M5 work), so a new stack sends GoTrue's English defaults. Once
-   they exist: GoTrue fetches each template from a **URL**
-   (`GOTRUE_MAILER_TEMPLATES_<TYPE>`; subjects in `GOTRUE_MAILER_SUBJECTS_<TYPE>`),
-   so host the files where the `auth` container can reach them. Whether a local
-   path works is not documented.
+   GoTrue fetches a template from a URL; the docs describe no file path. Serve
+   `supabase/templates/confirmation.html` and `recovery.html` from a small static
+   container on the stack's network, so the `auth` container reaches them without
+   leaving the host. This service is ours, not part of Supabase's compose file:
+
+   ```yaml
+   templates:
+     image: nginx:alpine
+     volumes:
+       - ./volumes/templates:/usr/share/nginx/html:ro
+   ```
+
+   Copy the two files to `volumes/templates/` and set
+   `GOTRUE_MAILER_TEMPLATES_CONFIRMATION=http://templates/confirmation.html` and
+   `GOTRUE_MAILER_TEMPLATES_RECOVERY=http://templates/recovery.html`. GoTrue's
+   `template_reloading_enabled` defaults to false, so run `sh run.sh recreate auth`
+   after a template changes. The templates show the code (`{{ .Token }}`), never a
+   link.
 
 4. `sh run.sh start`. `curl -I https://api.example.com/auth/v1/` should answer 401.
    `VAULT_ENC_KEY` in `.env` is Supavisor's key, not the Vault root key below.
@@ -330,7 +346,8 @@ PostHog empty.
 an `apikey` (the waitlist site sends none; the Kong config passes it);
 `auth.getClaims` in the two account functions against self-hosted Auth (the `curl`
 above, and a real sign-in, are the test); the
-extensions, roles and grants above on the self-hosted image.
+extensions, roles and grants above on the self-hosted image; GoTrue fetching the
+templates from the `templates` service (send yourself a sign-up code to see).
 
 ## Deleting an account on request
 
