@@ -365,8 +365,13 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    if new.kind <> 'manual' or new.status <> 'pending' then
-      raise exception 'reminders: the phone creates only manual, pending reminders'
+    -- An upsert of a row that exists goes on to the update, which the rule
+    -- below judges; BEFORE INSERT fires before the conflict is known.
+    if exists (select 1 from public.reminders where id = new.id) then
+      return new;
+    end if;
+    if new.kind <> 'manual' or new.status not in ('pending', 'cancelled') then
+      raise exception 'reminders: the phone creates only manual reminders, pending or cancelled'
         using errcode = '42501';
     end if;
   elsif old.status <> 'pending'

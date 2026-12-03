@@ -75,7 +75,7 @@ Declarative schema in two new areas, then one generated migration
   except `profiles` (select + column update on user-writable columns)
   and `reminders` (no insert/update on `provider_message_id`, `sent_at`,
   `error`). A trigger, `reminders_check_phone_write()`, holds
-  `authenticated` to manual, pending inserts and pending-only changes. `service_role` keeps the generated full grants.
+  `authenticated` to manual inserts (pending or cancelled) and pending-only changes. `service_role` keeps the generated full grants.
 
 ### `supabase/schemas/pii/`
 

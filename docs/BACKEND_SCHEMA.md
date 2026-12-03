@@ -339,10 +339,12 @@ than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
 whatever the path, because `sync_push` runs as the caller and the caller can
 reach the table through the Data API too: the three delivery columns are left
 out of `authenticated`'s column grants, and the trigger
-`reminders_check_phone_write()` refuses (SQLSTATE 42501) an insert by
-`authenticated` that is not `manual` and `pending`, and an update of a row that
-is no longer `pending`, to a status other than `pending` or `cancelled`, or of
-`kind`. The server's roles pass.
+`reminders_check_phone_write()` refuses (SQLSTATE 42501) a new row from
+`authenticated` that is not `manual` or not `pending` / `cancelled` (a message
+cancelled offline arrives already cancelled), and an update of a row that is no
+longer `pending`, to a status other than `pending` or `cancelled`, or of
+`kind`. An upsert of an existing row is judged as the update it becomes. The
+server's roles pass.
 
 ### `client_links` – a client's portal sign-in
 

@@ -7,7 +7,7 @@
 -- 6 visits, 7 visit_items, 8 devices, 9 reminders), the last the account.
 begin;
 
-select plan(140);
+select plan(143);
 
 select set_config('test.tables',
   'profiles,clients,trades,service_types,equipment,appointments,visits,visit_items,devices,reminders', true);
@@ -54,6 +54,11 @@ begin
   end loop;
 end;
 $$;
+-- A pending reminder the server made for A.
+insert into public.reminders (id, user_id, client_id, kind, equipment_id, due_on, offset_days, send_at, phone, body)
+values ('91000000-0000-4000-8000-00000000000a', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '10000000-0000-4000-8000-00000000000a', 'due', '40000000-0000-4000-8000-00000000000a',
+  '2027-01-01', 30, '2026-12-02T08:00:00Z', '\x00', '\x00');
 set constraints all immediate;
 
 -- ---------------------------------------------------------------------------
@@ -76,6 +81,7 @@ select is(
 select results_eq(
   $$select count(*)::int, count(*) filter (
       where array_length(c.conkey, 1) = 2
+        and c.condeferrable and c.condeferred
         and (select attname from pg_attribute where attrelid = c.conrelid and attnum = c.conkey[1]) = 'user_id'
         and (select array_agg(attname order by k.ord) from unnest(c.confkey) with ordinality k(attnum, ord)
              join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum) = array['user_id', 'id']::name[]
@@ -85,7 +91,7 @@ select results_eq(
       and c.conrelid::regclass::text = any(string_to_array(current_setting('test.tables'), ','))
       and c.confrelid::regclass::text = any(string_to_array(current_setting('test.tables'), ','))$$,
   $$values (11, 11)$$,
-  'all eleven foreign keys between synced tables are account-scoped'
+  'all eleven foreign keys between synced tables are account-scoped and checked at commit'
 );
 
 -- ---------------------------------------------------------------------------
@@ -222,20 +228,37 @@ select throws_ok(
   $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body) values
     (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
      'due', now(), '\x00', '\x00')$$,
-  '42501', 'reminders: the phone creates only manual, pending reminders',
+  '42501', 'reminders: the phone creates only manual reminders, pending or cancelled',
   'A cannot create an automatic reminder'
 );
 select throws_ok(
   $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, status) values
     (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
      'manual', now(), '\x00', '\x00', 'sent')$$,
-  '42501', 'reminders: the phone creates only manual, pending reminders',
+  '42501', 'reminders: the phone creates only manual reminders, pending or cancelled',
   'A cannot create a reminder as sent'
 );
 select throws_ok(
   $$update public.reminders set status = 'sent' where id = '90000000-0000-4000-8000-00000000000a'$$,
   '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
   'A cannot mark its reminder sent'
+);
+
+-- sync_push upserts: cancelling an existing pending reminder, automatic or
+-- manual, goes through; a reminder created and cancelled offline arrives as an
+-- insert that is already cancelled.
+select lives_ok(
+  $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, status)
+    values ('91000000-0000-4000-8000-00000000000a', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      '10000000-0000-4000-8000-00000000000a', 'due', now(), '\x00', '\x00', 'cancelled')
+    on conflict (id) do update set status = excluded.status, updated_at = now()$$,
+  'A cancels the server''s pending reminder through an upsert'
+);
+select lives_ok(
+  $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, status) values
+    (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
+     'manual', now(), '\x00', '\x00', 'cancelled')$$,
+  'A pushes a manual reminder it cancelled offline'
 );
 
 -- Own rows: A writes and soft-deletes in every table.
@@ -289,6 +312,14 @@ select throws_ok(
   $$update public.reminders set status = 'pending' where id = '90000000-0000-4000-8000-00000000000a'$$,
   '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
   'A cannot put a sent reminder back to pending'
+);
+select throws_ok(
+  $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, status)
+    values ('90000000-0000-4000-8000-00000000000a', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      '10000000-0000-4000-8000-00000000000a', 'manual', now(), '\x00', '\x00', 'pending')
+    on conflict (id) do update set status = excluded.status, updated_at = now()$$,
+  '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
+  'A cannot upsert a sent reminder back to pending'
 );
 select throws_ok(
   $$update public.reminders set body = '\x01' where id = '90000000-0000-4000-8000-00000000000a'$$,
