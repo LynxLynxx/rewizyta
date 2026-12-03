@@ -1,13 +1,13 @@
 -- Deletes an account in one transaction (docs/TRD.md, "Account export and
 -- deletion"):
 --   1. every pending reminder is cancelled;
---   2. every row of the user's in the synced tables is hard-deleted (the one
---      physical delete besides the 30-day purge);
---   3. the user's Vault key is dropped, which crypto-shreds the ciphertext left
+--   2. the user's Vault key is dropped, which crypto-shreds the ciphertext left
 --      in backups;
---   4. the user's entries in Supabase Auth's audit log are deleted;
---   5. the auth user is deleted, which ends every session;
---   6. the deletion is recorded by the hash of the id.
+--   3. the user's entries in Supabase Auth's audit log are deleted;
+--   4. the auth user is deleted, which ends every session and, by cascade,
+--      hard-deletes every row of the user's in the synced tables (the one
+--      physical delete besides the 30-day purge);
+--   5. the deletion is recorded by the hash of the id.
 -- The delete-account edge function and the operator's delete_account_by_email
 -- both run it.
 --
@@ -44,18 +44,6 @@ begin
   update public.reminders set status = 'cancelled'
   where user_id = p_user_id and status = 'pending';
 
-  -- Children first, so no cascade does the work twice.
-  delete from public.visit_items where user_id = p_user_id;
-  delete from public.reminders where user_id = p_user_id;
-  delete from public.visits where user_id = p_user_id;
-  delete from public.appointments where user_id = p_user_id;
-  delete from public.equipment where user_id = p_user_id;
-  delete from public.clients where user_id = p_user_id;
-  delete from public.service_types where user_id = p_user_id;
-  delete from public.trades where user_id = p_user_id;
-  delete from public.devices where user_id = p_user_id;
-  delete from public.profiles where user_id = p_user_id;
-
   delete from vault.secrets where name = 'pii_key:' || p_user_id;
 
   -- The audit log names a user by id and by address: actor_id and
@@ -71,6 +59,9 @@ begin
     where jsonb_typeof(v) = 'string' and lower(v #>> '{}') in (p_user_id::text, lower(v_email))
   );
 
+  -- Every user_id references auth.users on delete cascade, so this also
+  -- hard-deletes the user's rows in every synced table, and GoTrue's sessions
+  -- and identities.
   delete from auth.users where id = p_user_id;
 
   insert into public.account_deletions (user_id_hash, requested_at, completed_at, reason)

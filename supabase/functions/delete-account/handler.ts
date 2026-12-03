@@ -15,19 +15,10 @@ export const reauthenticationSeconds = 5 * 60;
 /**
  * `POST` with the access token of a password sign-in from the last five
  * minutes, and optionally `{"reason": "<at most 200 characters>"}` (docs/TRD.md,
- * "Account export and deletion"). Deletes the account with `delete_account`, in
- * one transaction:
- *
- * - pending reminders are cancelled;
- * - the user's rows in every synced table are hard-deleted;
- * - the Vault key is dropped;
- * - the user's audit log entries go;
- * - the auth user goes, which signs every device out (their access tokens stay
- *   valid until they expire, with nothing left to reach);
- * - `account_deletions` is written.
- *
- * Answers `{status: 'deleted'}` only after the transaction commits. It is safe
- * to repeat, so after a failure or a lost answer the app calls again.
+ * "Account export and deletion"). Deletes the account, the auth user included,
+ * in the one transaction of `delete_account` (supabase/schemas/account/).
+ * Answers `{status: 'deleted'}` only after it commits. It is safe to repeat,
+ * so after a failure or a lost answer the app calls again.
  */
 export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Promise<Response> {
   const log = deps.log ?? console.error;

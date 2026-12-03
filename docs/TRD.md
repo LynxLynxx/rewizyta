@@ -546,13 +546,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    transaction (`BACKEND_SCHEMA.md`, "`account_deletions`"). It:
    - cancels every `pending` reminder, so nothing goes out after the account
      is gone;
-   - hard-deletes the user's rows in every synced table (the second exception
-     to "nothing is physically deleted");
    - drops the per-user data key from Vault, crypto-shredding the ciphertext
      left in backups;
    - deletes the user's entries in Supabase Auth's audit log,
      `auth.audit_log_entries` (see step 7);
-   - deletes the `auth.users` row, which ends every session;
+   - deletes the `auth.users` row. That ends every session, and the
+     `on delete cascade` on every `user_id` hard-deletes the user's rows in
+     every synced table (the second exception to "nothing is physically
+     deleted");
    - writes `account_deletions(user_id_hash, requested_at, completed_at, reason)`.
 
    No storage bucket exists yet, so there are no storage objects to delete.

@@ -578,17 +578,17 @@ delete and the `auth` schema need the owner, and only `service_role` may
 execute it. The `delete-account` edge function calls it.
 
 1. It sets every `pending` reminder of the user to `cancelled`.
-2. It hard-deletes the user's rows in the ten synced tables, children first.
-3. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
+2. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
    ciphertext left in backups.
-4. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
+3. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
    when any string in its payload, at any depth, equals the user's id or
    address, ignoring case. Those are `actor_id` and `actor_username` on the
    user's own events, and `traits.user_id` and `traits.user_email` on the admin
    API's.
-5. It deletes the `auth.users` row. That ends every session and cascades to
-   GoTrue's own tables.
-6. It inserts the `account_deletions` row (`on conflict do nothing`).
+4. It deletes the `auth.users` row. That ends every session, and the
+   `on delete cascade` on every `user_id` hard-deletes the user's rows in the
+   ten synced tables and in GoTrue's own tables.
+5. It inserts the `account_deletions` row (`on conflict do nothing`).
 
 A second run finds nothing to delete and keeps the first record. A row that a
 second phone pushes meanwhile waits for the `auth.users` row lock and then

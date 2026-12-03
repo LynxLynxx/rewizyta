@@ -41,18 +41,6 @@ begin
   update public.reminders set status = 'cancelled'
   where user_id = p_user_id and status = 'pending';
 
-  -- Children first, so no cascade does the work twice.
-  delete from public.visit_items where user_id = p_user_id;
-  delete from public.reminders where user_id = p_user_id;
-  delete from public.visits where user_id = p_user_id;
-  delete from public.appointments where user_id = p_user_id;
-  delete from public.equipment where user_id = p_user_id;
-  delete from public.clients where user_id = p_user_id;
-  delete from public.service_types where user_id = p_user_id;
-  delete from public.trades where user_id = p_user_id;
-  delete from public.devices where user_id = p_user_id;
-  delete from public.profiles where user_id = p_user_id;
-
   delete from vault.secrets where name = 'pii_key:' || p_user_id;
 
   -- The audit log names a user by id and by address: actor_id and
@@ -68,6 +56,9 @@ begin
     where jsonb_typeof(v) = 'string' and lower(v #>> '{}') in (p_user_id::text, lower(v_email))
   );
 
+  -- Every user_id references auth.users on delete cascade, so this also
+  -- hard-deletes the user's rows in every synced table, and GoTrue's sessions
+  -- and identities.
   delete from auth.users where id = p_user_id;
 
   insert into public.account_deletions (user_id_hash, requested_at, completed_at, reason)
