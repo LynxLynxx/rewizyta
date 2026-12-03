@@ -593,7 +593,7 @@ execute it. The `delete-account` edge function calls it.
 A second run finds nothing to delete and keeps the first record. A row that a
 second phone pushes meanwhile waits for the `auth.users` row lock and then
 fails its foreign key; if it committed first, the cascade from `auth.users`
-removes it. Step 4 scans the whole audit table, which has no index on the
+removes it. Step 3 scans the whole audit table, which has no index on the
 payload; the nightly 30-day purge (the purge slice) keeps it short.
 
 **`delete_account_by_email(p_email, p_requested_at, p_reason)`** is the

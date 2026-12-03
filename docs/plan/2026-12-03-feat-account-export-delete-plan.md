@@ -6,8 +6,9 @@ date: 2026-12-03
 
 ## feat(supabase): export and delete an account - Standard
 
-> **Revised after review (2026-12-03).** The owner reversed D-02 and decided
-> the audit-log policy:
+> **Revised after review (2026-12-03).** The owner reversed the choice to delete the
+> auth user from the edge function after the data transaction, and decided the
+> audit-log policy:
 >
 > - `delete_account` now deletes the `auth.users` row itself, in its one
 >   transaction. The edge function no longer calls `auth.admin.deleteUser`.
