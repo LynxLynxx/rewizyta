@@ -173,7 +173,7 @@ this client") call these two functions.
 
 ### Phase 1: account_deletions and the SQL functions
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** Adds the `account/` schema area, generates the migration, and adds
   pgTAP for the delete. Covered: no row of the user left in any table that has
   a `user_id` (checked dynamically), the key gone, the hash stored and not the
