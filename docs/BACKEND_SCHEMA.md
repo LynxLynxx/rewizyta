@@ -461,7 +461,7 @@ server, with every column the pull sends, the server-owned ones too (an
 incremental pull sends the row again only when it changes).
 `reminder_offsets_days` is JSON text; `work_start` and `work_end` keep the
 `time` text as pulled. Only the pull writes it until the settings editor
-(M7).
+(M7); the day planner reads its planning columns (`TRD.md`, "Day planning").
 
 ### `app_settings`
 

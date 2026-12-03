@@ -183,10 +183,14 @@ Planning is on the phone, from the profile's settings, with no paid API:
 - **Settings (per user, synced on `profiles`):** working hours, slots per
   day, slot length, home location, travel speed (km/h) and route mode. The
   defaults suit a chimney sweep (8 slots of 60 minutes, 40 km/h); a boiler
-  technician sets 4 slots of 120 minutes. Until `profiles` reaches the phone
-  (M5) and gets an editor (M7) the planner uses the schema defaults
-  (`PlannerSettings()`, with the slot length since booking reads it). There
-  is no route-mode field yet: Dziś never reorders on its own, a drag writes
+  technician sets 4 slots of 120 minutes. The planner reads them from the
+  phone's copy of the profile (`PlannerSettings.fromProfile`; `work_start`
+  and `work_end` arrive as `time` text and become minutes), and uses the
+  schema defaults while there is none (no backend, or before the first
+  pull). A pulled change re-plans an open Dziś or booking sheet. A new
+  booking takes the slot length current when it is made, a moved one keeps
+  its own, so bookings made before the first pull keep 60 minutes. The
+  editor is M7. There is no route-mode field yet: Dziś never reorders on its own, a drag writes
   `route_position` and "Ułóż trasę najkrócej" overwrites it on demand, which
   covers both modes below until M7 needs a setting.
 - **Capacity.** A day has `slots_per_day` slots, taken by planned, done and
