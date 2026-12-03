@@ -161,7 +161,7 @@ final class Dependencies._() extends DependencyProvider {
       ),
     );
     registerFactory<BookingCubit>(
-      () => BookingCubit(get<AppointmentsService>(), get<DayPlanService>()),
+      () => BookingCubit(get<AppointmentsService>(), get<DayPlanService>(), get<ClientsService>()),
     );
     registerFactory<ClientFormCubit>(
       () => ClientFormCubit(

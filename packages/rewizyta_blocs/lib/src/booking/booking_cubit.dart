@@ -8,10 +8,12 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// The "Umów termin" sheet. Watches the week's plans, so a booking synced in
-/// from elsewhere takes its hour away while the sheet is open.
+/// from elsewhere takes its hour away while the sheet is open, and the client
+/// with two weeks of plans for the proposed days (`proposeDays`).
 class BookingCubit(
   final AppointmentsService _appointmentsService,
-  final DayPlanService _dayPlanService, {
+  final DayPlanService _dayPlanService,
+  final ClientsService _clientsService, {
   DateTime Function()? now,
 }) extends Cubit<BookingState>
     with
@@ -27,6 +29,11 @@ class BookingCubit(
   late DateTime _today;
   late DateTime _weekStart;
   List<DayPlan>? _plans;
+
+  /// What the proposals read; they show once both have arrived, and the sheet
+  /// never waits for them.
+  LatLng? _location;
+  List<DayPlan>? _windowPlans;
   Appointment? _open;
   bool _hasOpenState = false;
   DateTime? _selectedDate;
@@ -47,6 +54,15 @@ class BookingCubit(
       _open = open;
       _emitState();
     }, onError: _onError);
+    subscribe(#client, _clientsService.watchClient(clientId), (client) {
+      final (lat, lng) = (client.lat, client.lng);
+      _location = lat == null || lng == null ? null : (lat: lat, lng: lng);
+      _emitState();
+    }, onError: _onError);
+    subscribe(#window, _dayPlanService.watchDays(_today, proposalWindowDays), (plans) {
+      _windowPlans = plans;
+      _emitState();
+    }, onError: _onError);
     _watchWeek();
   }
 
@@ -58,7 +74,29 @@ class BookingCubit(
     _emitState();
   }
 
+  /// A proposed day: shows the week of the picker that has [date] (weeks start
+  /// at today plus a multiple of seven) and selects it.
+  void selectDate(DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    // Whole days between UTC dates, which a DST change can't shift.
+    final offset = DateTime.utc(
+      day.year,
+      day.month,
+      day.day,
+    ).difference(DateTime.utc(_today.year, _today.month, _today.day)).inDays;
+    if (offset < 0) return;
+    final weekStart = _day(_today, offset - offset % _days);
+    if (weekStart != _weekStart) {
+      _moveWeek(weekStart);
+    }
+    _selectedDate = day;
+    _selectedSlot = null;
+    _emitState();
+  }
+
+  /// Ignored while a new week loads: the hours on screen are the old week's.
   void selectSlot(DateTime slot) {
+    if (_plans == null) return;
     _selectedSlot = _selectedSlot == slot ? null : slot;
     _emitState();
   }
@@ -116,12 +154,15 @@ class BookingCubit(
     _emitState();
   }
 
+  /// The sheet keeps showing the old week (and the proposals) until the new
+  /// one arrives, rather than a spinner in place of the tapped chip. Until then
+  /// no day or hour can be picked and nothing can be booked, so a stale hour
+  /// can't be.
   void _moveWeek(DateTime start) {
     _weekStart = start;
     _plans = null;
     _selectedDate = null;
     _selectedSlot = null;
-    emit(const BookingState());
     _watchWeek();
   }
 
@@ -186,6 +227,17 @@ class BookingCubit(
         hasBooking: _open != null,
         canGoBack: _weekStart != _today,
         isSaving: _isSaving,
+        proposals: [
+          for (final proposal in proposeDays(
+            clientId: _clientId,
+            location: _location,
+            firstDay: _today,
+            plans: _windowPlans ?? const [],
+            now: now,
+            ownAppointmentId: _open?.id,
+          ))
+            BookingProposalViewModel.fromDomain(proposal),
+        ],
       ),
     );
   }

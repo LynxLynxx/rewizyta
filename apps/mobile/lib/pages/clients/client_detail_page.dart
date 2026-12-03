@@ -10,6 +10,7 @@ import 'package:rewizyta/common/widgets/back_link.dart';
 import 'package:rewizyta/common/widgets/booking_tag.dart';
 import 'package:rewizyta/common/widgets/due_status_tag.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
+import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -94,6 +95,7 @@ class const _ClientCard({required final ClientDetailViewModel client}) extends S
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
     final muted = context.colorScheme.onSurfaceVariant;
+    final address = client.addressLabel;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -133,6 +135,16 @@ class const _ClientCard({required final ClientDetailViewModel client}) extends S
                 ),
               ),
             ],
+          ),
+        ],
+        // Its own row: a third button beside Zadzwoń and SMS wraps their
+        // labels on a phone.
+        if (address != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: () => DirectionsSheet.show(context, address: address),
+            icon: const Icon(Icons.directions_outlined),
+            label: Text(context.l10n.directions),
           ),
         ],
         const SizedBox(height: AppSpacing.sm),

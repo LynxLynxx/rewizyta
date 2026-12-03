@@ -235,7 +235,19 @@ Planning is on the phone, from the profile's settings, with no paid API:
   a leg; without a home (M7) the first stop has no leg.
 - **Proposals.** When booking a due client, the planner suggests the days in
   the next two weeks with a free slot whose existing stops are closest to
-  the client, so the technician clusters a village on one day.
+  the client, so the technician clusters a village on one day. Exactly
+  (`proposeDays`): the 14 days from today; a day qualifies when `freeSlots`
+  leaves it an hour after now and it has at least one located stop of another
+  client. The client's own stops are never a stop to be near (its open
+  booking, or a visit there already done or missed, would win at 0 km); they
+  still take their slot, except the open booking, which is being moved. A
+  day's distance is the `roadKm` to its nearest located stop of another client
+  (done and no-show stops count); nearest first, ties to the earlier day, at
+  most three. A client without coordinates gets none, and so does an empty day
+  until there is a home (M7). The sheet opens without waiting for them.
+- **Directions.** Dojazd hands the client's address, and only the address, to
+  the phone's maps app: `geo:0,0?q=…` on Android (the user picks the app),
+  Apple Maps' `daddr` on iOS; no routing API.
 - The rules live in `rewizyta_models` like `nextDue` (`roadKm`, `DayPlan`),
   reading and persisting in `DayPlanService` (`rewizyta_services`), with unit
   tests on synthetic coordinates; the cubit only renders the plan.
