@@ -117,8 +117,9 @@ real UUIDs (the v5 namespace); tokens are `'test-token-1'`-style strings.
 - **Layering:** services → repositories only; no drift import; the platform
   comes from the app.
 - **Sign-out gap:** while signed out, or under another account, the server
-  row stays live with the token. The sign-out/wipe slice or M7's
-  `deleteToken()` closes it.
+  row stays live with the token. The sign-out slice closes it by deleting
+  the token at the vendor (`deleteToken()`, M7) or the row on the server
+  while still signed in; a local wipe does not.
 - **Owner unset:** the write is allowed; `SyncServiceImpl._checkAccount`
   claims the owner at the start of the run the same session event starts.
 - **Security / privacy:** the token is never logged; error reports carry the
