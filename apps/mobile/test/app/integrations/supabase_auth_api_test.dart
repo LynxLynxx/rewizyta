@@ -200,6 +200,15 @@ void main() {
       verify(() => auth.signOut()).called(1);
     });
 
+    testWidgets('a sign-out with no answer still ends the reset', (tester) async {
+      when(() => auth.updateUser(any())).thenThrow(AuthRetryableFetchException(message: 'offline'));
+      when(() => auth.signOut()).thenAnswer((_) => Completer<void>().future);
+
+      final result = expectLater(reset(), failsWith(AuthFailure.resetIncomplete));
+      await tester.pump(SupabaseAuthApi.timeout + const Duration(seconds: 1));
+      await result;
+    });
+
     test('a password that is not saved signs out and asks for a new code', () async {
       when(() => auth.updateUser(any())).thenThrow(AuthRetryableFetchException(message: 'offline'));
       when(() => auth.signOut()).thenThrow(AuthRetryableFetchException(message: 'offline'));

@@ -69,11 +69,12 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
       // No half-recovered session stays behind: the code is spent, the user
       // asks for a new one. If the app dies between the two calls, the
       // recovery session is already persisted and the next start opens the
-      // app with the old password; the window is one round trip.
+      // app with the old password; the window is one round trip. So is a
+      // code check that times out and is answered later.
       try {
         // The default scope: this phone only.
-        await _auth.signOut();
-      } on AuthException {
+        await _auth.signOut().timeout(timeout);
+      } on Exception {
         // The local session is gone before signOut calls the server.
       }
       throw const AuthFailedException(AuthFailure.resetIncomplete);
