@@ -58,11 +58,11 @@ void main() {
       await pumpView(tester, const SignInState(email: email, password: 'abc'));
 
       await tester.enterText(find.byType(TextFormField).first, 'anna@example.com');
-      await tester.enterText(find.byType(TextFormField).last, 'sekret');
+      await tester.enterText(find.byType(TextFormField).last, 'abcd');
       await tester.tap(find.byType(FilledButton));
 
       verify(() => cubit.update(email: 'anna@example.com')).called(1);
-      verify(() => cubit.update(password: 'sekret')).called(1);
+      verify(() => cubit.update(password: 'abcd')).called(1);
       verify(cubit.submit).called(1);
     });
 
