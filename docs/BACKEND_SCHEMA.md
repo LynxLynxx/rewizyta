@@ -234,7 +234,10 @@ Index: `(client_id, done_at desc)`.
 | `equipment_id` | `uuid` → `equipment` not null | |
 
 Unique `(visit_id, equipment_id)`. Saving or deleting rows here recomputes the
-equipment caches.
+equipment caches. The id is `UUID v5(namespace = visit_id, name =
+equipment_id)` (`VisitsService.saveVisit`), so two phones that tick the same
+item write one row instead of a permanent unique violation, and re-ticking a
+soft-deleted item restores that row.
 
 ### `appointments`
 

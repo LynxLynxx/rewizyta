@@ -7,6 +7,8 @@ import 'package:test/test.dart';
 import 'helpers/mocks.dart';
 
 void main() {
+  /// A UUID, because a new item's id is UUID v5 in the visit's id.
+  const v = '0b7a5d2e-3c41-4f8e-9a6b-1d2c3e4f5a6b';
   final earlier = DateTime.utc(2026, 3, 2);
   final now = DateTime.utc(2026, 10, 22, 12);
   final today = DateTime.utc(2026, 10, 22);
@@ -37,14 +39,14 @@ void main() {
   );
   VisitItem visitItem(String equipmentId, {DateTime? deletedAt}) => VisitItem(
     id: 'item-$equipmentId',
-    visitId: 'v',
+    visitId: v,
     equipmentId: equipmentId,
     createdAt: earlier,
     updatedAt: earlier,
     deletedAt: deletedAt,
   );
   final storedVisit = Visit(
-    id: 'v',
+    id: v,
     clientId: 'c',
     doneAt: earlier,
     priceGrosze: 20000,
@@ -141,8 +143,8 @@ void main() {
     });
 
     test('unticks, restores and adds items, and recomputes every equipment involved', () async {
-      when(() => visits.find('v')).thenAnswer((_) async => storedVisit);
-      when(() => visitItems.findByVisit('v')).thenAnswer(
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
+      when(() => visitItems.findByVisit(v)).thenAnswer(
         (_) async => [
           visitItem('kept'),
           visitItem('dropped'),
@@ -155,13 +157,13 @@ void main() {
       stubEquipment(item('added'), earlier);
 
       final visit = await service.saveVisit(
-        id: 'v',
+        id: v,
         clientId: 'c',
         doneAt: earlier,
         equipmentIds: {'kept', 'restored', 'added'},
       );
 
-      expect(visit.id, 'v');
+      expect(visit.id, v);
       expect(visit.createdAt, earlier);
       expect(visit.priceGrosze, isNull);
       final items = upsertedItems();
@@ -171,7 +173,10 @@ void main() {
         ('added', null),
       ]);
       expect(items.take(2).map((i) => i.id), ['item-dropped', 'item-restored']);
-      expect((items.last.visitId, items.last.createdAt), ('v', now));
+      expect((items.last.visitId, items.last.createdAt), (v, now));
+      // uuid5(UUID(visit id), equipment id), computed outside Dart: two
+      // phones that tick the same item write the same row.
+      expect(items.last.id, '99fa5377-25a3-5be3-8b4b-64582aa90b9c');
       // 'kept' was current and is not written again.
       expect(upsertedEquipment().map((e) => (e.id, e.lastVisitAt)), [
         ('dropped', null),
@@ -215,11 +220,11 @@ void main() {
 
   group('deleteVisit', () {
     test('soft-deletes the visit and moves the due dates back', () async {
-      when(() => visits.find('v')).thenAnswer((_) async => storedVisit);
-      when(() => visitItems.findByVisit('v')).thenAnswer((_) async => [visitItem('e1')]);
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
+      when(() => visitItems.findByVisit(v)).thenAnswer((_) async => [visitItem('e1')]);
       stubEquipment(item('e1', lastVisitAt: earlier), null);
 
-      await service.deleteVisit('v');
+      await service.deleteVisit(v);
 
       expect(transaction.runs, 1);
       verify(
@@ -240,11 +245,11 @@ void main() {
   group('restoreVisit', () {
     test('restores the visit and moves the due dates forward again', () async {
       final deleted = storedVisit.copyWith(deletedAt: Optional(earlier));
-      when(() => visits.find('v')).thenAnswer((_) async => deleted);
-      when(() => visitItems.findByVisit('v')).thenAnswer((_) async => [visitItem('e1')]);
+      when(() => visits.find(v)).thenAnswer((_) async => deleted);
+      when(() => visitItems.findByVisit(v)).thenAnswer((_) async => [visitItem('e1')]);
       stubEquipment(item('e1'), earlier);
 
-      await service.restoreVisit('v');
+      await service.restoreVisit(v);
 
       expect(transaction.runs, 1);
       verify(
@@ -329,11 +334,11 @@ void main() {
     });
 
     test('editing a visit does not look for a booking', () async {
-      when(() => visits.find('v')).thenAnswer((_) async => storedVisit);
-      when(() => visitItems.findByVisit('v')).thenAnswer((_) async => []);
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
+      when(() => visitItems.findByVisit(v)).thenAnswer((_) async => []);
       stubEquipmentFor('e1');
 
-      await service.saveVisit(id: 'v', clientId: 'c', doneAt: today, equipmentIds: {'e1'});
+      await service.saveVisit(id: v, clientId: 'c', doneAt: today, equipmentIds: {'e1'});
 
       verifyNever(() => appointments.findByClient(any()));
     });
@@ -342,17 +347,17 @@ void main() {
       'deleting the visit puts its done appointment back to planned, restoring redoes it',
       () async {
         final fulfilled = storedVisit.copyWith(appointmentId: const Optional('a'));
-        when(() => visits.find('v')).thenAnswer((_) async => fulfilled);
-        when(() => visitItems.findByVisit('v')).thenAnswer((_) async => []);
+        when(() => visits.find(v)).thenAnswer((_) async => fulfilled);
+        when(() => visitItems.findByVisit(v)).thenAnswer((_) async => []);
         when(() => appointments.find('a'))
             .thenAnswer((_) async => booking(status: AppointmentStatus.done));
 
-        await service.deleteVisit('v');
+        await service.deleteVisit(v);
 
         verify(() => appointments.upsert(booking().copyWith(updatedAt: now))).called(1);
 
         when(() => appointments.find('a')).thenAnswer((_) async => booking());
-        await service.restoreVisit('v');
+        await service.restoreVisit(v);
 
         verify(
           () => appointments.upsert(
@@ -364,18 +369,18 @@ void main() {
 
     test('deleting a visit leaves a cancelled or deleted appointment alone', () async {
       final fulfilled = storedVisit.copyWith(appointmentId: const Optional('a'));
-      when(() => visits.find('v')).thenAnswer((_) async => fulfilled);
-      when(() => visitItems.findByVisit('v')).thenAnswer((_) async => []);
+      when(() => visits.find(v)).thenAnswer((_) async => fulfilled);
+      when(() => visitItems.findByVisit(v)).thenAnswer((_) async => []);
       when(() => appointments.find('a')).thenAnswer(
         (_) async => booking(status: AppointmentStatus.noShow),
       );
 
-      await service.deleteVisit('v');
+      await service.deleteVisit(v);
 
       when(() => appointments.find('a')).thenAnswer(
         (_) async => booking(status: AppointmentStatus.done, deletedAt: earlier),
       );
-      await service.deleteVisit('v');
+      await service.deleteVisit(v);
 
       verifyNever(() => appointments.upsert(any()));
     });
@@ -393,19 +398,19 @@ void main() {
     });
 
     test('getVisit returns the visit and throws for an unknown id', () async {
-      when(() => visits.find('v')).thenAnswer((_) async => storedVisit);
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
       when(() => visits.find('x')).thenAnswer((_) async => null);
 
-      expect(await service.getVisit('v'), storedVisit);
+      expect(await service.getVisit(v), storedVisit);
       await expectLater(service.getVisit('x'), throwsA(isA<VisitNotFoundException>()));
     });
 
     test('findItems leaves out unticked items', () async {
-      when(() => visitItems.findByVisit('v')).thenAnswer(
+      when(() => visitItems.findByVisit(v)).thenAnswer(
         (_) async => [visitItem('e1'), visitItem('e2', deletedAt: earlier)],
       );
 
-      expect(await service.findItems('v'), [visitItem('e1')]);
+      expect(await service.findItems(v), [visitItem('e1')]);
     });
   });
 }

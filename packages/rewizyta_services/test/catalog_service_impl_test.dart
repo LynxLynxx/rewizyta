@@ -1,5 +1,6 @@
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:test/test.dart';
@@ -15,6 +16,7 @@ void main() {
   late MockVisitsRepository visits;
   late FakeTransactionRunner transaction;
   late UserSessionObserverImpl session;
+  late FakeSyncStateRepository syncState;
   late CatalogServiceImpl service;
 
   List<Trade> upsertedTrades() => verify(() => trades.upsert(captureAny())).captured.cast<Trade>();
@@ -40,6 +42,7 @@ void main() {
     visits = MockVisitsRepository();
     transaction = FakeTransactionRunner();
     session = UserSessionObserverImpl();
+    syncState = FakeSyncStateRepository();
     when(() => trades.find(any())).thenAnswer((_) async => null);
     when(() => trades.findByTemplate(any())).thenAnswer((_) async => null);
     when(() => serviceTypes.findByTemplate(any())).thenAnswer((_) async => null);
@@ -53,6 +56,7 @@ void main() {
       visits,
       transaction,
       session,
+      syncState,
       now: () => now,
     );
   });
@@ -63,6 +67,7 @@ void main() {
     test('a signed-in copy gets ids derived from the user id and the template key', () async {
       // Computed outside Dart: uuid5(UUID(user id), template_key).
       session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
 
       await service.copyDefaults([TradeTemplate.chimney, TradeTemplate.boiler]);
 
@@ -70,16 +75,39 @@ void main() {
       final typeIds = {for (final t in upsertedTypes()) t.template: t.id};
       expect(tradeIds[TradeTemplate.chimney], '1afe87e6-4e46-5a12-b420-b576b7d969a8');
       expect(tradeIds[TradeTemplate.boiler], '8d6465ce-6e60-5a5e-8cd6-9b6e98e35326');
-      expect(typeIds[ServiceTypeTemplate.chimneyInspection], '5371fcbc-cfea-52b8-be6b-1e5ba933f61c');
+      expect(
+        typeIds[ServiceTypeTemplate.chimneyInspection],
+        '5371fcbc-cfea-52b8-be6b-1e5ba933f61c',
+      );
       expect(typeIds[ServiceTypeTemplate.boilerService], '55c9cc74-07e3-5d8b-b562-d7d86583503d');
+    });
+
+    test('signed in, copies nothing before the first pull has finished', () async {
+      // A copy now would win last-write-wins over the account's own rows.
+      session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
+      when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
+
+      await service.copyDefaults(TradeTemplate.values);
+      await service.ensureDefaults();
+
+      verifyNever(() => trades.upsert(any()));
+      verifyNever(() => serviceTypes.upsert(any()));
     });
 
     test('without a session the ids are random v4 ones', () async {
       await service.copyDefaults([TradeTemplate.gas]);
 
       final id = upsertedTrades().single.id;
-      expect(id[14], '4');
-      final again = CatalogServiceImpl(trades, serviceTypes, equipment, visits, transaction, session);
+      expect(id, matches(RegExp('^[0-9a-f]{8}-[0-9a-f]{4}-4')));
+      final again = CatalogServiceImpl(
+        trades,
+        serviceTypes,
+        equipment,
+        visits,
+        transaction,
+        session,
+        syncState,
+      );
       clearInteractions(trades);
       await again.copyDefaults([TradeTemplate.gas]);
       expect(upsertedTrades().single.id, isNot(id));

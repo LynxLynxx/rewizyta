@@ -39,5 +39,8 @@ abstract interface class CatalogService() {
   /// user renames it). Used by onboarding and by "restore defaults": a
   /// template the user already has is left as it is, a soft-deleted one is
   /// restored with the user's values, and only a missing one is copied.
+  /// While signed in, does nothing until the first pull has finished: a copy
+  /// made before it would carry a newer `updated_at` than the account's own
+  /// rows with the same ids and overwrite them.
   Future<void> copyDefaults(Iterable<TradeTemplate> trades);
 }

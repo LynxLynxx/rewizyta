@@ -1,6 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:rewizyta/app/config/app_config.dart';
+import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
@@ -134,11 +135,9 @@ final class Dependencies._() extends DependencyProvider {
         get<UserSessionObserver>(),
         get<SyncStatusObserver>(),
         get<ReportingService>(),
-        // Up when any network is; without a backend nothing listens.
+        // Without a backend nothing listens.
         online: get<AppConfig>().hasSupabase
-            ? Connectivity().onConnectivityChanged.map(
-                (results) => results.any((result) => result != ConnectivityResult.none),
-              )
+            ? isOnline(Connectivity().onConnectivityChanged)
             : const Stream.empty(),
       ),
       dispose: (service) => service.dispose(),
@@ -160,6 +159,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsRepository>(),
         get<TransactionRunner>(),
         get<UserSessionObserver>(),
+        get<SyncStateRepository>(),
       ),
     );
     registerLazySingleton<EquipmentService>(

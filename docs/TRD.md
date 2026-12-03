@@ -138,8 +138,9 @@ for the rest: `packages/rewizyta_models/lib/src/client/`,
 - **Writes:** a service validates, stamps `id`/`updated_at`, and calls the
   repositories inside one `TransactionRunner.run`: (1) upserts the row(s),
   (2) recomputes any cached values (`equipment.next_due_at`); every repository
-  write (3) appends its `outbox` row in the same transaction. Then it pokes `SyncService`, which tries to push immediately
-  and gives up silently if offline.
+  write (3) appends its `outbox` row in the same transaction. The new outbox
+  row wakes `SyncService`, which syncs 2 s after the last write (see
+  "Offline-first sync", "Triggers") and retries later if offline.
 - **Errors:** repositories throw typed exceptions from `rewizyta_models`; the
   cubit wraps them with `LocalizedException.create` and pushes them through
   `emitError`; the page's `ErrorHandlerStateMixin` shows a snackbar. Unknown
@@ -268,9 +269,13 @@ addresses another device.
   copy so that reminders can be sent and so a new phone can restore everything.
 - UUIDs generated on the phone, so inserts never wait for the server: v4,
   except a trade or service type copied from the default catalogue while
-  signed in, which gets UUID v5 of its `template_key` in the user's id, so two
-  phones that seed one account write the same rows (`BACKEND_SCHEMA.md`, "Ids
-  of default-catalogue rows").
+  signed in, which gets UUID v5 of its `template_key` in the user's id, and a
+  visit item, which gets UUID v5 of its `equipment_id` in its `visit_id`, so
+  two phones that seed one account or tick the same item write the same rows
+  (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
+  signed in, the catalogue is copied only after the first pull has finished:
+  a copy made earlier would carry a newer `updated_at` than the account's own
+  rows with the same ids and overwrite them.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
 - The server adds `server_updated_at`, set by a trigger to `now()` on every
@@ -305,7 +310,8 @@ reminder already sent); the phone stores it as it comes, even when its
 `updated_at` is older than the phone's copy, unless the phone wrote the row
 again during the push, whose pending entry the next push sends. A failed
 call (`SyncFailedException`: offline, unauthorized, server) acknowledges
-nothing and counts an attempt on every row sent.
+nothing and counts an attempt on every row sent; the pull still runs, so a
+batch the server fails as a whole never keeps the phone from receiving.
 
 ### Pull
 
@@ -332,8 +338,9 @@ recomputed.
 a run asks for one more. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
 `sync_state.user_id`: the local tables are not keyed by user, so another
-account's session does not sync (`unauthorized`) until the sign-out work
-decides between wiping and refusing. Triggers: a session appearing (app
+account's session does not sync (`unauthorized`, no retry) until the
+sign-out work decides between wiping and refusing. The session is checked
+again right before each call, so no row goes out under another session. Triggers: a session appearing (app
 start, sign-in); the connection returning (`connectivity_plus`, any network
 up after none); a local write (the newest outbox id rising, 2 s after the
 last one; the count alone misses a write that replaces a pending entry). A

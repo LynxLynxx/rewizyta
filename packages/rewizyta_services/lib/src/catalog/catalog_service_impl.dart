@@ -15,7 +15,8 @@ final class CatalogServiceImpl(
   EquipmentRepository equipment,
   VisitsRepository visits,
   final TransactionRunner _transaction,
-  final UserSessionObserver _session, {
+  final UserSessionObserver _session,
+  final SyncStateRepository _syncState, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements CatalogService {
@@ -122,10 +123,13 @@ final class CatalogServiceImpl(
   }
 
   @override
-  Future<void> copyDefaults(Iterable<TradeTemplate> trades) {
+  Future<void> copyDefaults(Iterable<TradeTemplate> trades) async {
+    if (_session.session != null && await _syncState.read(SyncStateKey.lastPulledAt) == null) {
+      return;
+    }
     final picked = trades.toSet();
     final now = _now();
-    return _transaction.run(() async {
+    await _transaction.run(() async {
       // Catalogue order, not pick order, so sort_order is stable.
       for (final template in TradeTemplate.values.where(picked.contains)) {
         final trade = await _copyTrade(template, now);
