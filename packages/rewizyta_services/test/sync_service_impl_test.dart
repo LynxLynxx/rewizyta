@@ -758,6 +758,30 @@ void main() {
       expect(service.status.lastError, SyncFailure.otherAccount);
     });
 
+    test('a retry after a failed wipe still wipes: the agreement holds', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      session.session = user;
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => [entry(1, 'clients', 'c1')]);
+      when(() => repository.wipe()).thenThrow(StateError('disk'));
+      await service.wipeOtherAccount();
+      expect(service.status.lastError, SyncFailure.local);
+
+      when(() => repository.wipe()).thenAnswer((_) async {
+        syncState.values.clear();
+        outboxPages([]);
+      });
+      await service.sync();
+
+      verify(() => repository.wipe()).called(2);
+      expect(service.isRestored, isTrue);
+      expect(service.status.lastError, isNull);
+    });
+
     test("one account's agreement never wipes for another", () async {
       syncState.values[SyncStateKey.userId] = 'user-0';
       session.session = user;
