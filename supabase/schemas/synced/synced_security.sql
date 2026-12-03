@@ -20,7 +20,7 @@ grant select on table public.profiles to authenticated;
 grant update (
   business_name, owner_name, phone, sms_template, reminder_offsets_days, timezone,
   home_lat, home_lng, work_start, work_end, slots_per_day, slot_minutes, travel_speed_kmh,
-  route_mode, updated_at, deleted_at
+  route_mode, updated_at
 ) on table public.profiles to authenticated;
 
 alter table public.clients enable row level security;

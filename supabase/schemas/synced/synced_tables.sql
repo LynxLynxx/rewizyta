@@ -36,9 +36,10 @@ create table public.profiles (
   -- Top-up messages left. Server-written.
   sms_balance integer not null default 0,
   timezone text not null default 'Europe/Warsaw',
-  -- Where the day starts and ends; null = the first stop.
-  home_lat double precision,
-  home_lng double precision,
+  -- Where the day starts and ends (usually the technician's home, so encrypted
+  -- as text like clients.lat/lng); null = the first stop.
+  home_lat bytea,
+  home_lng bytea,
   work_start time not null default '08:00',
   work_end time not null default '16:00',
   slots_per_day integer not null default 8,

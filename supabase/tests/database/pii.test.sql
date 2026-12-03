@@ -2,7 +2,7 @@
 -- (supabase/migrations/*_synced_tables.sql). Run with `supabase test db`.
 begin;
 
-select plan(20);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -52,9 +52,15 @@ select ok(
   'a signed-in user can encrypt and decrypt'
 );
 select ok(
-  not has_function_privilege('authenticated', 'public.pii_key()', 'execute')
+  not has_function_privilege('anon', 'public.pii_key()', 'execute')
+    and not has_function_privilege('authenticated', 'public.pii_key()', 'execute')
     and not has_function_privilege('service_role', 'public.pii_key()', 'execute'),
   'nobody but the owner reads a key'
+);
+select ok(
+  not has_function_privilege('service_role', 'public.pii_encrypt(text)', 'execute')
+    and not has_function_privilege('service_role', 'public.pii_decrypt(bytea)', 'execute'),
+  'the service role, which has no user, cannot encrypt or decrypt'
 );
 select ok(
   not has_function_privilege('authenticated', 'public.handle_new_user()', 'execute'),
@@ -87,8 +93,18 @@ select is(
   'the ciphertext does not contain the text'
 );
 
+select throws_ok(
+  $$select decrypted_secret from vault.decrypted_secrets$$, '42501', 'permission denied for schema vault',
+  'a signed-in user cannot read Vault'
+);
+
 -- A's ciphertext, kept for B in a setting (it survives the role switch).
 select set_config('test.cipher', encode(public.pii_encrypt('+48601234567'), 'base64'), true);
+select is(
+  public.pii_decrypt(decode(current_setting('test.cipher'), 'base64')),
+  '+48601234567',
+  'A decrypts the ciphertext B will try'
+);
 
 -- ---------------------------------------------------------------------------
 -- As B

@@ -48,10 +48,11 @@ Declarative schema in two new areas, then one generated migration
     `devices.platform/push_provider`, `profiles.route_mode`); none on
     `template_key` (D-09). Profiles: `slot_minutes > 0`, `travel_speed_kmh > 0`
     (the `PlannerSettings` asserts).
-  - Personal-data columns as `bytea` (D-12: exactly the doc's list):
+  - Personal-data columns as `bytea` (the doc's list, plus the technician's
+    home coordinates after review):
     `clients.name/phone/address_line/town/postal_code/lat/lng/note/contact_id`,
     `equipment.label/note`, `visits.note`, `appointments.note`,
-    `reminders.phone/body`, `profiles.owner_name/phone`. Not-null stays where
+    `reminders.phone/body`, `profiles.owner_name/phone/home_lat/home_lng`. Not-null stays where
     drift has it (`clients.name`, `reminders.phone/body`).
   - FKs tenant-scoped (D-02): parents get `unique (user_id, id)`; children
     `foreign key (user_id, x_id) references parent (user_id, id) deferrable initially deferred`
@@ -73,7 +74,8 @@ Declarative schema in two new areas, then one generated migration
   `revoke all … from anon, authenticated`; `grant select, insert, update … to authenticated`
   (D-03) except `profiles` (select + column update on user-writable columns)
   and `reminders` (no insert/update on `provider_message_id`, `sent_at`,
-  `error`) (D-04). `service_role` keeps the generated full grants (D-05).
+  `error`) (D-04). A trigger, `reminders_check_phone_write()`, holds
+  `authenticated` to manual, pending inserts and pending-only changes (review). `service_role` keeps the generated full grants (D-05).
 
 ### `supabase/schemas/pii/`
 

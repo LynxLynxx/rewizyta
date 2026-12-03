@@ -7,7 +7,7 @@
 -- 6 visits, 7 visit_items, 8 devices, 9 reminders), the last the account.
 begin;
 
-select plan(97);
+select plan(140);
 
 select set_config('test.tables',
   'profiles,clients,trades,service_types,equipment,appointments,visits,visit_items,devices,reminders', true);
@@ -72,9 +72,30 @@ select is(
   'one policy per synced table'
 );
 
+-- Every foreign key between synced tables is (user_id, x_id) → x (user_id, id).
+select results_eq(
+  $$select count(*)::int, count(*) filter (
+      where array_length(c.conkey, 1) = 2
+        and (select attname from pg_attribute where attrelid = c.conrelid and attnum = c.conkey[1]) = 'user_id'
+        and (select array_agg(attname order by k.ord) from unnest(c.confkey) with ordinality k(attnum, ord)
+             join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.attnum) = array['user_id', 'id']::name[]
+    )::int
+    from pg_constraint c
+    where c.contype = 'f'
+      and c.conrelid::regclass::text = any(string_to_array(current_setting('test.tables'), ','))
+      and c.confrelid::regclass::text = any(string_to_array(current_setting('test.tables'), ','))$$,
+  $$values (11, 11)$$,
+  'all eleven foreign keys between synced tables are account-scoped'
+);
+
 -- ---------------------------------------------------------------------------
 -- anon reaches nothing
 -- ---------------------------------------------------------------------------
+
+select ok(
+  not has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete, truncate, references, trigger'),
+  format('anon holds no privilege on %s', t)
+) from unnest(string_to_array(current_setting('test.tables'), ',')) t;
 
 set local role anon;
 select throws_ok(
@@ -191,13 +212,89 @@ select throws_ok(
   $$update public.reminders set error = 'x'$$,
   '42501', 'permission denied for table reminders', 'A cannot write error'
 );
-select lives_ok(
+select throws_ok(
+  $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, sent_at) values
+    (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
+     'manual', now(), '\x00', '\x00', now())$$,
+  '42501', 'permission denied for table reminders', 'A cannot insert sent_at'
+);
+select throws_ok(
   $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body) values
     (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
-     'manual', now(), '\x00', '\x00')$$,
-  'A writes a manual reminder'
+     'due', now(), '\x00', '\x00')$$,
+  '42501', 'reminders: the phone creates only manual, pending reminders',
+  'A cannot create an automatic reminder'
+);
+select throws_ok(
+  $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body, status) values
+    (gen_random_uuid(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-00000000000a',
+     'manual', now(), '\x00', '\x00', 'sent')$$,
+  '42501', 'reminders: the phone creates only manual, pending reminders',
+  'A cannot create a reminder as sent'
+);
+select throws_ok(
+  $$update public.reminders set status = 'sent' where id = '90000000-0000-4000-8000-00000000000a'$$,
+  '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
+  'A cannot mark its reminder sent'
 );
 
+-- Own rows: A writes and soft-deletes in every table.
+select lives_ok(sql, format('A inserts its own %s', t)) from (values
+  ('clients', $$insert into public.clients (id, user_id, name) values
+    ('10000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '\x00')$$),
+  ('trades', $$insert into public.trades (id, user_id, name) values
+    ('20000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Studnie')$$),
+  ('service_types', $$insert into public.service_types (id, user_id, trade_id, name, cycle_months) values
+    ('30000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '20000000-0000-4000-8000-0000000000ca', 'Czyszczenie studni', 24)$$),
+  ('equipment', $$insert into public.equipment (id, user_id, client_id, service_type_id) values
+    ('40000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '10000000-0000-4000-8000-0000000000ca', '30000000-0000-4000-8000-0000000000ca')$$),
+  ('appointments', $$insert into public.appointments (id, user_id, client_id, starts_at) values
+    ('50000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '10000000-0000-4000-8000-0000000000ca', now())$$),
+  ('visits', $$insert into public.visits (id, user_id, client_id, done_at) values
+    ('60000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '10000000-0000-4000-8000-0000000000ca', '2026-12-03')$$),
+  ('visit_items', $$insert into public.visit_items (id, user_id, visit_id, equipment_id) values
+    ('70000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '60000000-0000-4000-8000-0000000000ca', '40000000-0000-4000-8000-0000000000ca')$$),
+  ('devices', $$insert into public.devices (id, user_id, platform, push_provider) values
+    ('80000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'android', 'fcm')$$),
+  ('reminders', $$insert into public.reminders (id, user_id, client_id, kind, send_at, phone, body) values
+    ('90000000-0000-4000-8000-0000000000ca', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+     '10000000-0000-4000-8000-0000000000ca', 'manual', now(), '\x00', '\x00')$$)
+) v(t, sql);
+
+select results_eq(
+  format($$update public.%I set deleted_at = now(), updated_at = now()
+           where id::text like '%%0000000000ca' returning 1$$, t),
+  $$values (1)$$,
+  format('A soft-deletes its own %s', t)
+) from unnest(array['clients', 'trades', 'service_types', 'equipment', 'appointments', 'visits', 'visit_items', 'devices']) t;
+
+select results_eq(
+  $$update public.reminders set status = 'cancelled', deleted_at = now(), updated_at = now()
+    where id = '90000000-0000-4000-8000-0000000000ca' returning status$$,
+  $$values ('cancelled')$$,
+  'A cancels and soft-deletes its own pending reminder'
+);
+
+reset role;
+
+-- A reminder the server sent is no longer the phone's to change.
+update public.reminders set status = 'sent', sent_at = now() where id = '90000000-0000-4000-8000-00000000000a';
+set local role authenticated;
+select throws_ok(
+  $$update public.reminders set status = 'pending' where id = '90000000-0000-4000-8000-00000000000a'$$,
+  '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
+  'A cannot put a sent reminder back to pending'
+);
+select throws_ok(
+  $$update public.reminders set body = '\x01' where id = '90000000-0000-4000-8000-00000000000a'$$,
+  '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
+  'A cannot rewrite a sent reminder'
+);
 reset role;
 
 -- B's rows are as the fixture left them.
@@ -258,12 +355,9 @@ select ok(
 
 delete from auth.users where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 select is_empty(
-  $$select 1 from public.profiles where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    union all select 1 from public.clients where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    union all select 1 from public.service_types where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    union all select 1 from public.devices where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$,
-  'deleting the auth user deletes the account''s rows'
-);
+  format($$select 1 from public.%I where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$, t),
+  format('deleting the auth user deletes the account''s %s', t)
+) from unnest(string_to_array(current_setting('test.tables'), ',')) t;
 
 select * from finish();
 rollback;

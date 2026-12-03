@@ -128,8 +128,8 @@ CREATE TABLE "public"."profiles" (
   "reminder_offsets_days" integer[]                NOT NULL DEFAULT '{30,7}'::integer[],
   "sms_balance"           integer                  NOT NULL DEFAULT 0,
   "timezone"              text                     NOT NULL DEFAULT 'Europe/Warsaw'::text,
-  "home_lat"              double precision,
-  "home_lng"              double precision,
+  "home_lat"              bytea,
+  "home_lng"              bytea,
   "work_start"            time without time zone   NOT NULL DEFAULT '08:00:00'::time WITHOUT time zone,
   "work_end"              time without time zone   NOT NULL DEFAULT '16:00:00'::time WITHOUT time zone,
   "slots_per_day"         integer                  NOT NULL DEFAULT 8,
@@ -316,7 +316,7 @@ CREATE OR REPLACE FUNCTION public.pii_decrypt (
   select extensions.pgp_sym_decrypt(p_cipher, public.pii_key());
 $function$;
 
-REVOKE ALL ON FUNCTION "public"."pii_decrypt"(bytea) FROM PUBLIC, "anon";
+REVOKE ALL ON FUNCTION "public"."pii_decrypt"(bytea) FROM PUBLIC, "anon", "service_role";
 
 CREATE OR REPLACE FUNCTION public.pii_encrypt (
   p_plain text
@@ -330,7 +330,7 @@ CREATE OR REPLACE FUNCTION public.pii_encrypt (
   select extensions.pgp_sym_encrypt(p_plain, public.pii_key(), 'cipher-algo=aes256, s2k-mode=1');
 $function$;
 
-REVOKE ALL ON FUNCTION "public"."pii_encrypt"(text) FROM PUBLIC, "anon";
+REVOKE ALL ON FUNCTION "public"."pii_encrypt"(text) FROM PUBLIC, "anon", "service_role";
 
 CREATE OR REPLACE FUNCTION public.pii_key()
   RETURNS text
@@ -353,6 +353,31 @@ end;
 $function$;
 
 REVOKE ALL ON FUNCTION "public"."pii_key"() FROM PUBLIC, "anon", "authenticated", "service_role";
+
+CREATE OR REPLACE FUNCTION public.reminders_check_phone_write()
+  RETURNS TRIGGER
+  LANGUAGE plpgsql
+  SET search_path TO ''
+  AS $function$
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.kind <> 'manual' or new.status <> 'pending' then
+      raise exception 'reminders: the phone creates only manual, pending reminders'
+        using errcode = '42501';
+    end if;
+  elsif old.status <> 'pending'
+    or new.status not in ('pending', 'cancelled')
+    or new.kind <> old.kind then
+    raise exception 'reminders: the phone changes only a pending reminder, and only to pending or cancelled'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.set_server_updated_at()
   RETURNS TRIGGER
@@ -500,6 +525,11 @@ CREATE TRIGGER set_server_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_server_updated_at();
 
+CREATE TRIGGER reminders_check_phone_write
+  BEFORE INSERT OR UPDATE ON public.reminders
+  FOR EACH ROW
+  EXECUTE FUNCTION public.reminders_check_phone_write();
+
 CREATE TRIGGER set_server_updated_at
   BEFORE INSERT OR UPDATE ON public.reminders
   FOR EACH ROW
@@ -587,11 +617,13 @@ CREATE POLICY "visits: own rows" ON "public"."visits"
 
 GRANT EXECUTE ON FUNCTION "public"."handle_new_user"() TO "postgres";
 
-GRANT EXECUTE ON FUNCTION "public"."pii_decrypt"(bytea) TO "authenticated", "postgres", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."pii_decrypt"(bytea) TO "authenticated", "postgres";
 
-GRANT EXECUTE ON FUNCTION "public"."pii_encrypt"(text) TO "authenticated", "postgres", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."pii_encrypt"(text) TO "authenticated", "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."pii_key"() TO "postgres";
+
+GRANT EXECUTE ON FUNCTION "public"."reminders_check_phone_write"() TO PUBLIC, "anon", "authenticated", "postgres", "service_role";
 
 GRANT EXECUTE ON FUNCTION "public"."set_server_updated_at"() TO PUBLIC, "anon", "authenticated", "postgres", "service_role";
 
@@ -627,7 +659,7 @@ GRANT SELECT ON TABLE "public"."profiles" TO "authenticated";
 GRANT UPDATE (
   business_name, owner_name, phone, sms_template, reminder_offsets_days, timezone,
   home_lat, home_lng, work_start, work_end, slots_per_day, slot_minutes, travel_speed_kmh,
-  route_mode, updated_at, deleted_at
+  route_mode, updated_at
 ) ON TABLE "public"."profiles" TO "authenticated";
 
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."profiles" TO "postgres", "service_role";

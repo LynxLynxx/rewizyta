@@ -47,7 +47,7 @@ data; the server keeps a copy for reminders and restore. See
 | Timestamps are UTC ISO-8601. | `TEXT` (`build.yaml`: `store_date_time_values_as_text`) | `timestamptz` |
 | Calendar dates (visit day, due day) are `YYYY-MM-DD`. | `TEXT` | `date` |
 | Money is an integer in grosze. | `INTEGER` | `integer` |
-| Phone numbers are E.164 (`+48601234567`). Formatting happens in the UI. | `TEXT` | `text` |
+| Phone numbers are E.164 (`+48601234567`). Formatting happens in the UI. | `TEXT` | `text`, encrypted to `bytea` (personal data) |
 | Enumerations are short lowercase snake_case strings (`no_show`), checked by a constraint. | `TEXT` | `text check (...)` |
 | Deletes are soft (`deleted_at`). | same | same; nothing is physically deleted |
 | Foreign keys are enforced and checked at commit, so a sync can apply rows in any order. | `DEFERRABLE INITIALLY DEFERRED`, `PRAGMA foreign_keys = ON` | `deferrable initially deferred`, and account-scoped: `(user_id, client_id) → clients (user_id, id)` |
@@ -122,7 +122,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
 | `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
 | `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
-| `home_lat`, `home_lng` | `double precision` | Where the day starts and ends; null = first stop. |
+| `home_lat`, `home_lng` | `double precision` **enc** | Where the day starts and ends; null = first stop. Usually the technician's home, so encrypted as text like `clients.lat/lng`. |
 | `work_start`, `work_end` | `time` | Default `08:00`–`16:00`. |
 | `slots_per_day` | `integer` | Default 8. How many visits the technician takes per day. |
 | `slot_minutes` | `integer` | Default 60, `> 0`. Length of one visit slot. |
@@ -138,8 +138,8 @@ then the `profiles` row with the defaults above, so a new phone always has a
 profile to pull; onboarding (M7) fills `business_name` and the rest. The app
 never inserts a profile: `authenticated` may read its row and update only the
 user's own settings (the columns above minus `sms_sender_name`, `sms_balance`
-and `paid_until`, which the server owns), so `sync_push` writes a profile with
-a plain `update`. Every sign-up gets a profile, including a future portal-only
+and `paid_until`, which the server owns, and `deleted_at`: a profile lives as
+long as the account), so `sync_push` writes a profile with a plain `update`. Every sign-up gets a profile, including a future portal-only
 user (`TRD.md`, "Client portal", assumes none): the portal has to tell them
 apart when it ships. The work hours are `time`; the phone's `PlannerSettings`
 counts minutes.
@@ -335,8 +335,14 @@ reminder only while it is `pending` (edit a manual message, or cancel); it
 never writes `provider_message_id`, `sent_at` or `error`, and never moves
 `status` anywhere but `pending` → `cancelled`. `sync_push` enforces this rather
 than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
-`sent` or `delivered` status. The three delivery columns are also left out of
-`authenticated`'s column grants, so no API call from the phone can write them.
+`sent` or `delivered` status. The database holds the phone to these rules
+whatever the path, because `sync_push` runs as the caller and the caller can
+reach the table through the Data API too: the three delivery columns are left
+out of `authenticated`'s column grants, and the trigger
+`reminders_check_phone_write()` refuses (SQLSTATE 42501) an insert by
+`authenticated` that is not `manual` and `pending`, and an update of a row that
+is no longer `pending`, to a status other than `pending` or `cancelled`, or of
+`kind`. The server's roles pass.
 
 ### `client_links` – a client's portal sign-in
 
@@ -565,7 +571,7 @@ DPAs. What that means for the schema:
 
 **Personal data columns.** `clients.name/phone/address_line/town/postal_code/
 lat/lng/note/contact_id/email`, `equipment.label/note`, `visits.note`,
-`appointments.note`, `reminders.phone/body`, `profiles.owner_name/phone`,
+`appointments.note`, `reminders.phone/body`, `profiles.owner_name/phone/home_lat/home_lng`,
 `waitlist_signups.email`, and for the client portal the sign-in's e-mail and
 phone in `auth.users` (`client_links` holds only ids). Nothing else identifies
 a person.
@@ -639,7 +645,16 @@ export and deletion".
 - For `reminders`, `sync_push` inserts new `manual` rows and applies a change
   to an existing row only while the server's copy is `pending`; it never takes
   `provider_message_id`, `sent_at` or `error` from the phone. A refused change
-  comes back like a stale row, so the phone applies the server's version.
+  comes back like a stale row, so the phone applies the server's version. The
+  grants and `reminders_check_phone_write()` raise on anything else, so
+  `sync_push` filters first rather than relying on them.
+- `profiles` has no `id` and no insert grant: `sync_push` updates the row the
+  sign-up trigger made, by `user_id`.
+- Two keys besides `id` are unique: `visit_items (visit_id, equipment_id)` and
+  `(user_id, template_key)` on `trades` and `service_types`. A row with a new id
+  that collides on one of them (a second phone seeding the catalogue before its
+  first pull, `IMPLEMENTATION_PLAN.md` M1) fails with 23505 unless `sync_push`
+  resolves it, for example by keeping the server's row and returning it.
 - Both run as `security invoker`, so RLS still applies inside them.
 
 ## Due dates
