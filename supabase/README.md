@@ -47,8 +47,10 @@ user's data.
 
 `sync_pull` takes its `server_now` from `pg_stat_activity` through
 `sync_watermark()`, whose owner (`postgres`) must be a member of
-`pg_read_all_stats` to see other sessions. Supabase's images grant it; without
-it every pull fails (42501) rather than risk skipping rows.
+`pg_read_all_stats` to see other sessions. The local stack grants it; check a
+hosted or self-hosted database with
+`select pg_has_role('postgres', 'pg_read_all_stats', 'usage')`. Without it every
+pull fails (42501) rather than risk skipping rows.
 
 ## Changing the schema
 

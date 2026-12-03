@@ -787,7 +787,8 @@ have the pulled shape.
 `timezone = UTC`, so timestamps (and `server_now`) read
 `2026-12-03T10:00:00.123456+00:00`; `work_start` and `work_end` read `HH:MM:SS`
 and accept `HH:MM`; `reminder_offsets_days` is a JSON array of integers; dates
-are `YYYY-MM-DD`.
+are `YYYY-MM-DD`. A first pull sends `{"since": null}`: PostgREST finds no
+`sync_pull` for an empty body (404, PGRST202).
 
 **`server_now`** is `sync_watermark()`: the earliest `xact_start` in
 `pg_stat_activity` for this database, less 5 seconds. A row is stamped with its
@@ -813,11 +814,14 @@ Why no later pull skips a row:
 - The ceiling: a transaction left open anywhere in the database holds
   `server_now` back, so pulls overlap until it ends. Overlap is harmless.
   Prepared transactions would escape the watermark; they are off
-  (`max_prepared_transactions = 0`).
+  (`max_prepared_transactions = 0` in the local stack; check a hosted project
+  before relying on it).
 - `pg_stat_activity` shows other sessions' `xact_start` only to members of
   `pg_read_all_stats`, so `sync_watermark()` is `security definer` (owner
-  `postgres`, which holds it on Supabase) and raises 42501 when its owner lacks
-  it, rather than return a time that would skip rows. It reads no user data.
+  `postgres`, which holds it in the local stack; check hosted projects with
+  `select pg_has_role('postgres', 'pg_read_all_stats', 'usage')`) and raises
+  42501 when its owner lacks it, rather than return a time that would skip
+  rows. It reads no user data.
 
 Checked by hand on 2026-12-03 with two sessions: a pull taken while a push was
 still open did not see the pushed client; the next pull from its `server_now`
