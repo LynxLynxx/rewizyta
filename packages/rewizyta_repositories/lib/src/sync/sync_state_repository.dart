@@ -8,9 +8,9 @@ enum SyncStateKey() {
   /// row id is UUID v5 of it in the user's id.
   deviceId,
 
-  /// The account whose rows this phone syncs, stored by the first run. A
-  /// session for another account does not sync (the local tables are not
-  /// keyed by user).
+  /// The account whose rows this phone syncs, stored by the first run. The
+  /// local tables are not keyed by user, so another account's sign-in wipes
+  /// them first (`SyncRepository.wipe`).
   userId,
 
   /// Equipment whose history a pull skipped (an older build met a value it

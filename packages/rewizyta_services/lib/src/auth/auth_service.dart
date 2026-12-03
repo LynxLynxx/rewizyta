@@ -37,5 +37,9 @@ abstract interface class AuthService() {
     required String newPassword,
   });
 
+  /// Signs out on this phone, offline too; the gate returns to Logowanie.
+  /// Leaves the local data as it is. Never throws.
+  Future<void> signOut();
+
   Future<void> dispose();
 }

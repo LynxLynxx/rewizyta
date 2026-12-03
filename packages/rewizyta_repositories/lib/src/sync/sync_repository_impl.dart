@@ -11,6 +11,7 @@ import 'package:rewizyta_repositories/src/catalog/trade_row_mapping.dart';
 import 'package:rewizyta_repositories/src/client/client_row_mapping.dart';
 import 'package:rewizyta_repositories/src/client/dto/client_dto.dart';
 import 'package:rewizyta_repositories/src/database/app_database.dart';
+import 'package:rewizyta_repositories/src/database/converters.dart';
 import 'package:rewizyta_repositories/src/device/device_row_mapping.dart';
 import 'package:rewizyta_repositories/src/device/dto/device_dto.dart';
 import 'package:rewizyta_repositories/src/equipment/dto/equipment_dto.dart';
@@ -19,6 +20,7 @@ import 'package:rewizyta_repositories/src/profile/dto/profile_dto.dart';
 import 'package:rewizyta_repositories/src/profile/profile_row_mapping.dart';
 import 'package:rewizyta_repositories/src/reminder/dto/reminder_dto.dart';
 import 'package:rewizyta_repositories/src/reminder/reminder_row_mapping.dart';
+import 'package:rewizyta_repositories/src/settings/app_settings_repository.dart';
 import 'package:rewizyta_repositories/src/sync/sync_repository.dart';
 import 'package:rewizyta_repositories/src/visit/dto/visit_dto.dart';
 import 'package:rewizyta_repositories/src/visit/dto/visit_item_dto.dart';
@@ -180,6 +182,22 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
 
   @override
   Future<AppliedRows> applyStale(SyncChanges changes) => _apply(changes, serverWins: true);
+
+  @override
+  Future<void> wipe() => _db.transaction(() async {
+    // Children first, so no cascade or deferred key has anything left to do.
+    for (final table in SyncRepository.tables.reversed) {
+      await _db.delete(_tables[table]!.info).go();
+    }
+    // DELETE keeps sqlite_sequence, so new outbox ids stay above the ones
+    // SyncService has seen and a write still starts a run.
+    await _db.delete(_db.outbox).go();
+    await _db.delete(_db.syncState).go();
+    await (_db.delete(_db.appSettings)..where(
+          (s) => s.key.isIn([for (final key in AppSettingKey.accountScoped) enumToSql(key)]),
+        ))
+        .go();
+  });
 
   static int _rank(String entity) {
     final index = SyncRepository.tables.indexOf(entity);

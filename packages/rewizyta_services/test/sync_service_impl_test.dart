@@ -36,6 +36,7 @@ void main() {
   late StreamController<bool> online;
   late StreamController<({int count, int? lastId})> outbox;
   late SyncServiceImpl service;
+  bool? wipedInTransaction;
 
   setUpAll(() {
     registerFallbackValue(<String, List<Map<String, dynamic>>>{});
@@ -44,6 +45,7 @@ void main() {
     registerFallbackValue(<int, String>{});
     registerFallbackValue(DateTime(0));
     registerFallbackValue(StackTrace.empty);
+    registerFallbackValue(SyncStateKey.userId);
     registerFallbackValue(
       Equipment(id: '', clientId: '', serviceTypeId: '', createdAt: now, updatedAt: now),
     );
@@ -99,6 +101,11 @@ void main() {
     when(() => repository.recordFailures(any())).thenAnswer((_) async {});
     when(() => repository.applyStale(any())).thenAnswer((_) async => nothingApplied);
     when(() => repository.applyPulled(any())).thenAnswer((_) async => nothingApplied);
+    wipedInTransaction = null;
+    when(() => repository.wipe()).thenAnswer((_) async {
+      wipedInTransaction = transaction.isRunning;
+      syncState.values.clear();
+    });
     when(() => api.push(any())).thenAnswer((_) async => const SyncPushResponse());
     when(() => api.pull(any())).thenAnswer((_) async => SyncPullResponse(serverNow: serverNow));
     when(
@@ -146,7 +153,7 @@ void main() {
       verify(() => api.pull(null)).called(1);
       expect(syncState.values[SyncStateKey.lastPulledAt], '2026-12-03T10:00:00.000123Z');
       expect(syncState.values[SyncStateKey.userId], 'user-1');
-      expect(service.status, SyncStatus(lastSyncedAt: now));
+      expect(service.status, SyncStatus(lastSyncedAt: now, restoredUserId: 'user-1'));
     });
 
     test("the first pull seeds a new account's catalogue once its rows are stored", () async {
@@ -460,6 +467,7 @@ void main() {
         verify(() => repository.applyPulled(any())).called(1);
         expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
         expect(service.status.isSyncing, isFalse);
+        expect(service.status.lastError, SyncFailure.local);
 
         async.elapse(firstRetry);
         verify(() => repository.applyPulled(any())).called(1);
@@ -487,7 +495,7 @@ void main() {
       expect(service.status.isSyncing, isFalse);
     });
 
-    test('a session of another account does not sync and does not retry', () {
+    test("another account's unsent changes: no wipe, no sync, no retry", () {
       fakeAsync((async) {
         syncState.values[SyncStateKey.userId] = 'user-0';
         session.session = user;
@@ -500,10 +508,12 @@ void main() {
           ..flushMicrotasks()
           ..elapse(maxRetry * 3);
 
+        verifyNever(() => repository.wipe());
         verifyNever(() => api.push(any()));
         verifyNever(() => api.pull(any()));
-        expect(service.status.lastError, SyncFailure.unauthorized);
-        // No retry waits: only another sign-in starts a run.
+        expect(service.status.lastError, SyncFailure.otherAccount);
+        expect(syncState.values[SyncStateKey.userId], 'user-0');
+        // No retry waits: only the user's choice or another sign-in starts a run.
         expect(async.pendingTimers, isEmpty);
         verify(() => reporting.log(any(that: contains('another account')))).called(1);
       });
@@ -565,10 +575,250 @@ void main() {
     });
   });
 
+  group('restore', () {
+    test('init reads which account the phone holds, before the first screen', () async {
+      syncState.values[SyncStateKey.userId] = 'user-1';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+      when(() => api.pull(any())).thenAnswer((_) => Completer<SyncPullResponse>().future);
+
+      await service.init();
+
+      expect(service.status.restoredUserId, 'user-1');
+      expect(service.isRestored, isFalse, reason: 'no session');
+      session.session = user;
+      expect(service.isRestored, isTrue);
+      session.session = const UserSession(userId: 'user-2');
+      expect(service.isRestored, isFalse);
+    });
+
+    test('an owner without a completed pull is not restored', () async {
+      syncState.values[SyncStateKey.userId] = 'user-1';
+      session.session = user;
+      when(() => api.pull(any())).thenAnswer((_) => Completer<SyncPullResponse>().future);
+
+      await service.init();
+
+      expect(service.isRestored, isFalse);
+    });
+
+    test('a failed read counts as not restored and the app still starts', () async {
+      final failing = MockSyncStateRepository();
+      when(() => failing.read(any())).thenThrow(StateError('disk'));
+      final broken = SyncServiceImpl(
+        api,
+        repository,
+        failing,
+        transaction,
+        visits,
+        equipment,
+        serviceTypes,
+        catalog,
+        session,
+        status,
+        reporting,
+        online: online.stream,
+      );
+      addTearDown(broken.dispose);
+      session.session = user;
+
+      await broken.init();
+
+      expect(broken.isRestored, isFalse);
+      verify(() => reporting.recordError(any(), any(), reason: 'sync init')).called(1);
+    });
+
+    test('the first pull restores, even when the push of the run failed', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      when(() => api.push(any())).thenThrow(const SyncFailedException(SyncFailure.server));
+      final seen = <bool>[];
+      final subscription = service.watchStatus().listen((_) => seen.add(service.isRestored));
+      addTearDown(subscription.cancel);
+
+      await service.sync();
+      await pumpEventQueue();
+
+      expect(service.isRestored, isTrue);
+      expect(service.status.lastError, SyncFailure.server);
+      expect(seen.last, isTrue, reason: 'the gate hears of it');
+      verifyNever(() => repository.wipe());
+    });
+
+    test('a phone with no owner keeps its rows and pushes them', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+
+      await service.sync();
+
+      verifyNever(() => repository.wipe());
+      verify(() => api.push(any())).called(1);
+      expect(syncState.values[SyncStateKey.userId], 'user-1');
+    });
+
+    test('another account with nothing unsent is wiped at once, then restored', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-02T10:00:00.000Z';
+      await service.init();
+      expect(service.status.restoredUserId, 'user-0');
+
+      session.session = user;
+      await service.sync();
+
+      verify(() => repository.wipe()).called(1);
+      expect(wipedInTransaction, isTrue);
+      expect(syncState.inTransaction[SyncStateKey.userId], isTrue);
+      expect(syncState.values[SyncStateKey.userId], 'user-1');
+      verify(() => api.pull(null)).called(1);
+      expect(service.isRestored, isTrue);
+    });
+
+    test('a failed first pull leaves the phone unrestored', () async {
+      session.session = user;
+      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+
+      await service.sync();
+
+      expect(service.isRestored, isFalse);
+      expect(service.status.lastError, SyncFailure.offline);
+    });
+
+    test('a wipe forgets the previous account before the pull lands', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-02T10:00:00.000Z';
+      await service.init();
+      final pull = Completer<SyncPullResponse>();
+      when(() => api.pull(any())).thenAnswer((_) => pull.future);
+
+      session.session = user;
+      await pumpEventQueue();
+      expect(service.status.restoredUserId, isNull);
+      // "Wyloguj" mid-pull, then the previous account again: its data is gone.
+      session.session = const UserSession(userId: 'user-0');
+      expect(service.isRestored, isFalse);
+
+      // user-1's pull is dropped; user-0 is wiped in and restored from the
+      // server like any other account.
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await pumpEventQueue();
+      verify(() => repository.wipe()).called(2);
+      verify(() => api.pull(null)).called(2);
+      expect(service.isRestored, isTrue);
+    });
+
+    test('wipeOtherAccount discards the unsent changes, then restores', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      await service.sync();
+      expect(service.status.lastError, SyncFailure.otherAccount);
+
+      await service.wipeOtherAccount();
+
+      verify(() => repository.wipe()).called(1);
+      verifyNever(() => api.push(any()));
+      verify(() => api.pull(null)).called(1);
+      expect(service.isRestored, isTrue);
+      expect(service.status.lastError, isNull);
+    });
+
+    test('a failed wipe changes nothing; a sign-out drops the agreement', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => [entry(1, 'clients', 'c1')]);
+      when(() => repository.wipe()).thenThrow(StateError('disk'));
+      await service.init();
+      session.session = user;
+      await pumpEventQueue();
+      expect(service.status.lastError, SyncFailure.otherAccount);
+
+      await service.wipeOtherAccount();
+
+      verify(() => repository.wipe()).called(1);
+      expect(syncState.values[SyncStateKey.userId], 'user-0');
+      expect(service.isRestored, isFalse);
+      expect(service.status.lastError, SyncFailure.local, reason: 'the screen says so');
+      verifyNever(() => api.pull(any()));
+
+      session.session = null;
+      await pumpEventQueue();
+      session.session = user;
+      await pumpEventQueue();
+
+      verifyNever(() => repository.wipe());
+      expect(service.status.lastError, SyncFailure.otherAccount);
+    });
+
+    test('a retry after a failed wipe still wipes: the agreement holds', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      session.session = user;
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => [entry(1, 'clients', 'c1')]);
+      when(() => repository.wipe()).thenThrow(StateError('disk'));
+      await service.wipeOtherAccount();
+      expect(service.status.lastError, SyncFailure.local);
+
+      when(() => repository.wipe()).thenAnswer((_) async {
+        syncState.values.clear();
+        outboxPages([]);
+      });
+      await service.sync();
+
+      verify(() => repository.wipe()).called(2);
+      expect(service.isRestored, isTrue);
+      expect(service.status.lastError, isNull);
+    });
+
+    test("one account's agreement never wipes for another", () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      session.session = user;
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => [entry(1, 'clients', 'c1')]);
+      when(() => repository.wipe()).thenThrow(StateError('disk'));
+
+      await service.wipeOtherAccount();
+      session.session = const UserSession(userId: 'user-2');
+      await service.sync();
+
+      verify(() => repository.wipe()).called(1);
+      expect(service.status.lastError, SyncFailure.otherAccount);
+    });
+
+    test('a session change clears the previous failure', () async {
+      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+      await service.init();
+      session.session = user;
+      await pumpEventQueue();
+      expect(service.status.lastError, SyncFailure.offline);
+
+      session.session = null;
+      await pumpEventQueue();
+
+      expect(service.status.lastError, isNull);
+    });
+  });
+
   group('triggers', () {
     test('a session at start or a sign-in runs a sync', () {
       fakeAsync((async) {
-        service.init();
+        unawaited(service.init());
         async.flushMicrotasks();
         verifyNever(() => api.pull(any()));
 
@@ -582,7 +832,7 @@ void main() {
     test('the connection returning runs a sync; staying online does not', () {
       fakeAsync((async) {
         session.session = user;
-        service.init();
+        unawaited(service.init());
         async.flushMicrotasks();
         verify(() => api.pull(any())).called(1);
 
@@ -601,7 +851,7 @@ void main() {
     test('a local write runs a sync after the debounce; a count change alone does not', () {
       fakeAsync((async) {
         session.session = user;
-        service.init();
+        unawaited(service.init());
         async.flushMicrotasks();
         verify(() => api.pull(any())).called(1);
 
@@ -624,11 +874,35 @@ void main() {
       });
     });
 
+    test('a new session starts its retries from the first delay', () {
+      fakeAsync((async) {
+        when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+        unawaited(service.init());
+        session.session = user;
+        // Four failed runs: the next retry would wait 4 × 5 s → the 20 s cap.
+        async
+          ..flushMicrotasks()
+          ..elapse(firstRetry * 7);
+        verify(() => api.pull(any())).called(4);
+
+        session.session = null;
+        async.flushMicrotasks();
+        session.session = user;
+        async.flushMicrotasks();
+        verify(() => api.pull(any())).called(1);
+
+        async.elapse(firstRetry - const Duration(milliseconds: 1));
+        verifyNever(() => api.pull(any()));
+        async.elapse(const Duration(milliseconds: 1));
+        verify(() => api.pull(any())).called(1);
+      });
+    });
+
     test('a sign-out stops the triggers and the pending retry', () {
       fakeAsync((async) {
         when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
         session.session = user;
-        service.init();
+        unawaited(service.init());
         outbox.add((count: 0, lastId: null));
         async.flushMicrotasks();
         verify(() => api.pull(any())).called(1);
@@ -647,7 +921,7 @@ void main() {
     });
 
     test('watchStatus follows the outbox count', () async {
-      service.init();
+      await service.init();
       final seen = <int>[];
       final subscription = service.watchStatus().listen((s) => seen.add(s.pendingCount));
       addTearDown(subscription.cancel);
@@ -661,10 +935,10 @@ void main() {
   });
 
   test('dispose waits for the run and stops every trigger', () async {
-    session.session = user;
-    service.init();
     final pull = Completer<SyncPullResponse>();
+    session.session = user;
     when(() => api.pull(any())).thenAnswer((_) => pull.future);
+    await service.init();
     await pumpEventQueue();
     verify(() => api.pull(any())).called(1);
 

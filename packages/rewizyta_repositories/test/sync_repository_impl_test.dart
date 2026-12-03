@@ -478,6 +478,53 @@ void main() {
     });
   });
 
+  group('wipe', () {
+    test(
+      "deletes the account's rows, its unsent changes and sync_state; keeps the theme",
+      () async {
+        await sync.applyPulled({
+          'profiles': [profileJson()],
+        });
+        await TradesRepositoryImpl(db).upsert(trade());
+        await ServiceTypesRepositoryImpl(db).upsert(serviceType());
+        await clients.upsert(client());
+        await EquipmentRepositoryImpl(db).upsert(equipment());
+        await AppointmentsRepositoryImpl(db).upsert(appointment());
+        await VisitsRepositoryImpl(db).upsert(visit());
+        await VisitItemsRepositoryImpl(db).upsert(visitItem());
+        await RemindersRepositoryImpl(db).upsert(reminder());
+        await DevicesRepositoryImpl(db).upsert(device());
+        final syncState = SyncStateRepositoryImpl(db);
+        await syncState.write(SyncStateKey.userId, 'u1');
+        await syncState.write(SyncStateKey.deviceId, 'd1');
+        final settings = AppSettingsRepositoryImpl(db);
+        for (final key in AppSettingKey.values) {
+          await settings.write(key, 'x');
+        }
+        final lastId = (await sync.watchOutbox().first).lastId!;
+        Future<int> count(String table) async =>
+            (await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle()).read<int>('n');
+        final tables = [...SyncRepository.tables, 'outbox', 'sync_state'];
+        for (final table in tables) {
+          expect(await count(table), greaterThan(0), reason: '$table seeded');
+        }
+
+        await sync.wipe();
+
+        for (final table in tables) {
+          expect(await count(table), 0, reason: table);
+        }
+        expect(await settings.read(AppSettingKey.themeMode), 'x');
+        expect(await settings.read(AppSettingKey.onboardingDone), isNull);
+        expect(await settings.read(AppSettingKey.contactsImportDone), isNull);
+
+        // A write after the wipe gets a newer outbox id, so it still starts a run.
+        await clients.upsert(client(id: 'c2'));
+        expect((await sync.watchOutbox().first).lastId, greaterThan(lastId));
+      },
+    );
+  });
+
   test('the drift table names are the wire table names', () {
     expect(
       db.allTables.map((table) => table.actualTableName),
