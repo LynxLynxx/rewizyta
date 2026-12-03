@@ -88,7 +88,7 @@
 |---|---|---|
 | `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), geocoding (M4), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
 | `supabase/migrations` | SQL | Schema, RLS, indexes, triggers, `sync_push`/`sync_pull` RPCs, `keepalive()`, cron schedules. |
-| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
+| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
 | Supabase Auth | email + password (magic link optional), custom SMTP | One account per technician. The JWT `sub` is the `user_id` on every row. |
 | `apps/website` | Jaspr 0.23 static, jaspr_router | The one site. Until launch: the waitlist page with the sign-up form, `/potwierdz/`, `/wypisz/`, privacy notice (Polish). After launch: the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms), PL + EN. Never a web version of the app. |
 | CI | GitHub Actions | Format, analyse, layering audit, test the workspace; format, analyse, test and build the site; keepalive ping for the free-tier project. |
@@ -483,30 +483,155 @@ and set no cookies.
 GDPR asks for both without undue delay; a self-hoster should not have to
 write them, so they are server functions called from Settings.
 
-**Export** (`export-account`, authenticated): returns a ZIP with one JSON and
-one CSV per table for `auth.uid()`, plus the profile. The app saves it through
-the system share sheet. The same function, filtered to one client, backs the
-"export this client" action used to answer a client's access request.
+Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
+calls them with the user's session. `verify_jwt` is on for both, but the
+gateway also passes the legacy anon and service-role JWTs and a bare `apikey`,
+so each function verifies the caller itself (`_shared/auth.ts`):
 
-**Deletion** (`delete-account`, authenticated, re-authentication required):
+- `auth.getClaims` checks the signature (ES256, against the JWKS) and the
+  expiry.
+- The caller must have `role = authenticated`, a UUID `sub`, and must not be
+  anonymous.
+- The user id comes only from the verified token.
+
+Both functions answer only `POST`; any other method gets 405. Errors are JSON
+`{"error": "<code>"}`.
+
+**Export** (`export-account`): returns a ZIP of the caller's data.
+
+| Request | Answer |
+|---|---|
+| No body, or `{}` | The whole account: `<table>.json` and `<table>.csv` for each of the ten synced tables, `profiles` included |
+| `{"client_id": "<uuid>"}` | One client, to answer that client's access request: `clients` (that row), plus the `equipment`, `appointments`, `visits` and `reminders` naming it, plus the `visit_items` of those visits |
+
+- The success answer is `200`, a ZIP sent as `application/octet-stream`, with
+  `content-disposition: attachment; filename="rewizyta-YYYY-MM-DD.zip"`. Not
+  `application/zip`: Supabase's Dart and JS function clients return bytes only
+  for `octet-stream`, and decode anything else as text. The Dart client sends
+  no body when it is given none, and that counts as the whole account.
+- Error answers:
+  - `401 unauthorized`;
+  - `400 invalid_request` (a body that is not a JSON object, or a malformed
+    id);
+  - `404 not_found` (a client the caller does not have);
+  - `500 server_error`.
+- The data is `sync_pull(null)` run as the caller, so RLS and the sync's own
+  decryption apply; there is no second decrypt path. Soft-deleted rows are in
+  it, because they are data we still hold.
+- The JSON files are the rows exactly as pulled. The CSV is RFC 4180 with
+  CRLF line ends and a byte-order mark, so a spreadsheet reads the Polish
+  letters. Its columns are the first row's keys; an empty table gives an empty
+  file. Lists are written as JSON.
+- Cells get no formula escaping. No third party writes data yet, and a `'`
+  before `+48…` would rewrite every phone number. Revisit this when the client
+  portal lets a client write.
+- Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
+  is fflate's, pinned in `supabase/deno.lock`.
+- The app saves the ZIP through the system share sheet.
+
+**Deletion** (`delete-account`):
 
 1. The app asks the technician to export first, then to re-enter the password
-   and type the confirmation word.
-2. The function, as service role and in one transaction:
-   - cancels every `pending` reminder so nothing goes out after the account is gone;
-   - hard-deletes the user's rows in every table (the second exception to
-     "nothing is physically deleted"), deletes storage objects, and drops the
-     per-user data key from Vault (crypto-shredding the ciphertext left in backups);
-   - writes `account_deletions(user_id_hash, completed_at)`;
-   - calls `auth.admin.deleteUser`.
-3. Outside the database: the PostHog person is deleted through the EU API,
-   Sentry holds only the user id (scrubbed on deletion), the SMS gateway keeps
-   its own delivery logs under its DPA (stated in the privacy policy), and a
-   confirmation e-mail is sent to the address that was on the account.
-4. The phone wipes SQLite and secure storage, deletes the push token and
-   returns to the login screen. Other devices logged into the account are
-   signed out by the auth deletion and wipe on their next start.
-5. Backups: the rows vanish from platform backups when those roll off (7
+   and type the confirmation word. It signs in again with that password
+   (`signInWithPassword`) and calls the function with the new session's token,
+   optionally with `{"reason": "<at most 200 characters>"}`. The reason should
+   be a fixed choice: free text could carry personal data.
+2. **Re-authentication.** The token's `amr` must hold a `password` entry from
+   the last 5 minutes; otherwise the answer is `403 reauthentication_required`.
+   - It is `amr` and not `iat` because a refresh issues a new `iat` but keeps
+     each method's original timestamp. Checked locally: only `amr` tells a
+     password typed just now from a session kept alive for weeks.
+   - A missing or malformed `amr` fails.
+3. The function then runs `delete_account` with the service role, in one
+   transaction (`BACKEND_SCHEMA.md`, "`account_deletions`"). It:
+   - cancels every `pending` reminder, so nothing goes out after the account
+     is gone;
+   - drops the per-user data key from Vault, crypto-shredding the ciphertext
+     left in backups;
+   - deletes the `auth.users` row. That ends every session, and the
+     `on delete cascade` on every `user_id` hard-deletes the user's rows in
+     every synced table (the second exception to "nothing is physically
+     deleted");
+   - deletes the user's entries in Supabase Auth's audit log,
+     `auth.audit_log_entries` (see step 7);
+   - writes `account_deletions(user_id_hash, requested_at, completed_at, reason)`.
+
+   No storage bucket exists yet, so there are no storage objects to delete.
+   The first feature that stores files adds its own delete here.
+
+   The auth user goes with a SQL delete inside the transaction rather than
+   through `auth.admin.deleteUser`. That keeps the deletion atomic, the same as
+   the e-mail path, and avoids the `user_deleted` audit entry that the admin
+   API writes with the address in it. Supabase's docs allow deleting from
+   `auth.users` directly.
+4. It answers `200 {"status":"deleted"}` only after the transaction commits.
+   A failure is `500 server_error`, and nothing has changed.
+   - The deletion is safe to repeat, so the app calls again after a 500 or a
+     lost answer.
+   - A retry of a delete that did commit answers 200 when the token is checked
+     locally, which is what an asymmetric signing key (ES256, the local
+     stack's) gives. A project still on a symmetric (HS256) key checks with the
+     auth server instead, and the retry gets 401, because the user is gone. So
+     a 401 after a sent delete also means "deleted".
+   - A retry after the 5-minute window fails at the sign-in instead, because
+     the password no longer works. The app should read a refused sign-in after
+     a sent delete as "deleted".
+5. A concurrent push from another phone cannot leave a row behind. Its foreign
+   key to `auth.users` waits for the deletion's row lock and then fails. A row
+   that committed first is removed by the cascade from `auth.users`.
+6. Outside the database:
+   - The PostHog person is deleted through the EU API.
+   - Sentry holds only the user id, scrubbed on deletion.
+   - The SMS gateway keeps its own delivery logs under its DPA, as stated in
+     the privacy policy.
+   - A confirmation e-mail goes to the address that was on the account.
+
+   None of this is built yet. The e-mail needs the address captured before
+   the delete, a sender of its own and Polish copy.
+7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
+   user by id and by address. The owner decided on 2026-12-03 to purge it.
+   - The user's own events (sign-up, login, token refresh and revoke, password
+     change, recovery request, logout) carry `actor_id` and `actor_username`.
+     The admin API's events carry `traits.user_id` and `traits.user_email`.
+     These shapes were checked locally on 2026-12-03; a failed login writes no
+     entry.
+   - `delete_account` deletes every entry in which any string in the payload,
+     at any depth, equals the user's id or address, ignoring case. A key that
+     GoTrue adds later is caught too. An empty address matches nothing, so an
+     account without one cannot take every `"user_phone": ""` with it.
+   - The deleted entries take their `ip_address` with them.
+   - The purge runs after the `auth.users` delete. A login or refresh writes
+     its entry in a transaction that touches the user's session rows. One
+     that was already running therefore makes the delete wait, and has
+     committed by the time the purge reads. One that starts later fails on the
+     deleted rows. An entry GoTrue writes without touching those rows could
+     still slip in during the scan. The backstop is the nightly purge of
+     entries older than 30 days, which the purge slice will add; until then
+     nothing removes such an entry.
+   - The scan reads the whole table, which has no index on the payload.
+   - **Time.** The RPC runs under the 8 s `statement_timeout` that
+     `service_role` inherits from the `authenticator` session.
+     - Measured locally on 2026-12-03, one account of 15,000 rows (1,500
+       clients) with 300,000 other audit entries took 3.8 s through
+       `.rpc('delete_account')`. Of that, 1.45 s is the audit scan and about
+       2.9 s the cascade.
+     - Explicit children-first deletes are no faster.
+     - Indexes on the foreign-key columns that have none of their own cut the
+       cascade to 1.6 s. Those columns are `appointments.client_id`,
+       `reminders.client_id`, `reminders.equipment_id`,
+       `reminders.appointment_id`, `visits.appointment_id` and
+       `visit_items.equipment_id`.
+     - A much larger account, or a much longer audit table on a slower hosted
+       CPU, would reach the limit. Add the indexes, and the nightly purge,
+       before that.
+8. The phone wipes SQLite and secure storage, deletes the push token and
+   returns to the login screen.
+   - Other devices logged into the account are signed out by the auth
+     deletion, and wipe on their next start.
+   - Their access tokens stay valid until they expire (1 hour), but nothing is
+     left to reach: `sync_push` fails per row, and `sync_pull` and the export
+     return empty tables.
+9. Backups: the rows vanish from platform backups when those roll off (7
    days on Pro); with the per-user key gone they are unreadable before that.
    The privacy policy states "deleted immediately, gone from backups within
    30 days".
@@ -520,6 +645,9 @@ We always send a confirmation request to that address and delete only after the
 reply from it; we never ask for the password or ID documents. We run the same
 deletion as the app, with the service role instead of the user's session,
 within a month of the request; the data is gone from backups within 30 days.
+The operator runs one command, `delete_account_by_email` (runbook in
+`supabase/README.md`, "Deleting an account on request"). It looks the account
+up by address and runs `delete_account`, the same transaction as the app's.
 
 ## Messaging: start free, swap by config
 

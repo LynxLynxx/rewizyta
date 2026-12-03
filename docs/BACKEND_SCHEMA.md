@@ -101,7 +101,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: waitlist_signups, waitlist_opt_outs, rate_limits
+ remote only: waitlist_signups, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -563,11 +563,49 @@ like other rows and the phone deletes the local row on receipt.
 
 | Column | Type | Notes |
 |---|---|---|
-| `user_id_hash` | `text` PK | `sha256(user_id)`; the id itself is gone. |
-| `requested_at`, `completed_at` | `timestamptz` | |
-| `reason` | `text` | Optional, from the form. |
+| `user_id_hash` | `text` PK | Hex `sha256` of the id's text; the id itself is gone. |
+| `requested_at` | `timestamptz` not null | When the deletion was asked for: the call, or the day an e-mail request arrived. |
+| `completed_at` | `timestamptz` not null | When the deletion ran, the auth user included. |
+| `reason` | `text`, at most 200 characters | Optional, from the form. The form should send a fixed choice, because free text could carry personal data. |
 
-Service role only; no RLS policy for API roles.
+Service role only: RLS enabled and forced, no policy, no grant to `anon` or
+`authenticated`. Built in `supabase/schemas/account/` (M5, 2026-12-03),
+tested in `supabase/tests/database/account_deletion.test.sql`.
+
+**`delete_account(p_user_id, p_reason, p_requested_at)`** deletes an
+account in one transaction. It is `security definer`, because Vault, the hard
+delete and the `auth` schema need the owner, and only `service_role` may
+execute it. The `delete-account` edge function calls it.
+
+1. It sets every `pending` reminder of the user to `cancelled`.
+2. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
+   ciphertext left in backups.
+3. It deletes the `auth.users` row. That ends every session, and the
+   `on delete cascade` on every `user_id` hard-deletes the user's rows in the
+   ten synced tables and in GoTrue's own tables.
+4. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
+   when any string in its payload, at any depth, equals the user's id or
+   address, ignoring case; an empty address matches nothing. Those strings are
+   `actor_id` and `actor_username` on the user's own events, and
+   `traits.user_id` and `traits.user_email` on the admin API's. It runs after
+   step 3 so that a login or refresh running meanwhile has committed by then.
+5. It inserts the `account_deletions` row (`on conflict do nothing`).
+
+A second run finds nothing to delete and keeps the first record. A row that a
+second phone pushes meanwhile waits for the `auth.users` row lock and then
+fails its foreign key; if it committed first, the cascade from `auth.users`
+removes it. Step 4 scans the whole audit table, which has no index on the
+payload; the nightly 30-day purge, which the purge slice will add, is to keep
+it short. Measured
+times and the ceiling are in `TRD.md`, "Account export and deletion".
+
+**`delete_account_by_email(p_email, p_requested_at, p_reason)`** is the
+operator's path for a request by e-mail (`supabase/README.md`, "Deleting an
+account on request"). It finds the user by address, ignoring case and
+surrounding spaces, and raises P0002 when no account matches. Then it runs
+`delete_account`.
+
+Storage holds no objects yet, so nothing is deleted there.
 
 ## Personal data, encryption and retention
 
@@ -589,7 +627,7 @@ a person.
 |---|---|---|
 | Transport | TLS everywhere; the app pins nothing extra. | always |
 | At rest, platform | Supabase encrypts disks and backups (AES-256). | always |
-| At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. The reminder job (M6) and `portal_overview()` (the client portal) decrypt without a user session, so each needs a service-role path that names the user, added with it. Studio, dumps and logical backups then contain ciphertext, and deleting the key is a crypto-shred of every backup copy. Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key drop comes with account deletion |
+| At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. The reminder job (M6) and `portal_overview()` (the client portal) decrypt without a user session, so each needs a service-role path that names the user, added with it. Studio, dumps and logical backups then contain ciphertext, and deleting the key is a crypto-shred of every backup copy. Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key is dropped by `delete_account` (account deletion, 2026-12-03) |
 | On the phone | SQLite in the app sandbox; optional SQLCipher (`sqlcipher_flutter_libs` with drift) behind a setting for technicians who want it, key in the platform keystore. | MVP (M1), optional |
 
 **What we do not do: end-to-end encryption.** The server has to read a phone

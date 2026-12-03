@@ -15,3 +15,19 @@ export function createAdminClient(env: Env): SupabaseClient {
   if (!url || !key) throw new Error('SUPABASE_URL and a secret key must be injected by the runtime');
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
+
+/**
+ * A client that acts as the user whose access token it carries, so RLS and the
+ * user's grants apply. Uses the publishable key (`SUPABASE_PUBLISHABLE_KEYS`,
+ * falling back to the legacy `SUPABASE_ANON_KEY`).
+ */
+export function createUserClient(env: Env, accessToken: string): SupabaseClient {
+  const url = env('SUPABASE_URL');
+  const publishableKeys = env('SUPABASE_PUBLISHABLE_KEYS');
+  const key = publishableKeys ? JSON.parse(publishableKeys).default : env('SUPABASE_ANON_KEY');
+  if (!url || !key) throw new Error('SUPABASE_URL and a publishable key must be injected by the runtime');
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+  });
+}
