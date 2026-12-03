@@ -20,6 +20,7 @@ abstract base class const LocalizedException() with Equatable implements Excepti
         AppointmentValidationError.inPast => const LocalizedAppointmentInPastException(),
       };
     }
+    if (error is AuthFailedException) return LocalizedAuthFailedException(error.failure);
     if (error is ClientNotFoundException) return const LocalizedClientNotFoundException();
     if (error is EquipmentNotFoundException) return const LocalizedEquipmentNotFoundException();
     if (error is ServiceTypeNotFoundException) {
@@ -50,6 +51,31 @@ final class const LocalizedAppointmentInPastException() extends LocalizedExcepti
 final class const LocalizedAppointmentNotFoundException() extends LocalizedException {
   @override
   String message(BuildContext context) => context.l10n.errorAppointmentNotFound;
+}
+
+/// Sign-in, sign-up and reset failures. Every value has a message, so a
+/// button on Logowanie never fails silently.
+final class const LocalizedAuthFailedException(final AuthFailure failure)
+    extends LocalizedException {
+  @override
+  String message(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (failure) {
+      AuthFailure.invalidCredentials => l10n.errorAuthInvalidCredentials,
+      AuthFailure.emailNotConfirmed => l10n.errorAuthEmailNotConfirmed,
+      AuthFailure.emailTaken => l10n.errorAuthEmailTaken,
+      AuthFailure.invalidEmail => l10n.errorAuthInvalidEmail,
+      AuthFailure.weakPassword => l10n.errorAuthWeakPassword,
+      AuthFailure.invalidCode => l10n.errorAuthInvalidCode,
+      AuthFailure.resetIncomplete => l10n.errorAuthResetIncomplete,
+      AuthFailure.rateLimited => l10n.errorAuthRateLimited,
+      AuthFailure.offline => l10n.errorOffline,
+      AuthFailure.unknown => l10n.errorAuthUnknown,
+    };
+  }
+
+  @override
+  List<Object?> get props => [failure];
 }
 
 final class const LocalizedClientNotFoundException() extends LocalizedException {

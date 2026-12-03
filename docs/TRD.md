@@ -91,7 +91,7 @@
 | `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), geocoding (M4), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
 | `supabase/migrations` | SQL | Schema, RLS, indexes, triggers, `sync_push`/`sync_pull` RPCs, `keepalive()`, cron schedules. |
 | `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
-| Supabase Auth | email + password (magic link optional), custom SMTP | One account per technician. The JWT `sub` is the `user_id` on every row. |
+| Supabase Auth | e-mail + password; sign-up confirmation and password reset by a 6-digit code typed into the app (no magic link, no deep links); custom SMTP (Brevo) | One account per technician. The JWT `sub` is the `user_id` on every row. |
 | `apps/website` | Jaspr 0.23 static, jaspr_router | The one site. Until launch: the waitlist page with the sign-up form, `/potwierdz/`, `/wypisz/`, privacy notice (Polish). After launch: the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms), PL + EN. Never a web version of the app. |
 | CI | GitHub Actions | Format, analyse, layering audit, test the workspace; format, analyse, test and build the site; keepalive ping for the free-tier project. |
 
@@ -420,9 +420,9 @@ Google monthly with reverse charge and issue no customer invoices.
 
 One transactional e-mail provider, EU-hosted, used for two things:
 
-- **Supabase Auth mail** (confirmation, magic link, password reset; after MVP
-  also the client portal's sign-in codes) through the project's custom SMTP
-  settings. Supabase's built-in sender is rate-limited
+- **Supabase Auth mail** (the sign-up confirmation and the password reset;
+  after MVP also the client portal's sign-in codes) through the project's
+  custom SMTP settings. Supabase's built-in sender is rate-limited
   and not for production.
 - **Waitlist mail**, sent by edge functions through an `EmailGateway` adapter
   (`functions/_shared/email/`) with a `console` stub for local development.
@@ -443,6 +443,22 @@ have no fixed IPs, so it is off; and transactional mail always carries an open
 pixel and rewritten (redirected) links, which only Brevo support can switch
 off. The privacy notice says so, and the confirm and unsubscribe links must be
 checked to arrive with their `#t=` fragment after the redirect.
+
+**Auth mail carries a code, not a link.** The confirmation and recovery
+templates (`supabase/templates/confirmation.html`, `recovery.html`, Polish)
+show the 6-digit `{{ .Token }}` and no `{{ .ConfirmationURL }}`: the user types
+the code on Logowanie and the app calls `verifyOTP` (type `email` for the
+sign-up, `recovery` for the reset, then `updateUser` with the new password).
+No deep links, so no app links to verify and nothing for a mail client to
+pre-fetch. Locally `config.toml` wires the templates, turns confirmations on
+and sets the minimum password length to 8 (`minPasswordLength` in
+`rewizyta_models`); the mails land in the mail catcher on port 54324. The
+hosted projects take the same settings by hand in the dashboard (Auth → SMTP:
+Brevo's SMTP host, port and SMTP key, a sender on the authenticated domain
+`rewizyta.rsapps.org`; Auth → Email templates: the two subjects
+and bodies; Auth → Providers → Email: confirm e-mail on, OTP length 6, OTP
+expiry 3600 s; Auth → Policies: minimum password length 8, no extra character
+rules), because `config.toml` is not pushed to hosted projects.
 
 We keep the mailing list ourselves so no vendor owns it:
 
@@ -968,6 +984,13 @@ that the portal shows a card on the technician's instruction.
   picked contact is read, and its device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
   on first launch.
+- **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
+  would copy the local database (clients' personal data) to the user's Google
+  account, and the server restore is the backup path (APP_FLOW, "Lost phone").
+  The auth session (access and refresh tokens, PKCE verifier) lives in the
+  platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
+  supabase_flutter's plain SharedPreferences; on iOS its keychain items are
+  `first_unlock_this_device`, so no iCloud or device backup carries them.
 
 ## Decisions log
 

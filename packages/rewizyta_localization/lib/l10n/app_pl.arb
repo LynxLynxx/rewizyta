@@ -362,30 +362,6 @@
       }
     }
   },
-  "todayLeg": "~{km} km, ~{minutes} min",
-  "@todayLeg": {
-    "description": "On a planned row of Dziś: the estimated road km and driving minutes from the stop before it; {km} has one decimal with a comma ('3,2').",
-    "placeholders": {
-      "km": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
-  "todayLegSpoken": "około {km} km, około {minutes} min",
-  "@todayLegSpoken": {
-    "description": "What a screen reader says for a row's '~3,2 km, ~5 min', so the tildes are not read out; {km} has one decimal with a comma.",
-    "placeholders": {
-      "km": {
-        "type": "String"
-      },
-      "minutes": {
-        "type": "int"
-      }
-    }
-  },
   "todayRouteOptimised": "Trasa ułożona",
   "@todayRouteOptimised": {
     "description": "Toast after 'Ułóż trasę najkrócej' reordered the day."
@@ -641,37 +617,9 @@
   "@bookingDayFree": {
     "description": "Under a day in the booking picker: nothing booked yet."
   },
-  "bookingProposals": "Proponowane",
-  "@bookingProposals": {
-    "description": "Section label (shown upper case) above the proposed days on the booking sheet: days in the next two weeks with a free hour and stops near the client."
-  },
-  "bookingProposal": "{day} · {km} km",
-  "@bookingProposal": {
-    "description": "A proposed day on the booking sheet; {day} is like 'śr 10.12', {km} the road km to that day's nearest stop, one decimal with a comma ('2,4').",
-    "placeholders": {
-      "day": {
-        "type": "String"
-      },
-      "km": {
-        "type": "String"
-      }
-    }
-  },
   "bookingNoSlots": "Brak wolnych godzin tego dnia.",
   "@bookingNoSlots": {
     "description": "Shown on the booking sheet when the chosen day has no free hour."
-  },
-  "bookingProposalSpoken": "{day}, {km} km",
-  "@bookingProposalSpoken": {
-    "description": "What a screen reader says for a proposed day on the booking sheet; {day} is like 'środa 09.12', {km} like '2,4'.",
-    "placeholders": {
-      "day": {
-        "type": "String"
-      },
-      "km": {
-        "type": "String"
-      }
-    }
   },
   "bookingPreviousWeek": "Poprzedni tydzień",
   "@bookingPreviousWeek": {
@@ -722,6 +670,212 @@
   "errorAppointmentNotFound": "Nie znaleziono tej wizyty.",
   "@errorAppointmentNotFound": {
     "description": "Snackbar when a booking no longer exists."
+  },
+  "signInTitle": "Zaloguj się",
+  "@signInTitle": {
+    "description": "Logowanie: title of the sign-in step."
+  },
+  "signInLead": "Klienci, wizyty i terminy są w telefonie i w kopii na Twoim koncie.",
+  "@signInLead": {
+    "description": "Logowanie: line under the sign-in title."
+  },
+  "signInEmail": "E-mail",
+  "@signInEmail": {
+    "description": "Logowanie: e-mail field label."
+  },
+  "signInPassword": "Hasło",
+  "@signInPassword": {
+    "description": "Logowanie: password field label."
+  },
+  "signInSubmit": "Zaloguj się",
+  "@signInSubmit": {
+    "description": "Logowanie: sign-in button."
+  },
+  "signInCreateAccount": "Załóż konto",
+  "@signInCreateAccount": {
+    "description": "Logowanie: link from sign-in to account creation."
+  },
+  "signInForgotPassword": "Nie pamiętasz hasła?",
+  "@signInForgotPassword": {
+    "description": "Logowanie: link from sign-in to the password reset."
+  },
+  "signInBackToSignIn": "Wróć do logowania",
+  "@signInBackToSignIn": {
+    "description": "Logowanie: link back to the sign-in step from any other step."
+  },
+  "signUpTitle": "Załóż konto",
+  "@signUpTitle": {
+    "description": "Logowanie: title of the create-account step."
+  },
+  "signUpLead": "Na e-mail przyjdzie kod, którym potwierdzisz konto.",
+  "@signUpLead": {
+    "description": "Logowanie: line under the create-account title."
+  },
+  "signUpSubmit": "Załóż konto",
+  "@signUpSubmit": {
+    "description": "Logowanie: create-account button."
+  },
+  "signInNewPasswordHelper": "{count, plural, one{Co najmniej {count} znak} few{Co najmniej {count} znaki} many{Co najmniej {count} znaków} other{Co najmniej {count} znaku}}",
+  "@signInNewPasswordHelper": {
+    "description": "Logowanie: helper under a new password field; {count} is the minimum length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "signInCode": "Kod z e-maila",
+  "@signInCode": {
+    "description": "Logowanie: label of the field for the code from the mail."
+  },
+  "signInResendCode": "Wyślij kod ponownie",
+  "@signInResendCode": {
+    "description": "Logowanie: button that mails a new code."
+  },
+  "signInCodeSent": "Wysłaliśmy nowy kod.",
+  "@signInCodeSent": {
+    "description": "Logowanie: snackbar after a new code was mailed."
+  },
+  "confirmSignUpTitle": "Potwierdź e-mail",
+  "@confirmSignUpTitle": {
+    "description": "Logowanie: title of the step that takes the sign-up code."
+  },
+  "confirmSignUpLead": "Wpisz {count}-cyfrowy kod z wiadomości wysłanej na {email}.",
+  "@confirmSignUpLead": {
+    "description": "Logowanie: line under the confirm title; {count} digits, {email} the address the code went to.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmSignUpSubmit": "Potwierdź",
+  "@confirmSignUpSubmit": {
+    "description": "Logowanie: button that checks the sign-up code."
+  },
+  "resetPasswordTitle": "Nowe hasło",
+  "@resetPasswordTitle": {
+    "description": "Logowanie: title of both password-reset steps."
+  },
+  "requestResetLead": "Podaj e-mail konta. Jeśli konto istnieje, wyślemy na niego kod.",
+  "@requestResetLead": {
+    "description": "Logowanie: line on the step that asks for a reset code."
+  },
+  "requestResetSubmit": "Wyślij kod",
+  "@requestResetSubmit": {
+    "description": "Logowanie: button that mails a reset code."
+  },
+  "resetPasswordLead": "Wpisz kod z wiadomości wysłanej na {email} i nowe hasło.",
+  "@resetPasswordLead": {
+    "description": "Logowanie: line on the step that takes the reset code and the new password.",
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "resetPasswordNewPassword": "Nowe hasło",
+  "@resetPasswordNewPassword": {
+    "description": "Logowanie: new password field label on the reset step."
+  },
+  "resetPasswordSubmit": "Ustaw hasło",
+  "@resetPasswordSubmit": {
+    "description": "Logowanie: button that saves the new password."
+  },
+  "errorAuthInvalidCredentials": "Błędny e-mail albo hasło.",
+  "@errorAuthInvalidCredentials": {
+    "description": "Snackbar: sign-in with a wrong e-mail or password."
+  },
+  "errorAuthEmailNotConfirmed": "Potwierdź e-mail kodem z wiadomości.",
+  "@errorAuthEmailNotConfirmed": {
+    "description": "Snackbar: the account's e-mail was never confirmed."
+  },
+  "errorAuthEmailTaken": "Na ten e-mail jest już konto. Zaloguj się.",
+  "@errorAuthEmailTaken": {
+    "description": "Snackbar: sign-up with an address that has an account."
+  },
+  "errorAuthInvalidEmail": "To nie jest poprawny adres e-mail.",
+  "@errorAuthInvalidEmail": {
+    "description": "Snackbar: the server or the app rejected the e-mail address."
+  },
+  "errorAuthWeakPassword": "Hasło jest za słabe. Wybierz dłuższe.",
+  "@errorAuthWeakPassword": {
+    "description": "Snackbar: the new password is too short or the server's rules reject it."
+  },
+  "errorAuthInvalidCode": "Kod jest błędny albo wygasł. Wyślij nowy.",
+  "@errorAuthInvalidCode": {
+    "description": "Snackbar: the code from the mail is wrong or expired."
+  },
+  "errorAuthResetIncomplete": "Hasło nie zostało zmienione. Poproś o nowy kod.",
+  "@errorAuthResetIncomplete": {
+    "description": "Snackbar: the reset code was used but the new password was not saved."
+  },
+  "errorAuthRateLimited": "Za dużo prób. Spróbuj za kilka minut.",
+  "@errorAuthRateLimited": {
+    "description": "Snackbar: the auth server asks to wait."
+  },
+  "errorAuthUnknown": "Nie udało się. Spróbuj za chwilę.",
+  "@errorAuthUnknown": {
+    "description": "Snackbar: any other auth failure."
+  },
+  "errorOffline": "Wymaga internetu.",
+  "@errorOffline": {
+    "description": "Snackbar: the action needs the server and there is no connection."
+  },
+  "todayLeg": "~{km} km, ~{minutes} min",
+  "@todayLeg": {
+    "description": "On a planned row of Dziś: the estimated road km and driving minutes from the stop before it; {km} has one decimal with a comma ('3,2').",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "todayLegSpoken": "około {km} km, około {minutes} min",
+  "@todayLegSpoken": {
+    "description": "What a screen reader says for a row's '~3,2 km, ~5 min', so the tildes are not read out; {km} has one decimal with a comma.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "bookingProposals": "Proponowane",
+  "@bookingProposals": {
+    "description": "Section label (shown upper case) above the proposed days on the booking sheet: days in the next two weeks with a free hour and stops near the client."
+  },
+  "bookingProposal": "{day} · {km} km",
+  "@bookingProposal": {
+    "description": "A proposed day on the booking sheet; {day} is like 'śr 10.12', {km} the road km to that day's nearest stop, one decimal with a comma ('2,4').",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "bookingProposalSpoken": "{day}, {km} km",
+  "@bookingProposalSpoken": {
+    "description": "What a screen reader says for a proposed day on the booking sheet; {day} is like 'środa 09.12', {km} like '2,4'.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
   },
   "directions": "Dojazd",
   "@directions": {

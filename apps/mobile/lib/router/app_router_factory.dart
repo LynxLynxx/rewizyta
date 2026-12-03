@@ -1,16 +1,47 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rewizyta/router/root_navigator_key.dart';
 import 'package:rewizyta/router/routes/routing/routes.dart';
+import 'package:rewizyta/router/routes/routing/sign_in_route.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 
-/// Builds the app's [GoRouter] from [Routes]. Redirects (auth gate,
-/// onboarding) plug in here with a `refreshListenable` adapter over the
-/// session cubit (M5/M7).
+/// Builds the app's [GoRouter] from [Routes].
+///
+/// With a `session` cubit (a build with a backend) the session gate is on:
+/// no session goes to Logowanie, a session leaves it for Dziś, and a session
+/// change re-runs the redirect. Without one (a build without a backend, and
+/// widget tests of other screens) there is no gate. The onboarding gate (M7)
+/// joins this redirect.
 abstract final class AppRouterFactory() {
-  static GoRouter create({String? initialLocation}) {
+  static GoRouter create({String? initialLocation, SessionCubit? session}) {
     return GoRouter(
       navigatorKey: rootNavigatorKey,
       initialLocation: initialLocation ?? Routes.initialLocation,
       routes: Routes.routes,
+      refreshListenable: session == null ? null : _SessionListenable(session),
+      redirect: session == null
+          ? null
+          : (context, state) => sessionRedirect(
+              isSignedIn: session.state.isSignedIn,
+              location: state.matchedLocation,
+            ),
     );
+  }
+}
+
+/// Where the gate sends [location]: null to stay.
+@visibleForTesting
+String? sessionRedirect({required bool isSignedIn, required String location}) {
+  final signIn = const SignInRoute().location;
+  final onSignIn = location == signIn;
+  if (!isSignedIn) return onSignIn ? null : signIn;
+  return onSignIn ? Routes.initialLocation : null;
+}
+
+/// Re-runs the redirect on every session change. Lives as long as the
+/// session cubit: its stream closes with it.
+final class _SessionListenable(SessionCubit session) extends ChangeNotifier {
+  this {
+    session.stream.listen((_) => notifyListeners());
   }
 }

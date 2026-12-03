@@ -1,0 +1,41 @@
+import 'package:rewizyta_models/rewizyta_models.dart';
+
+/// Sign-in, sign-up with a mailed code, and password reset with a mailed
+/// code; the session the router's gate follows. Every call needs the server
+/// and throws [AuthFailedException] when it fails, [AuthFailure.offline]
+/// without a connection.
+abstract interface class AuthService() {
+  /// Seeds the session from the one persisted on the phone and follows the
+  /// auth server's changes from then on. Called once, from bootstrap.
+  void init();
+
+  /// Null when nobody is signed in. Known without the network.
+  UserSession? get session;
+
+  /// The current session on subscribe, then every change.
+  Stream<UserSession?> watchSession();
+
+  /// Throws [AuthFailure.emailNotConfirmed] for an account whose code was
+  /// never typed, after mailing a new code.
+  Future<void> signIn({required String email, required String password});
+
+  /// Mails the code [confirmSignUp] takes. The new password needs
+  /// [minPasswordLength] characters.
+  Future<void> signUp({required String email, required String password});
+
+  Future<void> confirmSignUp({required String email, required String code});
+
+  Future<void> resendSignUpCode(String email);
+
+  Future<void> sendPasswordResetCode(String email);
+
+  /// The session appears only once the new password is saved, so the gate
+  /// never opens on a half-finished reset.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  });
+
+  Future<void> dispose();
+}
