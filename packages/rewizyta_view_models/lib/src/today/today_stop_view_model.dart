@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/src/catalog/service_type_view_model.dart';
+import 'package:rewizyta_view_models/src/formatters/address_formatter.dart';
 import 'package:rewizyta_view_models/src/formatters/km_formatter.dart';
 
 /// Where a stop stands on Dziś. Cancelled stops never get here: `DayPlan.of`
@@ -23,6 +24,10 @@ final class const TodayStopViewModel({
   required final TodayStopStatus status,
   final String? town,
 
+  /// `ul. Polna 3, 37-100 Łańcut`, what Dojazd hands to the maps app; null
+  /// hides Dojazd.
+  final String? address,
+
   /// E.164, for "Zadzwoń"; null hides it.
   final String? phone,
 
@@ -33,6 +38,9 @@ final class const TodayStopViewModel({
   /// Estimated road km from the stop before (`DayPlan.legKm`); null while
   /// either end has no location, and for the first stop until there is a home.
   final double? legKm,
+
+  /// Estimated driving minutes of [legKm] (`DayPlan.legMinutes`).
+  final int? legMinutes,
 }) with Equatable {
   /// [equipment] is the client's live equipment.
   factory fromDomain(
@@ -40,6 +48,7 @@ final class const TodayStopViewModel({
     required List<Equipment> equipment,
     required List<ServiceType> serviceTypes,
     double? legKm,
+    int? legMinutes,
   }) {
     final typeIds = {for (final item in equipment) item.serviceTypeId};
     return TodayStopViewModel(
@@ -53,12 +62,18 @@ final class const TodayStopViewModel({
         AppointmentStatus.planned || AppointmentStatus.cancelled => TodayStopStatus.planned,
       },
       town: stop.client.town,
+      address: formatAddress(
+        addressLine: stop.client.addressLine,
+        postalCode: stop.client.postalCode,
+        town: stop.client.town,
+      ),
       phone: stop.client.phone,
       services: [
         for (final type in serviceTypes)
           if (typeIds.contains(type.id)) ServiceTypeViewModel.fromDomain(type),
       ],
       legKm: legKm,
+      legMinutes: legMinutes,
     );
   }
 
@@ -69,10 +84,16 @@ final class const TodayStopViewModel({
     return parts.isEmpty ? null : parts.join(' · ');
   }
 
-  /// `3,2 km`, or null while [legKm] is unknown.
-  String? legLabel(AppLocalizations l10n) => switch (legKm) {
-    final km? => l10n.todayKm(formatKm(km)),
-    null => null,
+  /// `~3,2 km, ~5 min`, or null while the leg is unknown.
+  String? legLabel(AppLocalizations l10n) => switch ((legKm, legMinutes)) {
+    (final km?, final minutes?) => l10n.todayLeg(formatKm(km), minutes),
+    _ => null,
+  };
+
+  /// [legLabel] in words for screen readers: `około 3,2 km, około 5 min`.
+  String? legSpokenLabel(AppLocalizations l10n) => switch ((legKm, legMinutes)) {
+    (final km?, final minutes?) => l10n.todayLegSpoken(formatKm(km), minutes),
+    _ => null,
   };
 
   @override
@@ -83,8 +104,10 @@ final class const TodayStopViewModel({
     startsAt,
     status,
     town,
+    address,
     phone,
     services,
     legKm,
+    legMinutes,
   ];
 }

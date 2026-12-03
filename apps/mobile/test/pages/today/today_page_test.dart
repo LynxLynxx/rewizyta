@@ -9,6 +9,7 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/theme/app_colors.dart';
 import 'package:rewizyta/app/theme/app_theme.dart';
+import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/today/today_page.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta/router/routes/routing/due_route.dart';
@@ -42,16 +43,20 @@ void main() {
     int hour = 9,
     TodayStopStatus status = TodayStopStatus.planned,
     String? phone,
+    String? address,
     double? legKm,
+    int? legMinutes,
   }) => TodayStopViewModel(
     appointmentId: 'a$id',
     clientId: 'c$id',
     name: 'Klient $id',
     town: 'Nysa',
+    address: address,
     phone: phone,
     startsAt: DateTime(2026, 11, 24, hour).toUtc(),
     status: status,
     legKm: legKm,
+    legMinutes: legMinutes,
   );
 
   TodayDayViewModel day(
@@ -320,6 +325,30 @@ void main() {
       expect(launcher.launched, ['tel:+48601234567']);
     });
 
+    testWidgets('Dojazd opens the sheet with the address of the stop', (
+      tester,
+    ) async {
+      showing([
+        day([stop('1', address: 'ul. Polna 3, 37-100 Łańcut'), stop('2', hour: 10)]),
+      ]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Dojazd'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DirectionsSheet), findsOneWidget);
+      expect(find.text('ul. Polna 3, 37-100 Łańcut'), findsOneWidget);
+    });
+
+    testWidgets('has no Dojazd without an address', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('NASTĘPNA'), findsOneWidget);
+      expect(find.text('Dojazd'), findsNothing);
+    });
+
     testWidgets('is not shown on another day', (tester) async {
       showing([
         day([stop('1')], on: tomorrow),
@@ -397,25 +426,28 @@ void main() {
       expect(find.text('Klient 4'), findsOneWidget);
     });
 
-    testWidgets('a planned row shows the km from the stop before, a done row its tag', (
+    testWidgets('a planned row shows the km and minutes from the stop before, a done row its tag', (
       tester,
     ) async {
       showing([
         day([
-          stop('1', status: TodayStopStatus.done, legKm: 1.1),
-          stop('2', hour: 10, legKm: 2),
-          stop('3', hour: 11, legKm: 3.2),
+          stop('1', status: TodayStopStatus.done, legKm: 1.1, legMinutes: 2),
+          stop('2', hour: 10, legKm: 2, legMinutes: 3),
+          stop('3', hour: 11, legKm: 3.2, legMinutes: 5),
           stop('4', hour: 12),
         ]),
       ]);
 
       await tester.pumpApp(subject());
 
-      expect(find.text('3,2 km'), findsOneWidget);
+      expect(find.text('~3,2 km, ~5 min'), findsOneWidget);
+      // The row reads as one merged node; the leg is in words, without tildes.
+      expect(find.bySemanticsLabel(RegExp('około 3,2 km, około 5 min')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('~')), findsNothing);
       expect(find.text('zrobione'), findsOneWidget);
-      expect(find.text('1,1 km'), findsNothing);
+      expect(find.textContaining('1,1 km'), findsNothing);
       // Klient 2 is the card, which shows no km.
-      expect(find.text('2,0 km'), findsNothing);
+      expect(find.textContaining('2,0 km'), findsNothing);
       expect(find.text('Klient 4'), findsOneWidget);
       expect(find.textContaining(' km'), findsOneWidget);
     });
@@ -676,10 +708,17 @@ void main() {
         [
           day(
             [
-              stop('1', status: TodayStopStatus.done, legKm: 4.2),
-              stop('2', hour: 10, phone: '+48601234567', legKm: 8.1),
-              stop('3', hour: 11, status: TodayStopStatus.noShow, legKm: 11.7),
-              stop('4', hour: 12, legKm: 123.4),
+              stop('1', status: TodayStopStatus.done, legKm: 4.2, legMinutes: 6),
+              stop(
+                '2',
+                hour: 10,
+                phone: '+48601234567',
+                address: 'ul. Polna 3, 37-100 Łańcut',
+                legKm: 8.1,
+                legMinutes: 12,
+              ),
+              stop('3', hour: 11, status: TodayStopStatus.noShow, legKm: 11.7, legMinutes: 18),
+              stop('4', hour: 12, legKm: 123.4, legMinutes: 185),
             ],
             canOptimise: true,
             routeKm: 147.4,
@@ -714,7 +753,12 @@ void main() {
       final list = find
           .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
           .first;
-      for (final text in ['NASTĘPNA', '123,4 km', 'Ułóż trasę najkrócej · 22,8 km mniej']) {
+      for (final text in [
+        'NASTĘPNA',
+        'Dojazd',
+        '~123,4 km, ~185 min',
+        'Ułóż trasę najkrócej · 22,8 km mniej',
+      ]) {
         await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);
         expect(tester.takeException(), isNull);
       }
