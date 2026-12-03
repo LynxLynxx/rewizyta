@@ -82,13 +82,13 @@ the security audit (2026-12-02).
 - [ ] `SyncApi` (Supabase impl + no-op) in the network tier; `SyncService`: outbox push, incremental pull, last-write-wins, connectivity and app-start triggers; `SyncStatusObserver`.
 - [ ] `devices` upload from `PushNotificationsService.onTokenRefresh`.
 - [ ] Restore-on-new-phone flow.
-- [ ] `purge-deleted` nightly cron (30 days) + `tombstones`; `sync_push` rejects tombstoned ids; phone-side purge.
+- [ ] `purge-deleted` nightly cron (30 days) + `tombstones`; `sync_push` rejects tombstoned ids; phone-side purge. Done, the server half (2026-12-03, `*_purge_deleted.sql`): `tombstones` (own rows, read only), written by a trigger for every row `purge_deleted()` removes, cascaded children included, and never by account deletion; `purge_deleted()` nightly at 03:00 UTC from `pg_cron` (rows soft-deleted more than 30 days ago in every synced table but `profiles`, reminders past 12 months, audit entries past 30 days); `sync_push` answers a tombstoned id under `purged`, `sync_pull` lists the tombstones since its cursor under `purged`; indexes on the six foreign-key columns the cascades scanned; pgTAP (`BACKEND_SCHEMA.md`, "`tombstones`" and "The wire contract"). Remaining, the phone half in the app sync slice: apply `purged` from both RPCs as the contract says (delete with local children, drop and rewrite outbox entries), and purge local rows soft-deleted more than 30 days ago.
 - [x] `export-account` and `delete-account` functions (cancel reminders, hard delete, `account_deletions`, auth user removal); `account_deletions` table; plus a service-role path to run it for an e-mail request (`/usun-konto/` promises it within a month). Done (2026-12-03), with the shapes, the re-auth rule and the limits in `TRD.md`, "Account export and deletion":
   - `*_account_deletion.sql` (`supabase/schemas/account/`): `account_deletions`, service role only. `delete_account(user)` runs in one transaction: it cancels pending reminders, drops the Vault key, purges the user's `auth.audit_log_entries` (by id or address, decided by the owner), deletes the `auth.users` row (whose cascade hard-deletes the user's rows in every synced table), and records the hash of the id. `delete_account_by_email(address, requested_at)` runs it for the operator's one command (runbook in `supabase/README.md`). Both have pgTAP tests.
   - `export-account`: a ZIP with JSON and CSV per table, built from `sync_pull(null)` as the caller, with an optional `client_id` for one client.
   - `delete-account`: requires a password sign-in from the last 5 minutes (`amr`), then runs `delete_account`.
   - Both functions verify the caller themselves (`_shared/auth.ts`) and have handler tests with fakes.
-  - Not yet: the confirmation e-mail, and the PostHog and Sentry deletes. The nightly purge of audit entries older than 30 days comes with the purge slice.
+  - Not yet: the confirmation e-mail, and the PostHog and Sentry deletes. The nightly purge of audit entries older than 30 days came with `purge_deleted()` (2026-12-03).
 - [ ] Self-hosting notes (Docker compose on Hetzner) in `supabase/README.md`.
 
 ## M6 – SMS reminders
@@ -166,7 +166,7 @@ client data reaches the server for the first time at launch.
 - [ ] Monthly summary and export.
 - [ ] "Przypomnienia" passes and SMS top-ups: Play one-time products (`pass_12m`, `pass_1m`, `sms_200`) with `in_app_purchase`, `verify-purchase` function (Play Developer API, `purchases` table, `paid_until` / `sms_balance`), 300 SMS/month fair-use check in `send-pending-sms`, expiry push + e-mail, `BILLING_ENABLED` off for self-hosters. See `docs/PRD.md`, "Pricing" and `docs/TRD.md`, "Billing".
 - [ ] Push notifications from the server ("3 clients due this week", low balance) through `devices`; `PushSender` adapter with `PUSH_PROVIDER` (fcm | ntfy | console).
-- [ ] `reminders` 12-month purge.
+- [x] `reminders` 12-month purge: built into `purge_deleted()` with M5's purge, by `send_at`, with tombstones (2026-12-03).
 
 ## Client portal (after MVP)
 

@@ -17,6 +17,7 @@
   - [Outbox](#outbox)
   - [Push](#push)
   - [Pull](#pull)
+  - [Purge](#purge)
   - [Triggers](#triggers)
   - [Why this is enough](#why-this-is-enough)
 - [SMS on the server](#sms-on-the-server)
@@ -66,6 +67,7 @@
                                                     │                                             │
                                                     │ pg_cron ─► SQL                              │
                                                     │   02:30Z waitlist_purge()    (retention)    │
+                                                    │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
                                                     │   08:00  send-due-reminders  (materialise)  │
@@ -311,8 +313,9 @@ that lost (or that the reminder rules refused) come back as `stale`, the
 server's version, and are applied locally without an outbox entry, which
 resolves the conflict the same way on both sides; rows that raised come back
 as `rejected` with their SQLSTATE and stay in the outbox (`attempts`,
-`last_error`) without blocking the rest. The wire contract is in
-`BACKEND_SCHEMA.md`, "Sync support in Postgres".
+`last_error`) without blocking the rest. A row the server has purged comes
+back under `purged`: the phone deletes its copy and the outbox entry. The wire
+contract is in `BACKEND_SCHEMA.md`, "Sync support in Postgres".
 
 ### Pull
 
@@ -325,6 +328,23 @@ server's clock but the start of the oldest transaction still open, less a
 margin, so a row that was being written during the pull still reaches the next
 one; the overlap is harmless under LWW. First login on a new phone is just a
 pull with `since = null`.
+
+The same response lists under `purged` the ids the server has physically
+deleted since `since` (none for a null `since`), from `tombstones`, which hold
+the same watermark as `server_updated_at`. The phone deletes those rows with
+their local children and drops their outbox entries, in the transaction that
+applies the pull.
+
+### Purge
+
+`purge_deleted()` runs nightly at 03:00 UTC from `pg_cron` (job
+`purge-deleted`), after the 02:30 waitlist purge. It hard-deletes rows
+soft-deleted more than 30 days ago in every synced table but `profiles`,
+reminders whose `send_at` is more than 12 months past, and Supabase Auth's
+audit entries older than 30 days, and leaves a tombstone for every synced row
+it removes, cascaded children included. Account deletion leaves none. The
+phone runs its own 30-day purge of local soft-deleted rows. Details in
+`BACKEND_SCHEMA.md`, "`tombstones`".
 
 ### Triggers
 
@@ -605,9 +625,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      that was already running therefore makes the delete wait, and has
      committed by the time the purge reads. One that starts later fails on the
      deleted rows. An entry GoTrue writes without touching those rows could
-     still slip in during the scan. The backstop is the nightly purge of
-     entries older than 30 days, which the purge slice will add; until then
-     nothing removes such an entry.
+     still slip in during the scan. The backstop is the nightly
+     `purge_deleted()`, which deletes every entry older than 30 days.
    - The scan reads the whole table, which has no index on the payload.
    - **Time.** The RPC runs under the 8 s `statement_timeout` that
      `service_role` inherits from the `authenticator` session.
@@ -622,8 +641,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
        `reminders.appointment_id`, `visits.appointment_id` and
        `visit_items.equipment_id`.
      - A much larger account, or a much longer audit table on a slower hosted
-       CPU, would reach the limit. Add the indexes, and the nightly purge,
-       before that.
+       CPU, would reach the limit. Those indexes and the nightly 30-day audit
+       purge came with `purge_deleted()` (2026-12-03).
 8. The phone wipes SQLite and secure storage, deletes the push token and
    returns to the login screen.
    - Other devices logged into the account are signed out by the auth

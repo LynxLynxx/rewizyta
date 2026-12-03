@@ -54,7 +54,7 @@ data; the server keeps a copy for reminders and restore. See
 | Money is an integer in grosze. | `INTEGER` | `integer` |
 | Phone numbers are E.164 (`+48601234567`). Formatting happens in the UI. | `TEXT` | `text`, encrypted to `bytea` (personal data) |
 | Enumerations are short lowercase snake_case strings (`no_show`), checked by a constraint. | `TEXT` | `text check (...)` |
-| Deletes are soft (`deleted_at`). | same | same; nothing is physically deleted |
+| Deletes are soft (`deleted_at`). | same | same; physically deleted only by the nightly purge, which leaves a tombstone, and by account deletion |
 | Foreign keys are enforced and checked at commit, so a sync can apply rows in any order. | `DEFERRABLE INITIALLY DEFERRED`, `PRAGMA foreign_keys = ON` | `deferrable initially deferred`, and account-scoped: `(user_id, client_id) → clients (user_id, id)` |
 | Every remote table has RLS enabled **and forced**, with one policy: `user_id = auth.uid()`. | – | in the creating migration |
 | Personal data is stored encrypted under the user's own key. | plain `TEXT`/`REAL` | `bytea` (see "Personal data, encryption and retention") |
@@ -76,7 +76,15 @@ deletion drops it).
 The local database holds one account, so its indexes leave out `user_id` and
 serve the phone's own queries; the indexes listed below are the server's. Every
 synced table but `profiles` also has `(user_id, server_updated_at)`: the RLS
-policy's column first, and `sync_pull`'s "changed since" scan.
+policy's column first, and `sync_pull`'s "changed since" scan. Every foreign-key
+column between synced tables has an index that leads with it, so a cascade or a
+set-null finds a parent's children without a scan: `equipment (client_id)`,
+`visits (client_id, done_at)`, `visit_items (visit_id, equipment_id)` (its unique
+key), and, added with the purge (2026-12-03), `appointments (client_id)`,
+`visits (appointment_id)`, `visit_items (equipment_id)`, `reminders (client_id)`,
+`reminders (equipment_id)` and `reminders (appointment_id)`.
+`equipment.service_type_id` and `service_types.trade_id` are found through
+`user_id`.
 
 **A new enumeration value is an app change first.** The phone decodes every
 pulled row before storing it, and a value it does not know fails the decode
@@ -101,7 +109,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: waitlist_signups, waitlist_opt_outs, rate_limits, account_deletions
+ remote only: tombstones, waitlist_signups, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -550,14 +558,62 @@ run it (`supabase db query --local -f tool/check_rls.sql`).
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | `uuid` PK | The purged row's id. No other data. |
-| `user_id` | `uuid` | RLS as usual. |
-| `entity` | `text` | Table name. |
-| `purged_at` | `timestamptz` | |
+| `id` | `uuid` PK | The purged row's id. Ids are unique across tables (v4, or v5 of a template key, and trade and service-type keys differ). |
+| `user_id` | `uuid` not null → `auth.users` on delete cascade | RLS as usual. |
+| `entity` | `text` not null | The purged row's table. |
+| `purged_at` | `timestamptz` not null default `now()` | The purge transaction's start, compared with a pull's `since` like `server_updated_at`. |
+
+Index `(user_id, purged_at)` for the pull. RLS enabled and forced; one policy,
+`for select to authenticated` on `user_id = auth.uid()`; `authenticated` may only
+read, `anon` gets nothing. Only `purge_deleted()` writes rows, as `postgres`.
+Built in `supabase/schemas/synced/` (M5, 2026-12-03), tested in
+`supabase/tests/database/purge.test.sql`.
 
 `sync_push` refuses any row whose id is here, so a phone that was offline past
-the retention window cannot resurrect a purged client. Tombstones are pulled
-like other rows and the phone deletes the local row on receipt.
+the retention window cannot resurrect a purged client; both sync RPCs return the
+ids under `purged` and the phone deletes its copy ("The wire contract").
+
+**Lifetime: as long as the account.** A tombstone holds no personal data (an id,
+a table name, a time), and it goes with the account through the cascade from
+`auth.users`. It is never expired: a phone offline for any length of time, or a
+default-catalogue row re-seeded under its deterministic v5 id, must still be
+refused. The cost is a few dozen bytes per purged row.
+
+**Written by a trigger.** `tombstone_purged_row`, `after delete … for each row
+when (current_setting('rewizyta.purging', true) = 'on')`, is on every synced
+table but `profiles`. A foreign-key action is an ordinary delete on the child
+table, so a client's equipment, visits, visit items, appointments and reminders
+each get their own tombstone without the purge listing them. Only
+`purge_deleted()` switches the flag on, for its own statements, so account
+deletion's cascade queues no trigger event and writes nothing: a tombstone never
+outlives its account. An id already in the table (another account that reused
+it) keeps its first tombstone (`on conflict do nothing`) rather than fail the
+night.
+
+**`purge_deleted()`** runs nightly at 03:00 UTC from `pg_cron` (job
+`purge-deleted`, as `postgres`); no API role may run it, the service role
+included. It is all or nothing, one statement per table so each sees the
+cascades of the ones before:
+
+1. `clients`, `equipment`, `appointments`, `visits`, `visit_items`, `devices`:
+   `deleted_at` more than 30 days ago (a client takes its children with it).
+2. `reminders`: the same, or `send_at` more than 12 months ago, whatever the
+   status.
+3. `service_types`: the same, once no equipment, deleted or not, points at it.
+   That key has no delete action, so a type in use would fail the whole run at
+   commit; it is purged the night after its last equipment goes.
+4. `trades`: the same; their service types keep living with `trade_id` cleared.
+5. `auth.audit_log_entries` older than 30 days.
+
+Set-null actions (`visits.appointment_id`, `reminders.equipment_id` and
+`appointment_id`, `service_types.trade_id`) are updates: they bump
+`server_updated_at` but not `updated_at`, and the phone clears the same links
+with its own foreign keys when it deletes the parent. Anything that aborts the
+run (a deadlock with a push, a push adding equipment to a soft-deleted service
+type between the check and the commit) rolls back the whole night, and the next
+night retries. Measured locally (2026-12-03): 15,000 soft-deleted clients with
+an appointment, a visit, a visit item, an equipment row and a reminder each,
+90,000 rows and tombstones, took 4.8 s; `postgres` has no statement timeout.
 
 ### `account_deletions` – audit trail without personal data
 
@@ -595,8 +651,7 @@ A second run finds nothing to delete and keeps the first record. A row that a
 second phone pushes meanwhile waits for the `auth.users` row lock and then
 fails its foreign key; if it committed first, the cascade from `auth.users`
 removes it. Step 4 scans the whole audit table, which has no index on the
-payload; the nightly 30-day purge, which the purge slice will add, is to keep
-it short. Measured
+payload; the nightly `purge_deleted()` keeps it to 30 days. Measured
 times and the ceiling are in `TRD.md`, "Account export and deletion".
 
 **`delete_account_by_email(p_email, p_requested_at, p_reason)`** is the
@@ -642,11 +697,16 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 **Retention and purge.**
 
 - Soft-deleted rows (`deleted_at` set) are kept for **30 days** so every device
-  learns about the deletion, then hard-deleted by a nightly `purge-deleted`
-  cron; the id goes to `tombstones`. The phone purges its own copies the same
-  way. This is the one exception to "nothing is physically deleted".
-- `reminders` older than **12 months** are purged (the visit history stays; the
-  message body was personal data).
+  learns about the deletion, then hard-deleted by the nightly `purge_deleted()`
+  (job `purge-deleted`, 03:00 UTC); the id goes to `tombstones`. The phone
+  purges its own copies the same way (the app's sync slice). This and account
+  deletion are the exceptions to "nothing is physically deleted". `profiles`
+  goes only with the account.
+- `reminders` whose `send_at` is more than **12 months** past are purged by the
+  same job, with tombstones (the visit history stays; the message body was
+  personal data).
+- Supabase Auth's `auth.audit_log_entries` (ids, e-mail addresses, IP
+  addresses) older than **30 days** are deleted by the same job.
 - `waitlist_signups` rows are deleted 12 months after launch or 30 days after
   unsubscribing, whichever comes first; the unsubscribed e-mail is kept as a
   keyed hash only (`waitlist_opt_outs`), to honour the opt-out. `/prywatnosc/`
@@ -767,6 +827,17 @@ Response:
   children (cascade) and clear the optional links (set null) as the server's did, and drops the
   outbox entry of every row it deleted. An id it does not hold is skipped. For a pull this runs
   in the transaction that applies `changes`, after them and before `server_now` is stored.
+  - A row whose link its foreign key cleared (set null) gets its pending outbox entry rewritten
+    from the row as it now stands; the old payload still names the purged row and would be
+    `rejected` 23503 on every retry.
+  - `equipment.service_type_id` has no delete action, here or on the phone. The server purges a
+    service type only once no equipment points at it, but a phone may have created equipment
+    on it offline; that phone must resolve the equipment (another service type, or deleting it)
+    before it can delete the type.
+  - A null `since` assumes the phone holds no synced rows: a phone that clears its cursor clears
+    its tables with it.
+  - A default-catalogue row that the user deliberately adds again after its purge takes a fresh
+    v4 id: its v5 id stays tombstoned, and would come back `purged`.
 - `server_now` must never let a later pull skip a row committed by a transaction that was still
   open when this pull ran (`server_updated_at` is the writer's transaction start time). The
   server may hand back an earlier `server_now`. Overlap is harmless, because the phone applies a
@@ -803,13 +874,20 @@ every retry; this is how the contract's "rows may arrive in any order" holds
 without deferring to commit. It ends with `set constraints all deferred`. Each row runs in its
 own `begin … exception` block (a savepoint):
 
-1. `user_id` is set to `auth.uid()`; a row without `updated_at` is rejected
-   (23502).
+1. `user_id` is set to `auth.uid()`.
 2. The caller's existing row is read and locked (`for no key update`), by `id`,
    or by `user_id` for `profiles`. RLS hides another account's row, so its id
    reads as new and the insert fails on the primary key (23505) whatever the
    pushed `updated_at` is: the answer says nothing about the other row, not
    even its clock.
+   - No row, and the id is in the caller's `tombstones`: the id goes to
+     `purged` and nothing else happens, whatever the row holds. The check
+     comes after the lock, so a purge that held the row has committed and
+     this statement sees its tombstone; a push that locked first is applied,
+     and the purge then re-reads the row and skips it if it is no longer old
+     and deleted. Another account's tombstone is invisible (RLS), so that id
+     reads as new: nothing is told.
+   - A row without `updated_at` is then rejected (23502).
 3. Not found: insert. Found and the pushed row is newer: update. Equal: nothing.
    Older, or a reminder change `reminders_check_phone_write()` would refuse
    (the server's copy is no longer `pending`, the new status is not `pending`
@@ -835,7 +913,9 @@ own `begin … exception` block (a savepoint):
 in one snapshot (a push that commits midway cannot hand the phone a child
 without its parent), with `since is null or server_updated_at > since` (RLS
 keeps it to the caller's rows), and returns every table under `changes`, `[]`
-when nothing changed.
+when nothing changed. The same statement reads the caller's tombstones with
+`purged_at > since` into `purged` (`{}` for a null `since`), so a purge that
+commits midway cannot put an id in both.
 Rows are `to_jsonb` of the stored row through `sync_decrypt(table, row)`: every
 `bytea` column decrypted, the four coordinates as numbers, `server_updated_at`
 left out. `sync_push`'s `stale` rows go through the same function, so they
@@ -865,6 +945,10 @@ Why no later pull skips a row:
   `ProcArrayEndTransaction` first) and `server_now` is 5 s before it.
 - Either way the stamp is later than `server_now`, and the next pull (`>`) gets
   the row.
+- A tombstone is the same: its `purged_at` is the purge transaction's `now()`,
+  and `pg_cron` runs the job in an ordinary backend of this database, whose
+  `xact_start` `pg_stat_activity` shows (checked locally, 2026-12-03). So a pull
+  that cannot see a tombstone yet hands back a `server_now` before it.
 - The one gap is inside Postgres: a backend fixes `now()` when a statement
   arrives and publishes `xact_start` a few instructions later, in
   `StartTransaction`. The 5 s margin covers it, and a small step back of the
