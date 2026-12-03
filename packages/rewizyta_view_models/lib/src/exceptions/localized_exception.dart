@@ -21,6 +21,7 @@ abstract base class const LocalizedException() with Equatable implements Excepti
       };
     }
     if (error is AuthFailedException) return LocalizedAuthFailedException(error.failure);
+    if (error is CatalogNotSyncedException) return const LocalizedCatalogNotSyncedException();
     if (error is ClientNotFoundException) return const LocalizedClientNotFoundException();
     if (error is EquipmentNotFoundException) return const LocalizedEquipmentNotFoundException();
     if (error is ServiceTypeNotFoundException) {
@@ -76,6 +77,11 @@ final class const LocalizedAuthFailedException(final AuthFailure failure)
 
   @override
   List<Object?> get props => [failure];
+}
+
+final class const LocalizedCatalogNotSyncedException() extends LocalizedException {
+  @override
+  String message(BuildContext context) => context.l10n.errorCatalogNotSynced;
 }
 
 final class const LocalizedClientNotFoundException() extends LocalizedException {

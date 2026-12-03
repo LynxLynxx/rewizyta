@@ -159,6 +159,33 @@ void main() {
     await cubit.close();
   });
 
+  test(
+    'a catalogue that arrives after the form opened fills the pickers and the first row',
+    () async {
+      final types = StreamController<List<ServiceType>>.broadcast();
+      addTearDown(types.close);
+      var calls = 0;
+      when(catalog.watchServiceTypes).thenAnswer(
+        (_) => calls++ == 0 ? Stream.value(const <ServiceType>[]) : types.stream,
+      );
+      final cubit = build();
+
+      await cubit.init(null);
+      expect(cubit.state.equipment, isEmpty);
+
+      types.add([yearly, quarterly]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.state.serviceTypes, hasLength(2));
+      expect(cubit.state.equipment.single.serviceTypeId, 'yearly');
+
+      types.add([quarterly, yearly]);
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.equipment, hasLength(1));
+      await cubit.close();
+    },
+  );
+
   test('an edit loads the client, the phone formatted, and locks a saved last visit', () async {
     final cubit = build();
 

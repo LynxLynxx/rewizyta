@@ -30,8 +30,9 @@ abstract interface class CatalogService() {
   });
 
   /// Copies the whole default catalogue when the user has no service type yet.
-  /// Stands in for onboarding's trade picker until that lands (M7), which
-  /// replaces the only call to it.
+  /// Stands in for onboarding's trade picker until that lands (M7). Signed in
+  /// before the first sync has finished, does nothing: `SyncService` calls it
+  /// again when the first pull commits.
   Future<void> ensureDefaults();
 
   /// Copies [trades] and their service types into the user's rows, in one
@@ -39,8 +40,9 @@ abstract interface class CatalogService() {
   /// user renames it). Used by onboarding and by "restore defaults": a
   /// template the user already has is left as it is, a soft-deleted one is
   /// restored with the user's values, and only a missing one is copied.
-  /// While signed in, does nothing until the first pull has finished: a copy
-  /// made before it would carry a newer `updated_at` than the account's own
-  /// rows with the same ids and overwrite them.
+  /// Signed in before the first pull has finished, throws
+  /// [CatalogNotSyncedException]: a copy made then would carry a newer
+  /// `updated_at` than the account's own rows with the same ids and
+  /// overwrite them.
   Future<void> copyDefaults(Iterable<TradeTemplate> trades);
 }

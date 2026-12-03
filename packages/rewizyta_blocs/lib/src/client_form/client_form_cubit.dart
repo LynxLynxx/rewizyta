@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/client_form/client_form_state.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
 import 'package:rewizyta_blocs/src/common/bloc_signal_emitter_mixin.dart';
+import 'package:rewizyta_blocs/src/common/subscription_manager_mixin.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -18,6 +19,7 @@ class ClientFormCubit(
   DateTime Function()? now,
 }) extends Cubit<ClientFormState>
     with
+        SubscriptionManagerMixin<ClientFormState>,
         BlocErrorEmitterMixin<ClientFormState>,
         BlocSignalEmitterMixin<ClientFormSaved, ClientFormState> {
   this : super(const ClientFormState());
@@ -26,6 +28,10 @@ class ClientFormCubit(
   String? _id;
   int _nextRowKey = 0;
   bool _isPickingContact = false;
+
+  /// A new form opened before the catalogue exists (a signed-in phone whose
+  /// first sync is still running) gets its first row when the types arrive.
+  bool _needsFirstRow = false;
 
   Future<void> init(String? id) async {
     _id = id;
@@ -37,8 +43,20 @@ class ClientFormCubit(
       emit(
         state.copyWith(serviceTypes: serviceTypes.map(ServiceTypeViewModel.fromDomain).toList()),
       );
+      // Later changes too: the first sync may bring or seed the catalogue
+      // while the form is open.
+      subscribe(
+        #serviceTypes,
+        _catalogService.watchServiceTypes(),
+        _onServiceTypes,
+        onError: (Object error) {
+          if (!isClosed) emitError(LocalizedException.create(error));
+        },
+      );
       if (id == null) {
-        emit(state.copyWith(isLoading: false, equipment: [?_newRow()]));
+        final row = _newRow();
+        _needsFirstRow = row == null;
+        emit(state.copyWith(isLoading: false, equipment: [?row]));
         return;
       }
       final client = await _clientsService.getClient(id);
@@ -200,6 +218,18 @@ class ClientFormCubit(
       emit(state.copyWith(isSaving: false));
       emitError(LocalizedException.create(error));
     }
+  }
+
+  void _onServiceTypes(List<ServiceType> serviceTypes) {
+    if (isClosed) return;
+    emit(
+      state.copyWith(serviceTypes: serviceTypes.map(ServiceTypeViewModel.fromDomain).toList()),
+    );
+    if (!_needsFirstRow) return;
+    final row = _newRow();
+    if (row == null) return;
+    _needsFirstRow = false;
+    emit(state.copyWith(equipment: [row]));
   }
 
   /// A row on the first service type a picker may offer, or null without one.

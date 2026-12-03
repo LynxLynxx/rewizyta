@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
 import 'package:rewizyta_services/src/sync/sync_api.dart';
@@ -21,6 +22,7 @@ final class SyncServiceImpl(
   VisitsRepository visits,
   EquipmentRepository equipment,
   ServiceTypesRepository serviceTypes,
+  final CatalogService _catalog,
   final UserSessionObserver _session,
   final SyncStatusObserver _status,
   final ReportingService _reporting, {
@@ -194,8 +196,9 @@ final class SyncServiceImpl(
       }
       final SyncPushResponse response;
       try {
-        // No await between this check and the call: rows go out only under
-        // the session they belong to.
+        // Narrows the window for a session switch; the HTTP client still
+        // awaits the token at send time, so the real gate is the server,
+        // which writes every row under the caller's `auth.uid()`.
         _ensureSignedIn(userId);
         response = await _api.push(changes);
       } on SyncFailedException catch (error) {
@@ -239,6 +242,10 @@ final class SyncServiceImpl(
       return skipped;
     });
     _report(skipped);
+    // A new account's catalogue: copying it waits for the first pull (a copy
+    // made earlier would overwrite the account's own rows), so it is made
+    // now, if the pull brought none.
+    if (since == null) await _catalog.ensureDefaults();
   }
 
   /// Recomputes the due-date caches the stored rows can move, in the same

@@ -82,17 +82,23 @@ void main() {
       expect(typeIds[ServiceTypeTemplate.boilerService], '55c9cc74-07e3-5d8b-b562-d7d86583503d');
     });
 
-    test('signed in, copies nothing before the first pull has finished', () async {
-      // A copy now would win last-write-wins over the account's own rows.
-      session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
-      when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
+    test(
+      'signed in before the first pull has finished, copying refuses and ensuring waits',
+      () async {
+        // A copy now would win last-write-wins over the account's own rows.
+        session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
+        when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
 
-      await service.copyDefaults(TradeTemplate.values);
-      await service.ensureDefaults();
+        await expectLater(
+          service.copyDefaults(TradeTemplate.values),
+          throwsA(isA<CatalogNotSyncedException>()),
+        );
+        await service.ensureDefaults();
 
-      verifyNever(() => trades.upsert(any()));
-      verifyNever(() => serviceTypes.upsert(any()));
-    });
+        verifyNever(() => trades.upsert(any()));
+        verifyNever(() => serviceTypes.upsert(any()));
+      },
+    );
 
     test('without a session the ids are random v4 ones', () async {
       await service.copyDefaults([TradeTemplate.gas]);
