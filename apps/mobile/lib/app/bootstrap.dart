@@ -10,8 +10,8 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// The one start-up path. Order matters: config, platform SDKs, DI, error
-/// handlers, bloc observer, runApp.
+/// The one start-up path. Order matters: config, platform SDKs, DI, the
+/// session, error handlers, bloc observer, runApp.
 Future<void> bootstrap(AppConfig config) async {
   ReportingService? reporting;
 
@@ -23,6 +23,8 @@ Future<void> bootstrap(AppConfig config) async {
     }
 
     await Dependencies.instance.init(config: config);
+    // The session persisted on the phone, read without the network.
+    Dependencies.instance.get<AuthService>().init();
 
     reporting = Dependencies.instance.get<ReportingService>();
     await reporting!.init();
@@ -46,6 +48,8 @@ Future<void> bootstrap(AppConfig config) async {
 
     Bloc.observer = AppBlocObserver(reportingService: reporting);
 
-    runApp(App(router: AppRouterFactory.create()));
+    // No backend, no gate: the app opens on Dziś as before.
+    final session = config.hasSupabase ? Dependencies.instance.get<SessionCubit>() : null;
+    runApp(App(router: AppRouterFactory.create(session: session)));
   }, (error, stack) => unawaited(reporting?.recordError(error, stack, fatal: true)));
 }

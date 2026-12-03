@@ -292,7 +292,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
 
 ### Phase 3: Route, gate, page and DI
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** `SignInRoute`, the redirect and refresh listenable, `SignInPage`/`SignInView`, DI registration and the bootstrap wiring.
 - **Files touched:** `apps/mobile/lib/router/routes/routing/sign_in_route.dart`, `apps/mobile/lib/router/routes/routing/routes.dart`, `apps/mobile/lib/router/app_router_factory.dart`, `apps/mobile/lib/pages/sign_in/sign_in_page.dart`, `apps/mobile/lib/app/dependency/dependencies.dart`, `apps/mobile/lib/app/bootstrap.dart`, `apps/mobile/test/router/app_router_factory_test.dart`, `apps/mobile/test/pages/sign_in/sign_in_page_test.dart`
 - **Acceptance criteria:** Router test: no session cubit → `/today`; signed out → `/sign-in`; signing in moves to `/today`; a sign-out moves back. Page tests per step. Every existing app test passes unchanged.

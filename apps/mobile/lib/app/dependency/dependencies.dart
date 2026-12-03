@@ -2,10 +2,12 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
+import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The single DI container. Manual registration, strictly bottom-up: a tier
 /// may only resolve types registered in an earlier tier. Reading [init] top to
@@ -55,12 +57,22 @@ final class Dependencies._() extends DependencyProvider {
   /// Tier 2 - broadcast holders of shared domain state (session, sync status).
   /// Services write to them, cubits read through services.
   void _registerObservers() {
-    // M5: UserSessionObserver, SyncStatusObserver.
+    registerLazySingleton<UserSessionObserver>(
+      UserSessionObserverImpl.new,
+      dispose: (observer) => observer.dispose(),
+    );
+    // M5: SyncStatusObserver.
   }
 
   /// Tier 3 - the Supabase client and the sync RPC surface. The only mock
   /// seam: everything above stays identical in a mocked build.
   void _registerNetwork() {
+    // Lazy: nothing touches Supabase.instance in a build without a backend.
+    registerLazySingleton<AuthApi>(
+      () => get<AppConfig>().hasSupabase
+          ? SupabaseAuthApi(Supabase.instance.client.auth)
+          : const NoopAuthApi(),
+    );
     // M5: registerLazySingleton<SyncApi>(() => config.hasSupabase ? SupabaseSyncApi(...) : NoopSyncApi()).
   }
 
@@ -99,6 +111,10 @@ final class Dependencies._() extends DependencyProvider {
 
   /// Tier 7 - domain services, the only tier cubits may inject.
   void _registerServices() {
+    registerLazySingleton<AuthService>(
+      () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
+      dispose: (service) => service.dispose(),
+    );
     registerLazySingleton<ClientsService>(
       () => ClientsServiceImpl(
         get<ClientsRepository>(),
@@ -146,6 +162,11 @@ final class Dependencies._() extends DependencyProvider {
   /// Tier 8 - cubits. Per-page cubits are factories (the page's BlocProvider
   /// closes them); app-wide ones are lazy singletons with a dispose hook.
   void _registerBlocs() {
+    registerLazySingleton<SessionCubit>(
+      () => SessionCubit(get<AuthService>())..init(),
+      dispose: (cubit) => cubit.close(),
+    );
+    registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
     registerFactory<ClientsCubit>(
