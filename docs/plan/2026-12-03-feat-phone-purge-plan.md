@@ -71,7 +71,7 @@ every push, because its deterministic v5 id stays tombstoned.
   false and does nothing while the outbox holds any entry (checked inside the
   transaction); otherwise deletes rows with `deleted_at < before` in the same
   order, a service type only once no equipment points at it, and writes no
-  outbox entry. No 12-month reminder rule (decision D-03).
+  outbox entry. No 12-month reminder rule: the server's `purged` removes those.
 - `SyncStateKey.purgedDefaultIds` (JSON list) and
   `SyncStateKey.localPurgedAt` (ISO text).
 
@@ -136,7 +136,7 @@ only when it ran.
   repositories; the label crosses in from the app as a function.
 - **No backend:** `sync()` returns without a session and the outbox never
   drains, so the local purge never runs. It would purge nothing anyway:
-  every soft-deleted row keeps its delete pending (D-02).
+  every soft-deleted row keeps its delete pending.
 - **Ceilings:** one permanently rejected entry stalls the local purge (the
   server's `purged` still removes the rows); a phone restored with
   `since = null` learns a default's tombstone only from the push that
