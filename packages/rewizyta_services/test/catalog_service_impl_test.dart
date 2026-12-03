@@ -4,8 +4,14 @@ import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:test/test.dart';
+import 'package:uuid/uuid.dart';
 
 import 'helpers/mocks.dart';
+
+// Computed outside Dart: uuid5(UUID(userId), template_key).
+const userId = 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607';
+const chimneyTradeId = '1afe87e6-4e46-5a12-b420-b576b7d969a8';
+const chimneyInspectionId = '5371fcbc-cfea-52b8-be6b-1e5ba933f61c';
 
 void main() {
   final earlier = DateTime.utc(2026, 9, 2);
@@ -57,6 +63,7 @@ void main() {
       transaction,
       session,
       syncState,
+      serviceTypeName: (template) => 'Nazwa ${template.name}',
       now: () => now,
     );
   });
@@ -113,6 +120,7 @@ void main() {
         transaction,
         session,
         syncState,
+        serviceTypeName: (template) => template.name,
       );
       clearInteractions(trades);
       await again.copyDefaults([TradeTemplate.gas]);
@@ -566,6 +574,155 @@ void main() {
 
       verifyNever(() => trades.upsert(any()));
       verifyNever(() => serviceTypes.upsert(any()));
+    });
+
+    test('leaves purged defaults gone: the user deleted them a month ago', () async {
+      session.session = const UserSession(userId: userId);
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+      syncState.values[SyncStateKey.purgedDefaultIds] = '["$chimneyInspectionId"]';
+      when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
+
+      await service.ensureDefaults();
+
+      verifyNever(() => trades.upsert(any()));
+      verifyNever(() => serviceTypes.upsert(any()));
+    });
+  });
+
+  group('recordPurged', () {
+    test("keeps only the account's default ids, once each", () async {
+      session.session = const UserSession(userId: userId);
+
+      await service.recordPurged([chimneyInspectionId, 'not-a-default', chimneyTradeId]);
+      await service.recordPurged([chimneyInspectionId]);
+
+      expect(
+        syncState.values[SyncStateKey.purgedDefaultIds],
+        '["$chimneyInspectionId","$chimneyTradeId"]',
+      );
+    });
+
+    test('records nothing signed out or for ids that are not defaults', () async {
+      await service.recordPurged([chimneyInspectionId]);
+      session.session = const UserSession(userId: userId);
+      await service.recordPurged(['0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b']);
+
+      expect(syncState.values, isNot(contains(SyncStateKey.purgedDefaultIds)));
+    });
+
+    test('a default copied again after its purge takes a fresh id', () async {
+      session.session = const UserSession(userId: userId);
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+      await service.recordPurged([chimneyInspectionId]);
+
+      await service.copyDefaults([TradeTemplate.chimney]);
+
+      final typeIds = {for (final t in upsertedTypes()) t.template: t.id};
+      expect(typeIds[ServiceTypeTemplate.chimneyInspection], isNot(chimneyInspectionId));
+      expect(Uuid.isValidUUID(fromString: typeIds[ServiceTypeTemplate.chimneyInspection]!), isTrue);
+      // The others keep their deterministic ids.
+      expect(upsertedTrades().single.id, chimneyTradeId);
+    });
+  });
+
+  group('recreateServiceTypes', () {
+    const purgedId = '0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b';
+    // Computed outside Dart: uuid5(UUID(purgedId), 'recreated').
+    const copyId = '443778fd-bbce-5bb4-be47-8ae50206db62';
+    final purged = ServiceType(
+      id: purgedId,
+      cycleMonths: 3,
+      tradeId: 't1',
+      defaultPriceGrosze: 15000,
+      template: ServiceTypeTemplate.chimneySweepSolid,
+      sortOrder: 1,
+      isArchived: true,
+      createdAt: earlier,
+      updatedAt: earlier,
+      deletedAt: earlier,
+    );
+    final live = Equipment(
+      id: 'e1',
+      clientId: 'c1',
+      serviceTypeId: purgedId,
+      createdAt: earlier,
+      updatedAt: earlier,
+    );
+    final deleted = Equipment(
+      id: 'e2',
+      clientId: 'c1',
+      serviceTypeId: purgedId,
+      createdAt: earlier,
+      updatedAt: earlier,
+      deletedAt: earlier,
+    );
+
+    setUp(() {
+      when(() => serviceTypes.find(any())).thenAnswer((_) async => null);
+      when(() => serviceTypes.find(purgedId)).thenAnswer((_) async => purged);
+      when(
+        () => equipment.findByServiceType(purgedId, includeDeleted: true),
+      ).thenAnswer((_) async => [live, deleted]);
+      when(() => equipment.find(any())).thenAnswer((_) async => null);
+    });
+
+    test('makes a live copy without the template and moves every equipment row to it', () async {
+      await service.recreateServiceTypes([purgedId]);
+
+      expect(
+        upsertedTypes().single,
+        ServiceType(
+          id: copyId,
+          name: 'Nazwa chimneySweepSolid',
+          cycleMonths: 3,
+          tradeId: 't1',
+          defaultPriceGrosze: 15000,
+          sortOrder: 1,
+          isArchived: true,
+          createdAt: earlier,
+          updatedAt: now,
+        ),
+      );
+      final moved = verify(() => equipment.upsert(captureAny())).captured.cast<Equipment>();
+      expect(moved, [
+        live.copyWith(serviceTypeId: copyId, updatedAt: now),
+        deleted.copyWith(serviceTypeId: copyId, updatedAt: now),
+      ]);
+      expect(transaction.runs, 1);
+    });
+
+    test("keeps the user's name", () async {
+      when(
+        () => serviceTypes.find(purgedId),
+      ).thenAnswer((_) async => purged.copyWith(name: const Optional('Czyszczenie')));
+
+      await service.recreateServiceTypes([purgedId]);
+
+      expect(upsertedTypes().single.name, 'Czyszczenie');
+    });
+
+    test('reuses a copy another phone made and only moves the equipment', () async {
+      when(() => serviceTypes.find(copyId)).thenAnswer(
+        (_) async => ServiceType(
+          id: copyId,
+          name: 'Przemianowana',
+          cycleMonths: 3,
+          createdAt: earlier,
+          updatedAt: earlier,
+        ),
+      );
+
+      await service.recreateServiceTypes([purgedId]);
+
+      verifyNever(() => serviceTypes.upsert(any()));
+      verify(() => equipment.upsert(any())).called(2);
+    });
+
+    test('skips a type the phone does not hold', () async {
+      await service.recreateServiceTypes(['1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c']);
+
+      verifyNever(() => serviceTypes.upsert(any()));
+      verifyNever(() => equipment.upsert(any()));
     });
   });
 }

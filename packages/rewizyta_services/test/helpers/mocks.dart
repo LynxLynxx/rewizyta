@@ -24,6 +24,8 @@ class MockReportingService() extends Mock implements ReportingService;
 
 class MockCatalogService() extends Mock implements CatalogService;
 
+class MockDevicesService() extends Mock implements DevicesService;
+
 /// Runs the action directly, counts the transactions and tells whether one
 /// is open.
 final class FakeTransactionRunner() implements TransactionRunner {

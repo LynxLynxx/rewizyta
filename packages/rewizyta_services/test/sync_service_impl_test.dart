@@ -30,6 +30,7 @@ void main() {
   late MockEquipmentRepository equipment;
   late MockServiceTypesRepository serviceTypes;
   late MockCatalogService catalog;
+  late MockDevicesService devices;
   late UserSessionObserverImpl session;
   late SyncStatusObserverImpl status;
   late MockReportingService reporting;
@@ -40,6 +41,8 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(<String, List<Map<String, dynamic>>>{});
+    registerFallbackValue(<String, List<String>>{});
+    registerFallbackValue(<String>[]);
     registerFallbackValue(entry(0, '', ''));
     registerFallbackValue(<int>[]);
     registerFallbackValue(<int, String>{});
@@ -71,6 +74,7 @@ void main() {
     equipment,
     serviceTypes,
     catalog,
+    devices,
     session,
     status,
     reporting,
@@ -89,6 +93,10 @@ void main() {
     serviceTypes = MockServiceTypesRepository();
     catalog = MockCatalogService();
     when(catalog.ensureDefaults).thenAnswer((_) async {});
+    when(() => catalog.recordPurged(any())).thenAnswer((_) async {});
+    when(() => catalog.recreateServiceTypes(any())).thenAnswer((_) async {});
+    devices = MockDevicesService();
+    when(() => devices.purged(any())).thenAnswer((_) async {});
     syncState = FakeSyncStateRepository(transaction: transaction);
     session = UserSessionObserverImpl();
     status = SyncStatusObserverImpl();
@@ -101,6 +109,8 @@ void main() {
     when(() => repository.recordFailures(any())).thenAnswer((_) async {});
     when(() => repository.applyStale(any())).thenAnswer((_) async => nothingApplied);
     when(() => repository.applyPulled(any())).thenAnswer((_) async => nothingApplied);
+    when(() => repository.applyPurged(any())).thenAnswer((_) async => const PurgedRows());
+    when(() => repository.purgeDeleted(any())).thenAnswer((_) async => true);
     wipedInTransaction = null;
     when(() => repository.wipe()).thenAnswer((_) async {
       wipedInTransaction = transaction.isRunning;
@@ -575,6 +585,228 @@ void main() {
     });
   });
 
+  group('purged', () {
+    const purged = {
+      'clients': ['c1'],
+      'trades': ['t1'],
+      'service_types': ['s1'],
+    };
+
+    test("is applied in the pull's transaction, after the changes and before the cursor", () async {
+      session.session = user;
+      when(
+        () => api.pull(any()),
+      ).thenAnswer((_) async => SyncPullResponse(serverNow: serverNow, purged: purged));
+      final calls = <String>[];
+      when(() => repository.applyPulled(any())).thenAnswer((_) async {
+        calls.add('changes');
+        return nothingApplied;
+      });
+      when(() => catalog.recordPurged(any())).thenAnswer((_) async {
+        calls.add('record ${transaction.isRunning}');
+      });
+      when(() => repository.applyPurged(any())).thenAnswer((_) async {
+        calls.add(
+          'purged ${transaction.isRunning} '
+          'cursor ${syncState.values[SyncStateKey.lastPulledAt]}',
+        );
+        return const PurgedRows();
+      });
+
+      await service.sync();
+
+      expect(calls, ['changes', 'record true', 'purged true cursor null']);
+      verify(() => catalog.recordPurged(['t1', 's1'])).called(1);
+      verify(() => repository.applyPurged(purged)).called(1);
+      expect(syncState.values[SyncStateKey.lastPulledAt], isNotNull);
+    });
+
+    test('a failing purge keeps the cursor and is retried', () async {
+      session.session = user;
+      when(
+        () => api.pull(any()),
+      ).thenAnswer((_) async => SyncPullResponse(serverNow: serverNow, purged: purged));
+      when(() => repository.applyPurged(any())).thenThrow(StateError('disk'));
+
+      await service.sync();
+
+      expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
+      expect(service.status.lastError, SyncFailure.local);
+    });
+
+    test('nothing purged touches nothing', () async {
+      session.session = user;
+
+      await service.sync();
+
+      verifyNever(() => repository.applyPurged(any()));
+      verifyNever(() => catalog.recordPurged(any()));
+      verifyNever(() => devices.purged(any()));
+    });
+
+    test('a service type still in use is recreated, then deleted', () async {
+      session.session = user;
+      when(
+        () => api.pull(any()),
+      ).thenAnswer((_) async => SyncPullResponse(serverNow: serverNow, purged: purged));
+      final calls = <String>[];
+      when(() => repository.applyPurged(any())).thenAnswer((invocation) async {
+        final ids = invocation.positionalArguments.single as SyncPurged;
+        calls.add('delete ${ids.keys.join(',')}');
+        return ids.length > 1 ? const PurgedRows(keptServiceTypes: {'s1'}) : const PurgedRows();
+      });
+      when(() => catalog.recreateServiceTypes(any())).thenAnswer((_) async {
+        calls.add('recreate ${transaction.isRunning}');
+      });
+
+      await service.sync();
+
+      expect(calls, [
+        'delete clients,trades,service_types',
+        'recreate true',
+        'delete service_types',
+      ]);
+      verify(() => catalog.recreateServiceTypes({'s1'})).called(1);
+      verify(
+        () => repository.applyPurged({
+          'service_types': ['s1'],
+        }),
+      ).called(1);
+    });
+
+    test('recomputes the due dates of the equipment of purged visits', () async {
+      session.session = user;
+      when(() => api.pull(any())).thenAnswer(
+        (_) async => SyncPullResponse(
+          serverNow: serverNow,
+          purged: const {
+            'visits': ['v1'],
+          },
+        ),
+      );
+      when(
+        () => repository.applyPurged(any()),
+      ).thenAnswer((_) async => const PurgedRows(equipmentIds: {'e1'}));
+      when(() => equipment.find('e1')).thenAnswer((_) async => null);
+
+      await service.sync();
+
+      verify(() => equipment.find('e1')).called(1);
+    });
+
+    test('is applied from a push, after the acknowledgement and the stale rows, '
+        'in their transaction', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'service_types', 's1'), entry(2, 'equipment', 'e1')],
+      ]);
+      when(() => api.push(any())).thenAnswer(
+        (_) async => const SyncPushResponse(
+          rejected: {
+            'equipment': [RejectedRow(id: 'e1', code: '23503', message: 'foreign key')],
+          },
+          purged: {
+            'service_types': ['s1'],
+          },
+        ),
+      );
+      final calls = <String>[];
+      when(() => repository.acknowledge(any())).thenAnswer((_) async => calls.add('ack'));
+      when(() => repository.applyStale(any())).thenAnswer((_) async {
+        calls.add('stale');
+        return nothingApplied;
+      });
+      when(() => repository.applyPurged(any())).thenAnswer((_) async {
+        calls.add('purged ${transaction.isRunning}');
+        return calls.length == 3 ? const PurgedRows(keptServiceTypes: {'s1'}) : const PurgedRows();
+      });
+
+      await service.sync();
+
+      expect(calls, ['ack', 'stale', 'purged true', 'purged true']);
+      verify(() => repository.acknowledge([1])).called(1);
+      verify(() => catalog.recordPurged(['s1'])).called(1);
+      verify(() => catalog.recreateServiceTypes({'s1'})).called(1);
+    });
+
+    test('tells DevicesService after the commit, from a push and from a pull', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'devices', 'd1')],
+      ]);
+      when(() => api.push(any())).thenAnswer(
+        (_) async => const SyncPushResponse(
+          purged: {
+            'devices': ['d1'],
+          },
+        ),
+      );
+      when(() => api.pull(any())).thenAnswer(
+        (_) async => SyncPullResponse(
+          serverNow: serverNow,
+          purged: const {
+            'devices': ['d2'],
+          },
+        ),
+      );
+      final inTransaction = <bool>[];
+      when(() => devices.purged(any())).thenAnswer((_) async {
+        inTransaction.add(transaction.isRunning);
+      });
+
+      await service.sync();
+
+      verify(() => devices.purged(['d1'])).called(1);
+      verify(() => devices.purged(['d2'])).called(1);
+      expect(inTransaction, [false, false]);
+    });
+  });
+
+  group('local purge', () {
+    final cutoff = now.subtract(const Duration(days: 30));
+
+    test('runs after a run that synced, with a 30-day cutoff, and records when', () async {
+      session.session = user;
+
+      await service.sync();
+
+      verify(() => repository.purgeDeleted(cutoff)).called(1);
+      expect(syncState.values[SyncStateKey.localPurgedAt], '2026-12-03T11:00:00.000Z');
+    });
+
+    test('at most once a day', () async {
+      session.session = user;
+      syncState.values[SyncStateKey.localPurgedAt] = '2026-12-02T11:00:00.001Z';
+
+      await service.sync();
+      verifyNever(() => repository.purgeDeleted(any()));
+
+      syncState.values[SyncStateKey.localPurgedAt] = '2026-12-02T11:00:00.000Z';
+      await service.sync();
+      verify(() => repository.purgeDeleted(cutoff)).called(1);
+    });
+
+    test('a purge skipped for pending changes tries again after the next run', () async {
+      session.session = user;
+      when(() => repository.purgeDeleted(any())).thenAnswer((_) async => false);
+
+      await service.sync();
+      await service.sync();
+
+      verify(() => repository.purgeDeleted(any())).called(2);
+      expect(syncState.values, isNot(contains(SyncStateKey.localPurgedAt)));
+    });
+
+    test('not after a failed run', () async {
+      session.session = user;
+      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+
+      await service.sync();
+
+      verifyNever(() => repository.purgeDeleted(any()));
+    });
+  });
+
   group('restore', () {
     test('init reads which account the phone holds, before the first screen', () async {
       syncState.values[SyncStateKey.userId] = 'user-1';
@@ -613,6 +845,7 @@ void main() {
         equipment,
         serviceTypes,
         catalog,
+        devices,
         session,
         status,
         reporting,

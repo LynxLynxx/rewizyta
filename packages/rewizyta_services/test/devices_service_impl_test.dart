@@ -372,6 +372,55 @@ void main() {
     });
   });
 
+  group('purged', () {
+    test("this phone's row purged: a new phone id and a new row", () async {
+      session.session = userA;
+      push.token = 'test-token-1';
+      final service = start();
+      await pumpEventQueue();
+      devices.rows.clear();
+
+      await service.purged([rowA]);
+
+      final minted = syncState.values[SyncStateKey.deviceId]!;
+      expect(minted, isNot(deviceId));
+      expect(devices.upserts, hasLength(2));
+      expect(devices.upserts.last.id, isNot(rowA));
+      expect(devices.upserts.last.pushToken, 'test-token-1');
+    });
+
+    test('mints the new phone id even without a token', () async {
+      session.session = userA;
+      final service = start();
+      await pumpEventQueue();
+
+      await service.purged([rowA]);
+
+      expect(syncState.values[SyncStateKey.deviceId], isNot(deviceId));
+      expect(devices.upserts, isEmpty);
+    });
+
+    test("another phone's row, or another account's, changes nothing", () async {
+      session.session = userA;
+      push.token = 'test-token-1';
+      final service = start();
+      await pumpEventQueue();
+
+      await service.purged([rowB, '1c6b7d2f-3a4e-4f60-9bac-1d2e3f4a5b6c']);
+
+      expect(syncState.values[SyncStateKey.deviceId], deviceId);
+      expect(devices.upserts, hasLength(1));
+    });
+
+    test('signed out, changes nothing', () async {
+      final service = start();
+
+      await service.purged([rowA]);
+
+      expect(syncState.values[SyncStateKey.deviceId], deviceId);
+    });
+  });
+
   group('dispose', () {
     test('stops listening', () async {
       session.session = userA;

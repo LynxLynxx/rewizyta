@@ -45,4 +45,22 @@ abstract interface class CatalogService() {
   /// `updated_at` than the account's own rows with the same ids and
   /// overwrite them.
   Future<void> copyDefaults(Iterable<TradeTemplate> trades);
+
+  /// Remembers which of [ids], rows the server purged, are the signed-in
+  /// account's default-catalogue ids. Those stay tombstoned, so a default
+  /// copied again takes a fresh v4 id, and [ensureDefaults] counts it as a
+  /// default the user deleted. Called by the sync with every purged trade
+  /// and service type.
+  Future<void> recordPurged(Iterable<String> ids);
+
+  /// Keeps the equipment of service types the server purged while this phone
+  /// still has equipment on them (deleted or not; created offline, say): a
+  /// live copy of each with the id `UUID v5(namespace: the purged id, name:
+  /// 'recreated')`, so two phones converge on one row, no `template` (a
+  /// default the user re-added keeps its own), the catalogue's name when the
+  /// row had none, and every other value kept. Every such equipment row moves
+  /// to the copy. A copy already here is reused as it is. Both go to the
+  /// outbox; the caller then deletes the purged types (docs/BACKEND_SCHEMA.md,
+  /// "What the phone does with `purged`").
+  Future<void> recreateServiceTypes(Iterable<String> ids);
 }
