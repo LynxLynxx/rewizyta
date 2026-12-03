@@ -111,3 +111,15 @@ grant update (
   id, user_id, client_id, kind, equipment_id, appointment_id, due_on, offset_days, send_at,
   phone, body, status, created_at, updated_at, deleted_at
 ) on table public.reminders to authenticated;
+
+-- The sync RPCs: a signed-in user only. The helpers run inside them as the
+-- caller, so authenticated needs them too; neither reaches another account's
+-- rows (sync_decrypt uses the caller's key, sync_watermark reads no user data).
+revoke all on function public.sync_push(jsonb) from public, anon, service_role;
+revoke all on function public.sync_pull(timestamptz) from public, anon, service_role;
+revoke all on function public.sync_decrypt(text, jsonb) from public, anon, service_role;
+revoke all on function public.sync_watermark() from public, anon, service_role;
+grant execute on function public.sync_push(jsonb) to authenticated;
+grant execute on function public.sync_pull(timestamptz) to authenticated;
+grant execute on function public.sync_decrypt(text, jsonb) to authenticated;
+grant execute on function public.sync_watermark() to authenticated;

@@ -45,6 +45,13 @@ which encrypts them in turn with the project's root key. A self-hoster backs
 that root key up with the database: a restore without it cannot decrypt any
 user's data.
 
+`sync_pull` takes its `server_now` from `pg_stat_activity` through
+`sync_watermark()`, whose owner (`postgres`) must be a member of
+`pg_read_all_stats` to see other sessions. The local stack grants it; check a
+hosted or self-hosted database with
+`select pg_has_role('postgres', 'pg_read_all_stats', 'usage')`. Without it every
+pull fails (42501) rather than risk skipping rows.
+
 ## Changing the schema
 
 Edit `schemas/`, then let the CLI write the migration. Remote databases only

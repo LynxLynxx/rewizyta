@@ -10,7 +10,8 @@
 --
 -- Foreign keys between synced tables include user_id, so a row can only point
 -- at a parent of the same account (an FK check bypasses RLS). They are checked
--- at commit, so a sync can apply rows in any order. An optional link is cleared
+-- at commit, so rows can be written in any order (sync_push checks them per row,
+-- parents first, so one orphan cannot fail its call). An optional link is cleared
 -- with `set null (<column>)`, never user_id.
 --
 -- Personal-data columns are bytea: pii_encrypt() ciphertext under the user's

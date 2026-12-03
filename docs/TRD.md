@@ -278,7 +278,9 @@ addresses another device.
 
 - The phone is authoritative for the technician's own data. The server keeps a
   copy so that reminders can be sent and so a new phone can restore everything.
-- UUIDs (v4) generated on the phone, so inserts never wait for the server.
+- UUIDs generated on the phone, so inserts never wait for the server: v4, or
+  v5 of `(user id, template_key)` for a default-catalogue row, so two phones
+  seeding one account agree (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows").
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
 - The server adds `server_updated_at`, set by a trigger to `now()` on every
@@ -292,8 +294,9 @@ Each local write appends `outbox(entity, entity_id, op, payload, created_at)`.
 distinction is only for logging). The payload is the full row as its DTO, so
 pushes are idempotent and order-independent within one entity, and a newer
 write to the same row replaces its pending entry instead of queueing a second
-one. Foreign keys on both sides are checked at commit, so neither the push nor
-the pull has to order rows by dependency within a transaction.
+one. Neither the push nor the pull has to order rows by dependency: the phone
+checks foreign keys at commit, and `sync_push` applies tables parents first,
+checking each row's keys as it goes so an orphan is rejected on its own.
 
 ### Push
 
@@ -301,11 +304,15 @@ the pull has to order rows by dependency within a transaction.
 `sync_push(changes jsonb)` RPC and deletes the outbox rows that the server
 acknowledged, by their local `id`. A write during the push replaces the row's
 pending entry with a new one (`upsertSynced`); deleting by `(entity,
-entity_id)` would drop that newer change unsent. The RPC upserts each row with `on conflict (id) do update ... where
-excluded.updated_at > existing.updated_at`, so a stale phone cannot overwrite a
-newer server row. Rows the server rejected (older `updated_at`) come back in the
-response and are applied locally, which resolves the conflict the same way on
-both sides.
+entity_id)` would drop that newer change unsent. The RPC applies a row only
+when its `updated_at` is newer than the server's, so a stale phone cannot
+overwrite a newer server row. A 2xx answer acknowledges every row sent: rows
+that lost (or that the reminder rules refused) come back as `stale`, the
+server's version, and are applied locally without an outbox entry, which
+resolves the conflict the same way on both sides; rows that raised come back
+as `rejected` with their SQLSTATE and stay in the outbox (`attempts`,
+`last_error`) without blocking the rest. The wire contract is in
+`BACKEND_SCHEMA.md`, "Sync support in Postgres".
 
 ### Pull
 
@@ -313,8 +320,11 @@ both sides.
 `sync_state.last_pulled_at` and receives every row of every table with
 `server_updated_at > since`, including soft-deleted ones. Rows are applied with
 the same LWW rule (`incoming.updated_at > local.updated_at`), then `last_pulled_at`
-is set to the server's `now()` returned in the same response. First login on a
-new phone is just a pull with `since = -infinity`.
+is set to the `server_now` returned in the same response. That is not the
+server's clock but the start of the oldest transaction still open, less a
+margin, so a row that was being written during the pull still reaches the next
+one; the overlap is harmless under LWW. First login on a new phone is just a
+pull with `since = null`.
 
 ### Triggers
 

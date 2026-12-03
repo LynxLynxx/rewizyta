@@ -30,6 +30,11 @@
   - [`account_deletions` – audit trail without personal data](#account_deletions--audit-trail-without-personal-data)
 - [Personal data, encryption and retention](#personal-data-encryption-and-retention)
 - [Sync support in Postgres](#sync-support-in-postgres)
+  - [The wire contract](#the-wire-contract)
+  - [`sync_push(changes jsonb) returns jsonb`](#sync_pushchanges-jsonb-returns-jsonb)
+  - [`sync_pull(since timestamptz) returns jsonb`](#sync_pullsince-timestamptz-returns-jsonb)
+  - [Ids of default-catalogue rows](#ids-of-default-catalogue-rows)
+  - [The server's side](#the-servers-side)
 - [Due dates](#due-dates)
 - [Migrations](#migrations)
 
@@ -42,7 +47,7 @@ data; the server keeps a copy for reminders and restore. See
 
 | Rule | Locally (drift) | Remotely (Postgres) |
 |---|---|---|
-| Primary keys are UUID v4 generated on the phone. | `TEXT` | `uuid` |
+| Primary keys are UUIDs generated on the phone: v4, or v5 for a default-catalogue row (see "Ids of default-catalogue rows"). | `TEXT` | `uuid` |
 | Every synced table has `id, user_id, created_at, updated_at, deleted_at`. | same | plus `server_updated_at` set by trigger; `user_id` not null, → `auth.users` on delete cascade |
 | Timestamps are UTC ISO-8601. | `TEXT` (`build.yaml`: `store_date_time_values_as_text`) | `timestamptz` |
 | Calendar dates (visit day, due day) are `YYYY-MM-DD`. | `TEXT` | `date` |
@@ -631,33 +636,206 @@ export and deletion".
 - Trigger `set_server_updated_at()` on every synced table, before insert or
   update: `new.server_updated_at = now()`, whatever the payload says. `now()`
   is the transaction's start, so a row can commit with a stamp older than a
-  pull that ran meanwhile; `sync_pull`'s `server_now` has to allow for
-  transactions still open.
-- `sync_push(changes jsonb) returns jsonb`: for each `{table, rows[]}` upserts
-  with `on conflict (id) do update … where excluded.updated_at > <t>.updated_at`,
-  forces `user_id = auth.uid()` regardless of payload, and returns the rows it
-  rejected as stale so the phone can apply the server's version.
-- `sync_pull(since timestamptz) returns jsonb`: every row of every synced table
-  with `server_updated_at > since` for the caller, including soft-deleted rows,
-  plus `server_now`.
-- `sync_push` rejects ids present in `tombstones` (returned as `purged` so the
-  phone deletes its copy).
-- `sync_push` ignores `client_links` (server-written); `sync_pull` returns it
-  like any other table.
-- For `reminders`, `sync_push` inserts new `manual` rows and applies a change
-  to an existing row only while the server's copy is `pending`; it never takes
-  `provider_message_id`, `sent_at` or `error` from the phone. A refused change
-  comes back like a stale row, so the phone applies the server's version. The
-  grants and `reminders_check_phone_write()` raise on anything else, so
-  `sync_push` filters first rather than relying on them.
-- `profiles` has no `id` and no insert grant: `sync_push` updates the row the
-  sign-up trigger made, by `user_id`.
-- Two keys besides `id` are unique: `visit_items (visit_id, equipment_id)` and
-  `(user_id, template_key)` on `trades` and `service_types`. A row with a new id
-  that collides on one of them (a second phone seeding the catalogue before its
-  first pull, `IMPLEMENTATION_PLAN.md` M1) fails with 23505 unless `sync_push`
-  resolves it, for example by keeping the server's row and returning it.
-- Both run as `security invoker`, so RLS still applies inside them.
+  pull that ran meanwhile; `sync_pull`'s `server_now` allows for transactions
+  still open (see "The server's side"). A server job that changes a synced row
+  (M6's delivery statuses, `paid_until`) bumps `updated_at` too, or the phone's
+  LWW ignores the change.
+- Later (the purge slice, M5): `sync_push` refuses ids present in `tombstones`
+  and returns them as `purged` so the phone deletes its copy; both responses
+  gain the `purged` / tombstone keys, which older builds ignore.
+- With the client portal: `sync_push` ignores `client_links` (server-written);
+  `sync_pull` returns it like any other table.
+
+### The wire contract
+
+Synced tables: profiles, trades, service_types, clients, equipment, appointments, visits,
+visit_items, devices, reminders. A row on the wire is the repository DTO's JSON
+(`packages/rewizyta_repositories/lib/src/**/dto/*_dto.dart`, keys = Postgres column names):
+timestamps ISO-8601 UTC text, calendar dates `YYYY-MM-DD`, money integer grosze, phone E.164,
+enums snake_case text. Personal-data values travel as plain JSON strings and numbers. The server
+encrypts them on push (`pii_encrypt`) and decrypts them on pull (`pii_decrypt`); the phone never
+sees ciphertext. Readers ignore unknown keys, in rows and in the response objects, so the
+purge slice can later add `purged` / tombstone keys without breaking an older build.
+
+### `sync_push(changes jsonb) returns jsonb`
+
+Request: `{"<table>": [<row>, ...], ...}`. Only the tables that have changes are present.
+
+- `user_id` in a row is ignored and forced to `auth.uid()`.
+- Upsert on `id` with last-write-wins: the incoming row is applied only when
+  `incoming.updated_at > existing.updated_at`. An equal `updated_at` is the same write: it is
+  acknowledged and nothing is returned.
+- `profiles` has no `id`. It is keyed by `user_id`, the caller's row is always there (created
+  at sign-up), and it is applied as an UPDATE of the settings columns only, under the same LWW
+  rule. The server-owned columns (`paid_until`, `sms_balance`, `sms_sender_name`, `deleted_at`)
+  are never taken from the phone.
+- `reminders` follow the phone-write rules of slice 1 (`reminders_check_phone_write`): a refused
+  change is filtered out before the trigger would raise, and it comes back as `stale`.
+- Each row is handled on its own: one bad row never fails the call. FKs are deferred to commit,
+  so the rows of one call may arrive in any order, but every parent must be on the server or in
+  the same call.
+
+Response:
+
+```json
+{
+  "stale":    {"<table>": [<server row>, ...]},
+  "rejected": {"<table>": [{"id": "<uuid>", "code": "<sqlstate>", "message": "<text>"}, ...]}
+}
+```
+
+- `stale`: the server's current version of every row that lost LWW or was refused, in the same
+  shape as a pulled row. The phone stores it, without writing an outbox entry.
+- `rejected`: a row that raised (a check or unique violation, a newer enum value, an RLS
+  violation such as an id that belongs to another account). It is NEVER echoed with another
+  user's data.
+- An empty object is valid for each key.
+- Acknowledgement: a 2xx return acknowledges every row the phone sent. Applied and stale rows
+  are done. Rejected rows stay in the outbox with `attempts`/`last_error` and do not block the
+  rest. A non-2xx response or a thrown error acknowledges nothing.
+
+### `sync_pull(since timestamptz) returns jsonb`
+
+Request: `since` is the `server_now` stored from the last successful pull, or null on a phone's
+first pull (everything).
+Response:
+
+```json
+{
+  "server_now": "<ISO-8601 UTC>",
+  "changes":    {"<table>": [<row>, ...]}
+}
+```
+
+- `changes` holds every row of the caller's with `server_updated_at > since`, soft-deleted rows
+  included, personal data decrypted. A `profiles` row carries `user_id` and no `id`.
+- `server_now` must never let a later pull skip a row committed by a transaction that was still
+  open when this pull ran (`server_updated_at` is the writer's transaction start time). The
+  server may hand back an earlier `server_now`. Overlap is harmless, because the phone applies a
+  pulled row only when `incoming.updated_at > local.updated_at`.
+- No paging. A first pull is one response (ceiling: a few MB for a large account; add paging when
+  that is measured to hurt).
+
+Both functions run as `security invoker`, so RLS applies inside them. They are granted to
+`authenticated` only.
+
+### Ids of default-catalogue rows
+
+Decided by the owner on 2026-12-03.
+A trade or service type copied from the default catalogue gets the id
+`UUID v5(namespace = the user's id, name = template_key)`, so two phones that seed the same
+account produce the same ids and converge under LWW. A build with no backend (local mode, no
+user id) keeps random v4 ids. A `(user_id, template_key)` unique violation that still occurs is
+an ordinary `rejected` row.
+
+### The server's side
+
+Built in `supabase/schemas/synced/synced_functions.sql` (M5, 2026-12-03); the
+grants are in `synced_security.sql`, the tests in
+`supabase/tests/database/sync.test.sql`.
+
+**`sync_push`** walks a fixed list of tables, parents first (trades,
+service_types, clients, equipment, appointments, visits, visit_items,
+reminders, devices, profiles); a table name is never taken from the request,
+and an unknown key is ignored. It starts with `set constraints all immediate`,
+so a foreign key is checked at the end of each row's statement rather than at
+commit: a row whose parent is neither on the server nor earlier in the call is
+a `rejected` 23503 on its own, instead of a commit that fails the whole call on
+every retry; this is how the contract's "rows may arrive in any order" holds
+without deferring to commit. It ends with `set constraints all deferred`. Each row runs in its
+own `begin … exception` block (a savepoint):
+
+1. `user_id` is set to `auth.uid()`; a row without `updated_at` is rejected
+   (23502).
+2. The caller's existing row is read and locked (`for no key update`), by `id`,
+   or by `user_id` for `profiles`. RLS hides another account's row, so its id
+   reads as new and the insert fails on the primary key (23505) whatever the
+   pushed `updated_at` is: the answer says nothing about the other row, not
+   even its clock.
+3. Not found: insert. Found and the pushed row is newer: update. Equal: nothing.
+   Older, or a reminder change `reminders_check_phone_write()` would refuse
+   (the server's copy is no longer `pending`, the new status is not `pending`
+   or `cancelled`, or `kind` changes): the server's row goes to `stale`. A new
+   reminder the phone may not create has no server row, so it is `rejected`
+   (42501).
+4. A written row is first encrypted: every `bytea` column of a synced table
+   holds `pii_encrypt` ciphertext, so the value of each one present goes
+   through `pii_encrypt`; `lat`, `lng`, `home_lat` and `home_lng` are checked
+   as `double precision` and stored as its text.
+5. Only the columns present in the row that the caller holds an INSERT or
+   UPDATE grant on are written, never `server_updated_at`. The grants are the
+   list: `profiles` gets its settings and never `paid_until`, `sms_balance`,
+   `sms_sender_name`, `deleted_at` or `created_at`, and `reminders` never its
+   delivery columns. A key the row leaves out keeps the server's value (or the
+   default, for a new row), so a column added later does not break the
+   previous build; an explicit null clears it.
+6. An error rolls back that row only and adds `{id, code, message}` to
+   `rejected`: `id` is the row's `id` as sent (or the caller's user id for
+   `profiles`), `message` is SQLERRM, never the DETAIL that would quote values.
+
+**`sync_pull`** reads the watermark, then all ten tables in one statement, so
+in one snapshot (a push that commits midway cannot hand the phone a child
+without its parent), with `since is null or server_updated_at > since` (RLS
+keeps it to the caller's rows), and returns every table under `changes`, `[]`
+when nothing changed.
+Rows are `to_jsonb` of the stored row through `sync_decrypt(table, row)`: every
+`bytea` column decrypted, the four coordinates as numbers, `server_updated_at`
+left out. `sync_push`'s `stale` rows go through the same function, so they
+have the pulled shape.
+
+**Formats on the wire**, beyond the contract: both functions run with
+`timezone = UTC`, so timestamps (and `server_now`) read
+`2026-12-03T10:00:00.123456+00:00`; `work_start` and `work_end` read `HH:MM:SS`
+and accept `HH:MM`; `reminder_offsets_days` is a JSON array of integers; dates
+are `YYYY-MM-DD`. A first pull sends `{"since": null}`: PostgREST finds no
+`sync_pull` for an empty body (404, PGRST202).
+
+**`server_now`** is `sync_watermark()`: the earliest `xact_start` in
+`pg_stat_activity` for this database, less 5 seconds. A row is stamped with its
+writer's transaction start (`now()`), which is that transaction's `xact_start`.
+Why no later pull skips a row:
+
+- `sync_pull` reads the watermark before any table. It is VOLATILE and refuses
+  anything but read committed (0A000), so the table read takes its snapshot
+  after the watermark.
+- Take a row that the table read cannot see. Its writer W had not committed
+  when that snapshot was taken. If W started after the watermark read, its
+  stamp is later than the pull's own start, which is at or after `server_now`.
+  Otherwise W was open at the watermark read, so its `xact_start` was in
+  `pg_stat_activity` (Postgres clears it only after the commit is visible to
+  new snapshots: `CommitTransaction` in `xact.c` calls
+  `ProcArrayEndTransaction` first) and `server_now` is 5 s before it.
+- Either way the stamp is later than `server_now`, and the next pull (`>`) gets
+  the row.
+- The one gap is inside Postgres: a backend fixes `now()` when a statement
+  arrives and publishes `xact_start` a few instructions later, in
+  `StartTransaction`. The 5 s margin covers it, and a small step back of the
+  server clock.
+- The ceiling: a transaction left open anywhere in the database holds
+  `server_now` back, so pulls overlap until it ends. Overlap is harmless.
+  Prepared transactions would escape the watermark; they are off
+  (`max_prepared_transactions = 0` in the local stack; check a hosted project
+  before relying on it).
+- `pg_stat_activity` shows other sessions' `xact_start` only to members of
+  `pg_read_all_stats`, so `sync_watermark()` is `security definer` (owner
+  `postgres`, which holds it in the local stack; check hosted projects with
+  `select pg_has_role('postgres', 'pg_read_all_stats', 'usage')`) and raises
+  42501 when its owner lacks it, rather than return a time that would skip
+  rows. It reads no user data.
+
+Checked by hand on 2026-12-03 with two sessions: a pull taken while a push was
+still open did not see the pushed client; the next pull from its `server_now`
+returned it, where a cursor at the first pull's own time returned nothing.
+
+**Size.** Measured locally (2026-12-03) as `authenticated` under its 8 s
+`statement_timeout`: a first push of 12,000 rows (1,500 clients with their
+equipment, visits, visit items, appointments and reminders; 3.4 MB) took
+2.5 to 3 s, and the pull of the same account 1.1 s (4.6 MB). A push of up to 2,000
+rows stays well inside the timeout on a slower hosted CPU, so the phone sends a
+larger outbox in batches of that size. Each written row is a savepoint, and past
+64 in one transaction Postgres spills subtransaction ids to `pg_subtrans`,
+which slows other sessions' snapshots while the push runs; lower the batch if
+many accounts push at once.
 
 ## Due dates
 
