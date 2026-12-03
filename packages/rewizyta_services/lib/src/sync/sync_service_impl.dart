@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/reporting/reporting_service.dart';
+import 'package:rewizyta_services/src/sync/sync_api.dart';
+import 'package:rewizyta_services/src/sync/sync_service.dart';
+import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
+
+/// `online` is the connection as the app sees it (`connectivity_plus`), true
+/// when any network is up; a return to true after false starts a run.
+final class SyncServiceImpl(
+  final SyncApi _api,
+  final SyncRepository _repository,
+  final SyncStateRepository _syncState,
+  final TransactionRunner _transaction,
+  final UserSessionObserver _session,
+  final SyncStatusObserver _status,
+  final ReportingService _reporting, {
+  required Stream<bool> online,
+  int batchSize = 500,
+  Duration debounce = const Duration(seconds: 2),
+  Duration firstRetry = const Duration(seconds: 5),
+  Duration maxRetry = const Duration(minutes: 5),
+  DateTime Function()? now,
+}) implements SyncService {
+  final Stream<bool> _online = online;
+  final int _batchSize = batchSize;
+  final Duration _debounce = debounce;
+  final Duration _firstRetry = firstRetry;
+  final Duration _maxRetry = maxRetry;
+  final DateTime Function() _now = now ?? DateTime.timestamp;
+
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  Future<void>? _running;
+  bool _runAgain = false;
+  bool _isDisposed = false;
+  Timer? _writeTimer;
+  Timer? _retryTimer;
+  int _failures = 0;
+  bool _wasOffline = false;
+
+  /// The newest outbox id seen; null until the outbox first reports.
+  int? _newestId;
+
+  @override
+  void init() {
+    _subscriptions
+      ..add(
+        _session.watchSession().listen((session) {
+          if (session == null) {
+            _cancelTimers();
+          } else {
+            unawaited(sync());
+          }
+        }),
+      )
+      ..add(
+        _online.listen((isOnline) {
+          if (!isOnline) {
+            _wasOffline = true;
+          } else if (_wasOffline) {
+            _wasOffline = false;
+            unawaited(sync());
+          }
+        }),
+      )
+      ..add(_repository.watchOutbox().listen(_onOutbox));
+  }
+
+  @override
+  SyncStatus get status => _status.status;
+
+  @override
+  Stream<SyncStatus> watchStatus() => _status.watchStatus();
+
+  @override
+  Future<void> sync() {
+    if (_isDisposed || _session.session == null) return Future.value();
+    final running = _running;
+    if (running != null) {
+      _runAgain = true;
+      return running;
+    }
+    _retryTimer?.cancel();
+    final run = _runUntilSettled();
+    _running = run;
+    return run.whenComplete(() => _running = null);
+  }
+
+  @override
+  Future<void> dispose() async {
+    _isDisposed = true;
+    _cancelTimers();
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    await _running;
+  }
+
+  /// Every write adds an outbox entry with a new id, even one replacing a
+  /// pending entry, so a rising id is a local write. The bookkeeping of a
+  /// failed push changes no id and never triggers a run.
+  void _onOutbox(({int count, int? lastId}) outbox) {
+    _status.status = _status.status.copyWith(pendingCount: outbox.count);
+    final id = outbox.lastId ?? 0;
+    final newest = _newestId;
+    _newestId = math.max(id, newest ?? 0);
+    if (newest == null || id <= newest || _session.session == null) return;
+    _writeTimer?.cancel();
+    _writeTimer = Timer(_debounce, () => unawaited(sync()));
+  }
+
+  Future<void> _runUntilSettled() async {
+    do {
+      _runAgain = false;
+      await _run();
+    } while (_runAgain && !_isDisposed && _session.session != null);
+  }
+
+  Future<void> _run() async {
+    final userId = _session.session?.userId;
+    if (userId == null) return;
+    _status.status = _status.status.copyWith(isSyncing: true);
+    try {
+      await _checkAccount(userId);
+      await _push(userId);
+      await _pull(userId);
+      _failures = 0;
+      _status.status = _status.status.copyWith(
+        isSyncing: false,
+        lastSyncedAt: Optional(_now()),
+        lastError: const Optional.empty(),
+      );
+    } on _SignedOut {
+      _status.status = _status.status.copyWith(isSyncing: false);
+    } on SyncFailedException catch (error) {
+      _status.status = _status.status.copyWith(
+        isSyncing: false,
+        lastError: Optional(error.failure),
+      );
+      _retryLater();
+    } on Object catch (error, st) {
+      // A local fault (the database); the outbox keeps everything.
+      unawaited(_reporting.recordError(error, st, reason: 'sync'));
+      _status.status = _status.status.copyWith(isSyncing: false);
+      _retryLater();
+    }
+  }
+
+  /// The local tables hold one account's rows. The first run records whose;
+  /// a session of another account never pushes them into its own.
+  Future<void> _checkAccount(String userId) async {
+    final owner = await _syncState.read(SyncStateKey.userId);
+    if (owner == null) {
+      await _syncState.write(SyncStateKey.userId, userId);
+    } else if (owner != userId) {
+      _reporting.log('sync refused: the local rows belong to another account');
+      throw const SyncFailedException(SyncFailure.unauthorized);
+    }
+  }
+
+  Future<void> _push(String userId) async {
+    OutboxEntry? after;
+    while (true) {
+      final batch = await _repository.pending(limit: _batchSize, after: after);
+      if (batch.isEmpty) return;
+      after = batch.last;
+      final changes = <String, List<Map<String, dynamic>>>{};
+      for (final entry in batch) {
+        (changes[entry.entity] ??= []).add(entry.payload);
+      }
+      final SyncPushResponse response;
+      try {
+        response = await _api.push(changes);
+      } on SyncFailedException catch (error) {
+        await _repository.recordFailures({for (final entry in batch) entry.id: error.failure.name});
+        rethrow;
+      }
+      _ensureSignedIn(userId);
+      final rejected = {
+        for (final MapEntry(key: table, value: rows) in response.rejected.entries)
+          for (final row in rows) (table, row.id): '${row.code}: ${row.message}',
+      };
+      final skipped = await _transaction.run(() async {
+        final errors = {
+          for (final entry in batch) entry.id: ?rejected[(entry.entity, entry.entityId)],
+        };
+        await _repository.recordFailures(errors);
+        await _repository.acknowledge([
+          for (final entry in batch)
+            if (!errors.containsKey(entry.id)) entry.id,
+        ]);
+        // After the acknowledgement, so only a write made during the push
+        // keeps its row from the server's version.
+        return await _repository.applyStale(response.stale);
+      });
+      _report(skipped);
+    }
+  }
+
+  Future<void> _pull(String userId) async {
+    final since = await _syncState.read(SyncStateKey.lastPulledAt);
+    final response = await _api.pull(since == null ? null : DateTime.parse(since));
+    _ensureSignedIn(userId);
+    final skipped = await _transaction.run(() async {
+      final skipped = await _repository.applyPulled(response.changes);
+      // With the rows, so the cursor never moves past rows not stored.
+      await _syncState.write(
+        SyncStateKey.lastPulledAt,
+        response.serverNow.toUtc().toIso8601String(),
+      );
+      return skipped;
+    });
+    _report(skipped);
+  }
+
+  /// Drops a response that arrives after a sign-out or an account change.
+  void _ensureSignedIn(String userId) {
+    if (_isDisposed || _session.session?.userId != userId) throw const _SignedOut();
+  }
+
+  /// One log line per skipped row (its table, id and error, never its
+  /// values) and one error per batch, so a release that skips rows shows up.
+  void _report(List<SkippedRow> skipped) {
+    if (skipped.isEmpty) return;
+    for (final row in skipped) {
+      _reporting.log('sync skipped ${row.table} ${row.id}: ${row.error}');
+    }
+    unawaited(
+      _reporting.recordError(
+        skipped.first.error,
+        StackTrace.current,
+        reason: 'sync skipped ${skipped.length} rows',
+      ),
+    );
+  }
+
+  /// 5 s, 10 s, 20 s … capped; any trigger runs sooner.
+  void _retryLater() {
+    if (_isDisposed || _session.session == null) return;
+    final delay = _firstRetry * math.pow(2, math.min(_failures, 16));
+    _failures++;
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay < _maxRetry ? delay : _maxRetry, () => unawaited(sync()));
+  }
+
+  void _cancelTimers() {
+    _writeTimer?.cancel();
+    _retryTimer?.cancel();
+  }
+}
+
+/// The session ended or changed while a call was out.
+final class const _SignedOut() implements Exception;

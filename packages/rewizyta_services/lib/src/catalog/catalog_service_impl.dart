@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
@@ -13,7 +14,8 @@ final class CatalogServiceImpl(
   final ServiceTypesRepository _serviceTypes,
   EquipmentRepository equipment,
   VisitsRepository visits,
-  final TransactionRunner _transaction, {
+  final TransactionRunner _transaction,
+  final UserSessionObserver _session, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements CatalogService {
@@ -141,6 +143,15 @@ final class CatalogServiceImpl(
   static int _after(Iterable<int> sortOrders, int defaults) =>
       sortOrders.fold(defaults - 1, math.max) + 1;
 
+  /// A copied default's id: UUID v5 of its `template_key` in the user's id,
+  /// so two phones that seed one account make the same rows and converge
+  /// under last-write-wins (docs/BACKEND_SCHEMA.md, "Ids of default-catalogue
+  /// rows"). Random without a session: a build with no backend.
+  String _defaultId(Enum template) => switch (_session.session) {
+    final session? => _uuid.v5(session.userId, enumToSql(template)),
+    null => _uuid.v4(),
+  };
+
   Future<Trade> _copyTrade(TradeTemplate template, DateTime now) async {
     final existing = await _trades.findByTemplate(template);
     if (existing != null && !existing.isDeleted) {
@@ -149,7 +160,7 @@ final class CatalogServiceImpl(
     final trade =
         existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
         Trade(
-          id: _uuid.v4(),
+          id: _defaultId(template),
           template: template,
           sortOrder: template.index,
           createdAt: now,
@@ -168,7 +179,7 @@ final class CatalogServiceImpl(
     if (existing == null) {
       await _serviceTypes.upsert(
         ServiceType(
-          id: _uuid.v4(),
+          id: _defaultId(template),
           tradeId: tradeId,
           cycleMonths: template.cycleMonths,
           template: template,

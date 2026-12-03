@@ -14,6 +14,7 @@ void main() {
   late MockEquipmentRepository equipment;
   late MockVisitsRepository visits;
   late FakeTransactionRunner transaction;
+  late UserSessionObserverImpl session;
   late CatalogServiceImpl service;
 
   List<Trade> upsertedTrades() => verify(() => trades.upsert(captureAny())).captured.cast<Trade>();
@@ -38,6 +39,7 @@ void main() {
     equipment = MockEquipmentRepository();
     visits = MockVisitsRepository();
     transaction = FakeTransactionRunner();
+    session = UserSessionObserverImpl();
     when(() => trades.find(any())).thenAnswer((_) async => null);
     when(() => trades.findByTemplate(any())).thenAnswer((_) async => null);
     when(() => serviceTypes.findByTemplate(any())).thenAnswer((_) async => null);
@@ -50,11 +52,39 @@ void main() {
       equipment,
       visits,
       transaction,
+      session,
       now: () => now,
     );
   });
 
+  tearDown(() => session.dispose());
+
   group('copyDefaults', () {
+    test('a signed-in copy gets ids derived from the user id and the template key', () async {
+      // Computed outside Dart: uuid5(UUID(user id), template_key).
+      session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
+
+      await service.copyDefaults([TradeTemplate.chimney, TradeTemplate.boiler]);
+
+      final tradeIds = {for (final t in upsertedTrades()) t.template: t.id};
+      final typeIds = {for (final t in upsertedTypes()) t.template: t.id};
+      expect(tradeIds[TradeTemplate.chimney], '1afe87e6-4e46-5a12-b420-b576b7d969a8');
+      expect(tradeIds[TradeTemplate.boiler], '8d6465ce-6e60-5a5e-8cd6-9b6e98e35326');
+      expect(typeIds[ServiceTypeTemplate.chimneyInspection], '5371fcbc-cfea-52b8-be6b-1e5ba933f61c');
+      expect(typeIds[ServiceTypeTemplate.boilerService], '55c9cc74-07e3-5d8b-b562-d7d86583503d');
+    });
+
+    test('without a session the ids are random v4 ones', () async {
+      await service.copyDefaults([TradeTemplate.gas]);
+
+      final id = upsertedTrades().single.id;
+      expect(id[14], '4');
+      final again = CatalogServiceImpl(trades, serviceTypes, equipment, visits, transaction, session);
+      clearInteractions(trades);
+      await again.copyDefaults([TradeTemplate.gas]);
+      expect(upsertedTrades().single.id, isNot(id));
+    });
+
     test('copies the picked trades and their service types in one transaction', () async {
       await service.copyDefaults([TradeTemplate.boiler, TradeTemplate.chimney]);
 

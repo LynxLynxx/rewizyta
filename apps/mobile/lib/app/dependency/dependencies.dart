@@ -131,6 +131,7 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentRepository>(),
         get<VisitsRepository>(),
         get<TransactionRunner>(),
+        get<UserSessionObserver>(),
       ),
     );
     registerLazySingleton<EquipmentService>(

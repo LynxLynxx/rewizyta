@@ -20,6 +20,11 @@ enum SyncRowSkip() {
 
   /// A row whose parent the phone does not hold, because the sync skipped it.
   missingParent,
+
+  /// A row a local constraint refused, e.g. the unique `template_key` of a
+  /// default this phone copied under another id. The database error is not
+  /// kept: its message quotes the row's values.
+  localConflict,
 }
 
 /// Why a sync call failed.

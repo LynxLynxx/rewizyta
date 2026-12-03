@@ -295,7 +295,10 @@ void main() {
       });
 
       expect(skipped.single.id, 't2');
-      expect(skipped.single.error, isA<SqliteException>());
+      expect(
+        skipped.single.error,
+        isA<SyncRowSkippedException>().having((e) => e.reason, 'reason', SyncRowSkip.localConflict),
+      );
       expect(await clients.find('c1'), isNotNull);
     });
 

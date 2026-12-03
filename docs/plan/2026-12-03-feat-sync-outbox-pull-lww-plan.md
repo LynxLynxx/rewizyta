@@ -255,7 +255,7 @@ abstract interface class SyncService() {
 
 ### Phase 2: Services
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** `SyncApi`, responses, `NoopSyncApi`, `SyncStatusObserver`, `SyncService`; v5 ids in `CatalogServiceImpl`, with the one-line `dependencies.dart` change that passes it the `UserSessionObserver`, so the app still builds.
 - **Files touched:** `apps/mobile/lib/app/dependency/dependencies.dart`, `packages/rewizyta_services/lib/rewizyta_services.dart`, `packages/rewizyta_services/lib/src/sync/*`, `packages/rewizyta_services/lib/src/catalog/catalog_service_impl.dart`, `packages/rewizyta_services/test/sync_service_impl_test.dart`, `packages/rewizyta_services/test/sync_status_observer_impl_test.dart`, `packages/rewizyta_services/test/sync_api_test.dart`, `packages/rewizyta_services/test/catalog_service_impl_test.dart`, `packages/rewizyta_services/test/helpers/mocks.dart`
 - **Acceptance criteria:** service tests cover push then pull, rejected rows recorded and the rest acknowledged, stale applied, a failed call recorded with backoff and retry, single flight with one more run, cursor stored, skipped rows reported, the three triggers, sign-out stopping them, a response after sign-out dropped, another account's session refused; v5 ids pinned to a literal UUID; v4 without a session.

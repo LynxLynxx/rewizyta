@@ -314,10 +314,16 @@ final class _SyncedTable<T extends Table, D>(
         // first, and the cascade would take its children with it.
         await db.into(info).insertOnConflictUpdate(row.row);
         written.add((table, row.key));
-      } on Exception catch (error) {
+      } on Exception {
         // A local constraint, e.g. the unique template_key of a default the
         // phone copied with another id.
-        skipped.add(SkippedRow(table: table, id: row.key, error: error));
+        skipped.add(
+          SkippedRow(
+            table: table,
+            id: row.key,
+            error: SyncRowSkippedException(table, SyncRowSkip.localConflict),
+          ),
+        );
       }
     }
     return skipped;
