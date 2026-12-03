@@ -273,12 +273,27 @@ Travel distance and time between stops are computed on read from
 
 | Column | Type | Notes |
 |---|---|---|
-| (std) | | `id` is a UUID minted on the phone on first run (`sync_state.device_id`). |
+| (std) | | `id` is `UUID v5(namespace = user_id, name = sync_state.device_id)`, see below. |
 | `platform` | `text` | `android`, `ios`. |
 | `push_token` | `text` | From `PushNotificationsService.getToken()`; rotated on refresh. |
-| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. |
-| `app_version` | `text` | |
-| `last_seen_at` | `timestamptz` | Updated on every sync. |
+| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. Not written yet: the FCM adapter (M7) sets it. |
+| `app_version` | `text` | Not written yet. |
+| `last_seen_at` | `timestamptz` | Not written yet. |
+
+One row per phone and account. `sync_state.device_id` is a UUID v4 the phone
+mints on first use; the row id is its UUID v5 in the user's id
+(`DevicesService`), so it stays the same across restarts, and a second account
+signed in on the same phone gets its own row instead of a primary-key clash.
+While signed in, the phone writes the row when it has no live row with the
+current token: at sign-in, on a token refresh, never on a start with nothing
+new. Nothing is written for a session of another account than
+`sync_state.user_id` (the sync refuses that session too).
+
+Sign-out writes nothing. A soft delete could not reach the server: the sync
+needs a session of the same account, and that account's return restores the
+row first. Until the sign-out slice deletes the token at the vendor
+(`deleteToken()`) or wipes the phone, the server keeps the row live while the
+phone is signed out or used by another account.
 
 Only edge functions read tokens; the app never addresses another device.
 

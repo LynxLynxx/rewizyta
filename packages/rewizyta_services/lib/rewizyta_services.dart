@@ -28,6 +28,8 @@ export 'src/client/clients_service.dart';
 export 'src/client/clients_service_impl.dart';
 export 'src/contacts/contacts_service.dart';
 export 'src/contacts/noop_contacts_service.dart';
+export 'src/device/devices_service.dart';
+export 'src/device/devices_service_impl.dart';
 export 'src/equipment/equipment_service.dart';
 export 'src/equipment/equipment_service_impl.dart';
 export 'src/geocoding/geocoding_service.dart';

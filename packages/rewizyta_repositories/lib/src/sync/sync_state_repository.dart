@@ -4,7 +4,8 @@ enum SyncStateKey() {
   lastPulledAt,
   lastPushAt,
 
-  /// This phone's id, minted on first run; also the `devices` row id.
+  /// This phone's id, minted by `DevicesService` on first use; the `devices`
+  /// row id is UUID v5 of it in the user's id.
   deviceId,
 
   /// The account whose rows this phone syncs, stored by the first run. A
