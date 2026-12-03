@@ -145,7 +145,9 @@ void main() {
     );
 
     final buttons = [
-      ...tester.widgetList<ButtonStyleButton>(find.byWidgetPredicate((w) => w is ButtonStyleButton)),
+      ...tester.widgetList<ButtonStyleButton>(
+        find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      ),
     ];
     expect(buttons, hasLength(3));
     expect(buttons.map((b) => b.onPressed), everyElement(isNull));

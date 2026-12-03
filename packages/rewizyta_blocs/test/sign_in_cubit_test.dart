@@ -225,7 +225,10 @@ void main() {
       expect: () => const <SignInState>[],
       verify: (_) {
         verifyNever(
-          () => authService.signIn(email: any(named: 'email'), password: any(named: 'password')),
+          () => authService.signIn(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
         );
         verifyNever(() => authService.resendSignUpCode(any()));
       },
