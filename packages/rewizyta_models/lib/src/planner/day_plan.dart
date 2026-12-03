@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/src/appointment/appointment.dart';
 import 'package:rewizyta_models/src/client/client.dart';
@@ -43,6 +45,15 @@ final class const DayPlan({
   /// the first); null when either end has no coordinates.
   double? legKm(int index) =>
       _km(index == 0 ? settings.home : stops[index - 1].location, stops[index].location);
+
+  /// Estimated driving minutes of [legKm] at the travel speed, rounded but at
+  /// least 1 for any distance (0 only for the same place); null when the leg
+  /// is unknown.
+  int? legMinutes(int index) => switch (legKm(index)) {
+    final km? when km > 0 => max(1, (km * 60 / settings.travelSpeedKmh).round()),
+    final _? => 0,
+    null => null,
+  };
 
   /// The known legs plus the way home from the last stop.
   double get totalKm => [

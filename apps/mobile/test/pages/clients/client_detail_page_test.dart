@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
+import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -108,6 +109,84 @@ void main() {
     expect(find.text('NOTATKA'), findsNothing);
     expect(find.text('Zadzwoń'), findsNothing);
     expect(find.text('SMS'), findsNothing);
+  });
+
+  testWidgets('Dojazd opens the sheet with the address, also without a phone', (tester) async {
+    when(() => cubit.state).thenReturn(
+      const ClientDetailState(
+        client: ClientDetailViewModel(
+          id: 'c1',
+          name: 'Jan',
+          phone: null,
+          phoneLabel: null,
+          addressLabel: 'ul. Polna 3, 37-100 Łańcut',
+          note: null,
+        ),
+      ),
+    );
+
+    await tester.pumpApp(subject());
+    expect(find.text('Zadzwoń'), findsNothing);
+    await tester.tap(find.text('Dojazd'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DirectionsSheet), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DirectionsSheet),
+        matching: find.text('ul. Polna 3, 37-100 Łańcut'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('Zadzwoń, SMS and Dojazd fit a phone at ${scale}x text', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(360, 640)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      when(() => cubit.state).thenReturn(
+        const ClientDetailState(
+          client: ClientDetailViewModel(
+            id: 'c1',
+            name: 'Jan',
+            phone: '+48601234567',
+            phoneLabel: '601 234 567',
+            addressLabel: 'ul. Polna 3, 37-100 Łańcut',
+            note: null,
+          ),
+        ),
+      );
+
+      await tester.pumpApp(
+        MediaQuery(
+          data: MediaQueryData(size: const Size(360, 640), textScaler: TextScaler.linear(scale)),
+          child: subject(),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      if (scale == 1) {
+        // A label that wraps would make its button taller than the others.
+        final heights = {
+          for (final label in ['Zadzwoń', 'SMS', 'Dojazd', 'Umów termin'])
+            tester.getSize(find.widgetWithText(OutlinedButton, label)).height,
+        };
+        expect(heights, hasLength(1));
+      }
+    });
+  }
+
+  testWidgets('has no Dojazd without an address', (tester) async {
+    when(() => cubit.state).thenReturn(_withPhone);
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Zadzwoń'), findsOneWidget);
+    expect(find.text('Dojazd'), findsNothing);
   });
 
   testWidgets('Zadzwoń and SMS hand the number to the system apps', (tester) async {

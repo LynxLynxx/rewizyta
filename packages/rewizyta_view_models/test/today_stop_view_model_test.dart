@@ -76,17 +76,47 @@ void main() {
     expect(statusOf(AppointmentStatus.noShow), TodayStopStatus.noShow);
   });
 
-  test('carries the leg km and labels it when known', () {
-    TodayStopViewModel build(double? legKm) => TodayStopViewModel.fromDomain(
+  test('carries the leg and labels it with the km and minutes when known', () {
+    TodayStopViewModel build(double? legKm, int? legMinutes) => TodayStopViewModel.fromDomain(
       stop(),
       equipment: const [],
       serviceTypes: const [],
       legKm: legKm,
+      legMinutes: legMinutes,
     );
 
-    expect(build(3.24).legKm, 3.24);
-    expect(build(3.24).legLabel(l10n), '3,2 km');
-    expect(build(null).legLabel(l10n), isNull);
+    expect((build(3.24, 5).legKm, build(3.24, 5).legMinutes), (3.24, 5));
+    expect(build(3.24, 5).legLabel(l10n), '~3,2 km, ~5 min');
+    expect(build(3.24, 5).legSpokenLabel(l10n), 'około 3,2 km, około 5 min');
+    for (final (km, minutes) in [(null, null), (3.24, null), (null, 5)]) {
+      expect(build(km, minutes).legLabel(l10n), isNull);
+      expect(build(km, minutes).legSpokenLabel(l10n), isNull);
+    }
+  });
+
+  test('the address is what Dojazd hands to maps, null without one', () {
+    final located = DayStop(
+      appointment: stop().appointment,
+      client: Client(
+        id: 'c1',
+        name: 'Jan',
+        addressLine: 'ul. Polna 3',
+        postalCode: '37-100',
+        town: 'Łańcut',
+        note: 'pies',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    expect(
+      TodayStopViewModel.fromDomain(located, equipment: const [], serviceTypes: const []).address,
+      'ul. Polna 3, 37-100 Łańcut',
+    );
+    expect(
+      TodayStopViewModel.fromDomain(stop(), equipment: const [], serviceTypes: const []).address,
+      isNull,
+    );
   });
 
   test('the subtitle drops what is unknown', () {

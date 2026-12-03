@@ -11,6 +11,8 @@ class MockAppointmentsService() extends Mock implements AppointmentsService;
 
 class MockDayPlanService() extends Mock implements DayPlanService;
 
+class MockClientsService() extends Mock implements ClientsService;
+
 void main() {
   final created = DateTime.utc(2026, 11);
   // Thursday 12 November 2026, 10:00 local.
@@ -19,8 +21,11 @@ void main() {
 
   late MockAppointmentsService appointments;
   late MockDayPlanService dayPlans;
+  late MockClientsService clients;
   late StreamController<Appointment?> open;
   late StreamController<List<DayPlan>> plans;
+  late StreamController<Client> client;
+  late StreamController<List<DayPlan>> window;
   late BookingCubit cubit;
 
   DateTime at(int day, int hour) => DateTime(2026, 11, day, hour).toUtc();
@@ -34,9 +39,42 @@ void main() {
     updatedAt: created,
   );
 
-  DayStop stop(Appointment appointment) => DayStop(
+  DayStop stop(Appointment appointment, {double? lng}) => DayStop(
     appointment: appointment,
-    client: Client(id: appointment.clientId, name: 'X', createdAt: created, updatedAt: created),
+    client: Client(
+      id: appointment.clientId,
+      name: 'X',
+      lat: lng == null ? null : 0,
+      lng: lng,
+      createdAt: created,
+      updatedAt: created,
+    ),
+  );
+
+  Client located({double? lng = 0}) => Client(
+    id: 'c1',
+    name: 'Jan',
+    lat: lng == null ? null : 0,
+    lng: lng,
+    createdAt: created,
+    updatedAt: created,
+  );
+
+  /// Fourteen plans from 12 November, each stop on its day at [lng] (0.1° is
+  /// about 14.5 road km from the client at 0, 0).
+  List<DayPlan> fortnight(Map<int, List<(Appointment, double)>> stops) => [
+    for (var i = 0; i < 14; i++)
+      DayPlan.of([
+        for (final (a, lng) in stops[i] ?? const <(Appointment, double)>[]) stop(a, lng: lng),
+      ], const PlannerSettings()),
+  ];
+
+  Appointment other(String id, DateTime startsAt) => Appointment(
+    id: id,
+    clientId: 'c-$id',
+    startsAt: startsAt,
+    createdAt: created,
+    updatedAt: created,
   );
 
   /// Seven plans from 12 November; [stops] by day offset.
@@ -49,6 +87,18 @@ void main() {
   ];
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+  /// Stubs the picker week from [start] and returns its stream.
+  StreamController<List<DayPlan>> stubWeek(DateTime start) {
+    final controller = StreamController<List<DayPlan>>.broadcast();
+    addTearDown(controller.close);
+    when(() => dayPlans.watchDays(start, 7)).thenAnswer((_) => controller.stream);
+    return controller;
+  }
+
+  List<DayPlan> emptyWeek() => [
+    for (var i = 0; i < 7; i++) DayPlan.of(const [], const PlannerSettings()),
+  ];
 
   /// Inits the cubit and delivers the open booking and the week.
   Future<void> load({Appointment? booking, List<DayPlan>? days}) async {
@@ -63,17 +113,24 @@ void main() {
   setUp(() {
     appointments = MockAppointmentsService();
     dayPlans = MockDayPlanService();
+    clients = MockClientsService();
     open = StreamController<Appointment?>.broadcast();
     plans = StreamController<List<DayPlan>>.broadcast();
+    client = StreamController<Client>.broadcast();
+    window = StreamController<List<DayPlan>>.broadcast();
     when(() => appointments.watchOpenBooking('c1')).thenAnswer((_) => open.stream);
     when(() => dayPlans.watchDays(firstDay, 7)).thenAnswer((_) => plans.stream);
-    cubit = BookingCubit(appointments, dayPlans, now: () => now);
+    when(() => dayPlans.watchDays(firstDay, 14)).thenAnswer((_) => window.stream);
+    when(() => clients.watchClient('c1')).thenAnswer((_) => client.stream);
+    cubit = BookingCubit(appointments, dayPlans, clients, now: () => now);
   });
 
   tearDown(() async {
     await cubit.close();
     await open.close();
     await plans.close();
+    await client.close();
+    await window.close();
   });
 
   test('stays loading until the booking and the week have arrived', () async {
@@ -192,19 +249,17 @@ void main() {
 
   test('the week arrows move by seven days and stop at today', () async {
     final nextStart = DateTime(2026, 11, 19);
-    final next = StreamController<List<DayPlan>>.broadcast();
-    addTearDown(next.close);
-    when(() => dayPlans.watchDays(nextStart, 7)).thenAnswer((_) => next.stream);
+    final next = stubWeek(nextStart);
     await load();
 
     cubit.previousWeek();
     verifyNever(() => dayPlans.watchDays(DateTime(2026, 11, 5), 7));
 
+    final before = cubit.state;
     cubit.nextWeek();
-    expect(cubit.state.isLoading, isTrue);
-    next.add([
-      for (var i = 0; i < 7; i++) DayPlan.of(const [], const PlannerSettings()),
-    ]);
+    // The old week stays on screen until the new one arrives.
+    expect(cubit.state, before);
+    next.add(emptyWeek());
     await settle();
 
     expect(cubit.state.days.first.date, nextStart);
@@ -217,6 +272,233 @@ void main() {
     await settle();
     expect(cubit.state.days.first.date, firstDay);
     expect(cubit.state.canGoBack, isFalse);
+  });
+
+  test('while a new week loads nothing can be picked or booked', () async {
+    stubWeek(DateTime(2026, 11, 19));
+    await load();
+    cubit
+      ..selectSlot(at(12, 12))
+      ..nextWeek()
+      ..selectSlot(at(12, 13))
+      ..selectDay(2);
+    await cubit.book();
+
+    expect(cubit.state.isLoading, isFalse);
+    verifyNever(
+      () => appointments.book(
+        clientId: any(named: 'clientId'),
+        startsAt: any(named: 'startsAt'),
+        isTimeFixed: any(named: 'isTimeFixed'),
+      ),
+    );
+  });
+
+  group('proposals', () {
+    test('the sheet opens without them and they follow, nearest first', () async {
+      await load();
+
+      expect(cubit.state.isLoading, isFalse);
+      expect(cubit.state.proposals, isEmpty);
+
+      client.add(located());
+      window.add(
+        fortnight({
+          3: [(other('far', at(15, 9)), 0.3)],
+          9: [(other('near', at(21, 9)), 0.1)],
+        }),
+      );
+      await settle();
+
+      expect(cubit.state.proposals.map((p) => p.date), [
+        DateTime(2026, 11, 21),
+        DateTime(2026, 11, 15),
+      ]);
+      expect(cubit.state.proposals.first.km, closeTo(14.455, 0.001));
+      verify(() => dayPlans.watchDays(firstDay, 14)).called(1);
+    });
+
+    test('neither the client nor the fortnight lets the sheet open early', () async {
+      cubit.init('c1');
+      client.add(located());
+      window.add(
+        fortnight({
+          1: [(other('a', at(13, 9)), 0.1)],
+        }),
+      );
+      await settle();
+      expect(cubit.state.isLoading, isTrue);
+
+      plans.add(week());
+      await settle();
+      expect(cubit.state.isLoading, isTrue);
+
+      open.add(null);
+      await settle();
+      expect(cubit.state.isLoading, isFalse);
+      expect(cubit.state.proposals, hasLength(1));
+    });
+
+    test('stay empty until both the client and the fortnight have arrived', () async {
+      await load();
+      client.add(located());
+      await settle();
+      expect(cubit.state.proposals, isEmpty);
+
+      window.add(
+        fortnight({
+          1: [(other('a', at(13, 9)), 0.1)],
+        }),
+      );
+      await settle();
+      expect(cubit.state.proposals, hasLength(1));
+    });
+
+    test('only the fortnight is not enough either', () async {
+      await load();
+      window.add(
+        fortnight({
+          1: [(other('a', at(13, 9)), 0.1)],
+        }),
+      );
+      await settle();
+
+      expect(cubit.state.proposals, isEmpty);
+    });
+
+    for (final (name, stream) in [
+      ('client', () => client),
+      ('fortnight', () => window),
+    ]) {
+      test('an error on the $name stream goes to the error channel', () async {
+        await load();
+        final errors = <Object>[];
+        final sub = cubit.errorStream.listen(errors.add);
+
+        stream().addError(const ClientNotFoundException('c1'));
+        await settle();
+
+        expect(errors.single, isA<LocalizedClientNotFoundException>());
+        await sub.cancel();
+      });
+    }
+
+    test('a client without coordinates gets none', () async {
+      await load();
+      client.add(located(lng: null));
+      window.add(
+        fortnight({
+          1: [(other('a', at(13, 9)), 0.1)],
+        }),
+      );
+      await settle();
+
+      expect(cubit.state.proposals, isEmpty);
+    });
+
+    test("rescheduling leaves the client's own booking out", () async {
+      final own = appointment('own', at(13, 9));
+      await load(booking: own);
+      client.add(located());
+      window.add(
+        fortnight({
+          1: [(own, 0)],
+          2: [(other('b', at(14, 9)), 0.2)],
+        }),
+      );
+      await settle();
+
+      expect(cubit.state.proposals.map((p) => p.date), [DateTime(2026, 11, 14)]);
+    });
+  });
+
+  group('selectDate', () {
+    final nextStart = DateTime(2026, 11, 19);
+
+    test('selects a day of the shown week without moving it', () async {
+      await load();
+      cubit
+        ..selectSlot(at(12, 12))
+        ..selectDate(DateTime(2026, 11, 15));
+
+      expect(cubit.state.selectedDay, 3);
+      expect(cubit.state.selectedSlot, isNull);
+      verify(() => dayPlans.watchDays(firstDay, 7)).called(1);
+    });
+
+    test('today plus six is the last day of the first week', () async {
+      await load();
+
+      cubit.selectDate(DateTime(2026, 11, 18));
+
+      expect(cubit.state.selectedDay, 6);
+      expect(cubit.state.days.first.date, firstDay);
+      verify(() => dayPlans.watchDays(firstDay, 7)).called(1);
+    });
+
+    for (final (offset, index) in [(7, 0), (9, 2), (13, 6)]) {
+      test('today plus $offset is day $index of the second week', () async {
+        final next = stubWeek(nextStart);
+        await load();
+
+        cubit.selectDate(DateTime(2026, 11, 12 + offset));
+        next.add(emptyWeek());
+        await settle();
+
+        expect(cubit.state.days.first.date, nextStart);
+        expect(cubit.state.selectedDay, index);
+        expect(cubit.state.canGoBack, isTrue);
+      });
+    }
+
+    test('from the second week, a day of the first moves back to it', () async {
+      final next = stubWeek(nextStart);
+      await load();
+      cubit.nextWeek();
+      next.add(emptyWeek());
+      await settle();
+
+      cubit.selectDate(DateTime(2026, 11, 14));
+      plans.add(week());
+      await settle();
+
+      expect(cubit.state.days.first.date, firstDay);
+      expect(cubit.state.selectedDay, 2);
+      expect(cubit.state.canGoBack, isFalse);
+    });
+
+    test('the proposals stay while the week of a proposed day loads', () async {
+      final next = stubWeek(nextStart);
+      await load();
+      client.add(located());
+      window.add(
+        fortnight({
+          9: [(other('near', at(21, 9)), 0.1)],
+        }),
+      );
+      await settle();
+      final proposals = cubit.state.proposals;
+      expect(proposals, hasLength(1));
+
+      cubit.selectDate(proposals.single.date);
+      expect(cubit.state.isLoading, isFalse);
+      expect(cubit.state.proposals, proposals);
+
+      next.add(emptyWeek());
+      await settle();
+      expect(cubit.state.selectedDay, 2);
+      expect(cubit.state.proposals, proposals);
+    });
+
+    test('ignores a day before today', () async {
+      await load();
+      final before = cubit.state;
+
+      cubit.selectDate(DateTime(2026, 11, 10));
+
+      expect(cubit.state, before);
+      verifyNever(() => dayPlans.watchDays(DateTime(2026, 11, 5), 7));
+    });
   });
 
   group('book', () {

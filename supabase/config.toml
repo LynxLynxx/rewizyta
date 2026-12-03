@@ -421,6 +421,15 @@ verify_jwt = false
 [functions.waitlist-unsubscribe]
 verify_jwt = false
 
+# Called by the app with the user's session. The gateway's check stays on, but
+# it also passes the legacy anon and service-role JWTs and a bare `apikey`, so
+# each function verifies the user itself (functions/_shared/auth.ts).
+[functions.export-account]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

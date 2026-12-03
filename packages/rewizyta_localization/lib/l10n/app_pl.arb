@@ -50,7 +50,7 @@
   },
   "clientLaunchFailed": "Nie udało się otworzyć aplikacji telefonu.",
   "@clientLaunchFailed": {
-    "description": "Snackbar when the phone has no app for calls or text messages (a tablet, for one)."
+    "description": "Snackbar when no app on the phone takes a call, a text message or a maps address (a tablet without telephony, for one)."
   },
   "clientEdit": "Edytuj",
   "@clientEdit": {
@@ -355,7 +355,7 @@
   },
   "todayKm": "{km} km",
   "@todayKm": {
-    "description": "Estimated road km on Dziś, one decimal with a comma ('3,2'): on a planned row, from the stop before it; in a Tydzień card's header after the visit count ('2 wiz. · 7,4 km').",
+    "description": "Estimated road km on Dziś, one decimal with a comma ('3,2'): in a Tydzień card's header after the visit count ('2 wiz. · 7,4 km').",
     "placeholders": {
       "km": {
         "type": "String"
@@ -881,5 +881,73 @@
         "type": "int"
       }
     }
+  },
+  "todayLeg": "~{km} km, ~{minutes} min",
+  "@todayLeg": {
+    "description": "On a planned row of Dziś: the estimated road km and driving minutes from the stop before it; {km} has one decimal with a comma ('3,2').",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "todayLegSpoken": "około {km} km, około {minutes} min",
+  "@todayLegSpoken": {
+    "description": "What a screen reader says for a row's '~3,2 km, ~5 min', so the tildes are not read out; {km} has one decimal with a comma.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "bookingProposals": "Proponowane",
+  "@bookingProposals": {
+    "description": "Section label (shown upper case) above the proposed days on the booking sheet: days in the next two weeks with a free hour and stops near the client."
+  },
+  "bookingProposal": "{day} · {km} km",
+  "@bookingProposal": {
+    "description": "A proposed day on the booking sheet; {day} is like 'śr 10.12', {km} the road km to that day's nearest stop, one decimal with a comma ('2,4').",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "bookingProposalSpoken": "{day}, {km} km",
+  "@bookingProposalSpoken": {
+    "description": "What a screen reader says for a proposed day on the booking sheet; {day} is like 'środa 09.12', {km} like '2,4'.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "directions": "Dojazd",
+  "@directions": {
+    "description": "Button on Dziś's next-stop card and on the client card, and title of the sheet it opens, for getting to the client's address."
+  },
+  "directionsOpenMaps": "Otwórz w mapach",
+  "@directionsOpenMaps": {
+    "description": "Dojazd sheet: hands the client's address to the phone's maps app."
+  },
+  "directionsCopyAddress": "Kopiuj adres",
+  "@directionsCopyAddress": {
+    "description": "Dojazd sheet: copies the client's address to the clipboard."
+  },
+  "directionsAddressCopied": "Skopiowano adres.",
+  "@directionsAddressCopied": {
+    "description": "Snackbar after 'Kopiuj adres'."
   }
 }
