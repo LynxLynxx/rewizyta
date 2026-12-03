@@ -289,8 +289,8 @@ a token refresh, never on a start with nothing new. Nothing is written for a
 session of another account than `sync_state.user_id` (the sync refuses that
 session too), so a second account gets its row only once the phone belongs to
 it (after a wipe; see the wipe-or-refuse task), at its next session event,
-token refresh or start. A wipe should keep `device_id`, or a returning account gets a second
-row while the first stays live.
+token refresh or start. A wipe should keep `device_id`, or a returning
+account gets a second row while the first stays live.
 
 Sign-out writes nothing. A soft delete could not reach the server: the sync
 needs a session of the same account, and that account's return restores the
