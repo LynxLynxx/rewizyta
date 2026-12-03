@@ -1,11 +1,14 @@
 /// Keys of the local `app_settings` table, stored in snake_case. Device
-/// preferences survive another account signing in; the account's progress
-/// ([onboardingDone], [contactsImportDone]) goes with its data
-/// (`SyncRepository.wipe`).
+/// preferences survive another account signing in; the keys in
+/// [accountScoped] go with the account's data (`SyncRepository.wipe`).
 enum AppSettingKey() {
   onboardingDone,
   themeMode,
-  contactsImportDone,
+  contactsImportDone;
+
+  /// The account's progress, not the device's: a new key that belongs to
+  /// the account goes here.
+  static const accountScoped = [onboardingDone, contactsImportDone];
 }
 
 /// Preferences of this phone. Local only: never synced, so a new phone starts

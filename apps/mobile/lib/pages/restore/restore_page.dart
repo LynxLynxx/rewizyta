@@ -78,14 +78,24 @@ class _RestoreViewState() extends State<RestoreView> {
             children: [
               Text(l10n.appTitle, style: context.textTheme.titleMedium),
               const SizedBox(height: AppSpacing.lg),
-              // Announced when the state changes: a failure, the question.
+              // Announced when the state changes, the reason and the count
+              // with it: a failure, another failure, the question.
               Semantics(
-                header: true,
                 liveRegion: true,
-                child: Text(title, style: context.textTheme.headlineSmall),
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(title, style: context.textTheme.headlineSmall),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(lead),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(lead),
               const SizedBox(height: AppSpacing.lg),
               switch (state) {
                 RestoreRunning() => Center(

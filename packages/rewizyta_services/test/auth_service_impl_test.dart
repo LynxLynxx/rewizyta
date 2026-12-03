@@ -257,7 +257,7 @@ void main() {
     );
   });
 
-  test('signOut ends the session at once, before the server hears of it', () async {
+  test('signOut signs out through the API and clears the session', () async {
     when(() => api.currentSession).thenReturn(user);
     when(api.signOut).thenAnswer((_) async {});
     service.init();

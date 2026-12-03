@@ -35,6 +35,7 @@ void main() {
   late StreamController<bool> online;
   late StreamController<({int count, int? lastId})> outbox;
   late SyncServiceImpl service;
+  bool? wipedInTransaction;
 
   setUpAll(() {
     registerFallbackValue(<String, List<Map<String, dynamic>>>{});
@@ -96,8 +97,9 @@ void main() {
     when(() => repository.recordFailures(any())).thenAnswer((_) async {});
     when(() => repository.applyStale(any())).thenAnswer((_) async => nothingApplied);
     when(() => repository.applyPulled(any())).thenAnswer((_) async => nothingApplied);
+    wipedInTransaction = null;
     when(() => repository.wipe()).thenAnswer((_) async {
-      expect(transaction.isRunning, isTrue);
+      wipedInTransaction = transaction.isRunning;
       syncState.values.clear();
     });
     when(() => api.push(any())).thenAnswer((_) async => const SyncPushResponse());
@@ -566,9 +568,43 @@ void main() {
       await service.sync();
 
       verify(() => repository.wipe()).called(1);
+      expect(wipedInTransaction, isTrue);
       expect(syncState.inTransaction[SyncStateKey.userId], isTrue);
       expect(syncState.values[SyncStateKey.userId], 'user-1');
       verify(() => api.pull(null)).called(1);
+      expect(service.isRestored, isTrue);
+    });
+
+    test('a failed first pull leaves the phone unrestored', () async {
+      session.session = user;
+      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+
+      await service.sync();
+
+      expect(service.isRestored, isFalse);
+      expect(service.status.lastError, SyncFailure.offline);
+    });
+
+    test('a wipe forgets the previous account before the pull lands', () async {
+      syncState.values[SyncStateKey.userId] = 'user-0';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-02T10:00:00.000Z';
+      await service.init();
+      final pull = Completer<SyncPullResponse>();
+      when(() => api.pull(any())).thenAnswer((_) => pull.future);
+
+      session.session = user;
+      await pumpEventQueue();
+      expect(service.status.restoredUserId, isNull);
+      // "Wyloguj" mid-pull, then the previous account again: its data is gone.
+      session.session = const UserSession(userId: 'user-0');
+      expect(service.isRestored, isFalse);
+
+      // user-1's pull is dropped; user-0 is wiped in and restored from the
+      // server like any other account.
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await pumpEventQueue();
+      verify(() => repository.wipe()).called(2);
+      verify(() => api.pull(null)).called(2);
       expect(service.isRestored, isTrue);
     });
 

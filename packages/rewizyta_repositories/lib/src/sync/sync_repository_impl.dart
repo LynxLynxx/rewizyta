@@ -193,10 +193,10 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
     // SyncService has seen and a write still starts a run.
     await _db.delete(_db.outbox).go();
     await _db.delete(_db.syncState).go();
-    final accountKeys = [AppSettingKey.onboardingDone, AppSettingKey.contactsImportDone];
-    await (_db.delete(
-      _db.appSettings,
-    )..where((s) => s.key.isIn([for (final key in accountKeys) enumToSql(key)]))).go();
+    await (_db.delete(_db.appSettings)..where(
+          (s) => s.key.isIn([for (final key in AppSettingKey.accountScoped) enumToSql(key)]),
+        ))
+        .go();
   });
 
   static int _rank(String entity) {

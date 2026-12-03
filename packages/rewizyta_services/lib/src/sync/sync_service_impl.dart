@@ -71,7 +71,9 @@ final class SyncServiceImpl(
     _subscriptions
       ..add(
         _session.watchSession().listen((session) {
-          // A new session never starts from the previous one's failure.
+          // A new session never starts from the previous one's failure or
+          // its backoff.
+          _failures = 0;
           _status.status = _status.status.copyWith(lastError: const Optional.empty());
           if (session == null) {
             _discardFor = null;

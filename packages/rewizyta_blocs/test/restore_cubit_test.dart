@@ -69,14 +69,19 @@ void main() {
   );
 
   blocTest<RestoreCubit, RestoreState>(
-    'retry does nothing while running or while the confirmation shows',
+    'retry does nothing while running',
     build: build,
-    act: (cubit) async {
-      await cubit.retry();
-      cubit.emit(const RestoreOtherAccount(2));
-      await cubit.retry();
-    },
-    skip: 1,
+    act: (cubit) => cubit.retry(),
+    expect: () => const <RestoreState>[],
+    verify: (_) => verifyNever(syncService.sync),
+  );
+
+  blocTest<RestoreCubit, RestoreState>(
+    'retry does nothing while the confirmation shows (a resume never flickers it)',
+    build: build,
+    seed: () => const RestoreOtherAccount(2),
+    act: (cubit) => cubit.retry(),
+    expect: () => const <RestoreState>[],
     verify: (_) => verifyNever(syncService.sync),
   );
 

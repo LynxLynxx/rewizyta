@@ -377,7 +377,7 @@ Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 syncs, stored by the first sync). A sign-in by another account wipes the
 whole table with the previous account's rows (`SyncRepository.wipe()`), the
 device id included: it named the previous account's `devices` row, so the
-next account's phone mints a new one.
+devices upload must mint a new one when the key is absent.
 
 ### `profiles` on the phone
 
