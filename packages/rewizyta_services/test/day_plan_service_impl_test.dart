@@ -141,6 +141,31 @@ void main() {
       ]);
       expect(plans.every((p) => p.settings == settings), isTrue);
     });
+
+    test('plans every day again when a pull changes the profile', () async {
+      final range = (DateTime(2026, 11, 12), DateTime(2026, 11, 14));
+      final stops = StreamController<List<DayStop>>.broadcast();
+      final pulled = StreamController<Profile?>.broadcast();
+      addTearDown(stops.close);
+      addTearDown(pulled.close);
+      when(() => appointments.watchStopsBetween(range.$1, range.$2))
+          .thenAnswer((_) => stops.stream);
+      when(() => profiles.watch()).thenAnswer((_) => pulled.stream);
+      final emissions = <List<DayPlan>>[];
+      final subscription = service.watchDays(day, 2).listen(emissions.add);
+      addTearDown(subscription.cancel);
+
+      stops.add([stop('a', 8)]);
+      pulled.add(null);
+      await pumpEventQueue();
+      pulled.add(profile(slotMinutes: 120));
+      await pumpEventQueue();
+
+      expect(emissions.map((plans) => plans.map((p) => p.settings)), [
+        [const PlannerSettings(), const PlannerSettings()],
+        [const PlannerSettings(slotMinutes: 120), const PlannerSettings(slotMinutes: 120)],
+      ]);
+    });
   });
 
   group('optimiseDay', () {
@@ -159,17 +184,25 @@ void main() {
     });
 
     test("starts from the earliest located stop without the profile's home", () async {
-      bool? inTransaction;
-      when(() => profiles.watch()).thenAnswer((_) {
-        inTransaction = transaction.isRunning;
-        return Stream.value(profile());
-      });
+      when(() => profiles.watch()).thenAnswer((_) => Stream.value(profile()));
       stubDay([stop('A', 8, lng: 0.3), stop('B', 10, lng: 0.1), stop('C', 11, lng: 0.2)]);
 
       await service.optimiseDay(day);
 
-      expect(inTransaction, isFalse);
       expect(upserted(), [('A', 0, now), ('C', 1, now), ('B', 2, now)]);
+    });
+
+    test('reads the profile before the transaction opens', () async {
+      bool? inTransaction;
+      when(() => profiles.watch()).thenAnswer((_) {
+        inTransaction = transaction.isRunning;
+        return Stream.value(profile(homeLat: 0, homeLng: 0));
+      });
+      stubDay([stop('A', 8, lng: 0.3), stop('B', 10, lng: 0.1)]);
+
+      await service.optimiseDay(day);
+
+      expect(inTransaction, isFalse);
     });
 
     test('writes only the stops whose position changes', () async {

@@ -162,9 +162,9 @@ void main() {
       verify(() => appointments.upsert(booking)).called(1);
     });
 
-    test('rejects an hour that has passed', () {
-      expect(
-        () => service.book(clientId: 'c', startsAt: now),
+    test('rejects an hour that has passed', () async {
+      await expectLater(
+        service.book(clientId: 'c', startsAt: now),
         throwsA(
           isA<AppointmentValidationException>().having(
             (e) => e.error,
