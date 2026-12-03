@@ -38,6 +38,10 @@ enum SyncFailure() {
   /// The server answered with an error or a response the phone cannot read.
   server,
 
+  /// A fault on the phone (its database): reported, retried, and the outbox
+  /// keeps everything. Never a call failure.
+  local,
+
   /// The phone holds another account's changes that never reached the
   /// server. Nothing syncs until the user discards them or signs out; never a
   /// call failure, so never retried.

@@ -199,9 +199,13 @@ final class SyncServiceImpl(
       );
       _retryLater();
     } on Object catch (error, st) {
-      // A local fault (the database); the outbox keeps everything.
+      // A local fault (the database); the outbox keeps everything. Shown, so
+      // the restore screen says so instead of spinning.
       unawaited(_reporting.recordError(error, st, reason: 'sync'));
-      _status.status = _status.status.copyWith(isSyncing: false);
+      _status.status = _status.status.copyWith(
+        isSyncing: false,
+        lastError: const Optional(SyncFailure.local),
+      );
       _retryLater();
     }
   }

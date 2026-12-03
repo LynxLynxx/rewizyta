@@ -364,7 +364,9 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
-change clears `lastError`. The session is checked
+change clears `lastError` and the backoff. A local fault (the database) is
+reported, retried like a failed call and shown as `SyncFailure.local`, so the
+restore screen says so instead of spinning. The session is checked
 again right before each call, so no row goes out under another session. Triggers: a session appearing (app
 start, sign-in); the connection returning (`connectivity_plus`, any network
 up after none); a local write (the newest outbox id rising, 2 s after the

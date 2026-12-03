@@ -869,6 +869,10 @@
   "@syncFailureServer": {
     "description": "Sync failure: the server answered with an error."
   },
+  "syncFailureLocal": "Nie udało się zapisać danych w telefonie. Spróbujemy ponownie za chwilę.",
+  "@syncFailureLocal": {
+    "description": "Sync failure: a fault on the phone (its database); the sync retries on its own."
+  },
   "restoreOtherAccountLead": "{count, plural, one{1 zmiana z tamtego konta nie trafiła na serwer.} few{{count} zmiany z tamtego konta nie trafiły na serwer.} many{{count} zmian z tamtego konta nie trafiło na serwer.} other{{count} zmiany z tamtego konta nie trafiły na serwer.}} Usunięcie ich jest nieodwracalne. Żeby je zachować, wyloguj się i zaloguj na tamto konto, gdy będzie internet.",
   "@restoreOtherAccountLead": {
     "description": "Przywracanie: the other account's unsent changes, {count} of them, and what deleting them means.",

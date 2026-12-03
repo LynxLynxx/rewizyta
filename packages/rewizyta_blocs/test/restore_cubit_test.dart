@@ -61,6 +61,20 @@ void main() {
   );
 
   blocTest<RestoreCubit, RestoreState>(
+    'a wipe that fails on the phone shows the failure, with its retry',
+    build: build,
+    seed: () => const RestoreOtherAccount(2),
+    act: (cubit) async {
+      cubit.init();
+      await cubit.wipeOtherAccount();
+      statuses
+        ..add(const SyncStatus(lastError: SyncFailure.otherAccount, isSyncing: true))
+        ..add(const SyncStatus(lastError: SyncFailure.local));
+    },
+    expect: () => const [RestoreRunning(), RestoreFailed(SyncFailure.local)],
+  );
+
+  blocTest<RestoreCubit, RestoreState>(
     'follows the sync: a failure, a retry running, the confirmation',
     build: build,
     act: (cubit) {

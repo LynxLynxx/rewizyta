@@ -106,9 +106,9 @@ The decisions behind this plan are summarised in the PR body.
   `RestoreOtherAccount(pendingCount)`). Methods: `retry()` (`sync()` only
   from `RestoreFailed`, so a resume never flickers the confirmation),
   `wipeOtherAccount()`, `signOut()`. No error side-channel: `sync()` and
-  `signOut()` never throw. A local database fault sets no `lastError`; the
-  screen keeps its spinner while the service retries (reported, a known
-  limit).
+  `signOut()` never throw. A local database fault (a failed wipe included)
+  is the new `SyncFailure.local`, shown with the retry (added after the
+  review).
 - `rewizyta_view_models`: `SyncFailureX.localizedMessage(context)` (state, as
   `ClientValidationErrorX`), every value including `otherAccount`.
 

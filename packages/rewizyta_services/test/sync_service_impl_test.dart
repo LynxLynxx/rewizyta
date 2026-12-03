@@ -467,6 +467,7 @@ void main() {
         verify(() => repository.applyPulled(any())).called(1);
         expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
         expect(service.status.isSyncing, isFalse);
+        expect(service.status.lastError, SyncFailure.local);
 
         async.elapse(firstRetry);
         verify(() => repository.applyPulled(any())).called(1);
@@ -745,6 +746,7 @@ void main() {
       verify(() => repository.wipe()).called(1);
       expect(syncState.values[SyncStateKey.userId], 'user-0');
       expect(service.isRestored, isFalse);
+      expect(service.status.lastError, SyncFailure.local, reason: 'the screen says so');
       verifyNever(() => api.pull(any()));
 
       session.session = null;
