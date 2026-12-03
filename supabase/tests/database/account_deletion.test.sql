@@ -10,7 +10,7 @@
 -- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(38);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -87,6 +87,39 @@ $$;
 -- An independent sha256 (pgcrypto) of the id's text, the expected primary key.
 create function pg_temp.id_hash(p_user_id uuid) returns text language sql as $$
   select encode(extensions.digest(p_user_id::text, 'sha256'), 'hex');
+$$;
+
+-- Supabase Auth's audit log, in the shapes GoTrue writes (checked locally on
+-- 2026-12-03): the user's own events carry actor_id and actor_username, the
+-- admin API's carry traits.user_id and traits.user_email. A has four entries
+-- (two with the address in upper case, one of them naming only the address), B two,
+-- C one, and three entries name none of them but look alike.
+insert into auth.audit_log_entries (id, payload, created_at, ip_address)
+select gen_random_uuid(), p::json, now(), '' from unnest(array[
+  '{"action":"login","actor_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","actor_username":"a@example.com","log_type":"account","traits":{"provider":"email"}}',
+  '{"action":"token_refreshed","actor_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","actor_username":"A@example.com","log_type":"token"}',
+  '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"a@example.com","user_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","user_phone":""}}',
+  '{"action":"user_invited","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"A@EXAMPLE.COM"}}',
+  '{"action":"login","actor_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","actor_username":"b@example.com","log_type":"account"}',
+  '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"b@example.com","user_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}',
+  '{"action":"login","actor_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","actor_username":"c@example.com","log_type":"account"}',
+  '{"action":"login","actor_id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","actor_username":"ba@example.com","log_type":"account"}',
+  '{"action":"login","actor_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa-x","actor_username":"service_role","log_type":"account"}',
+  '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"note":"x-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}'
+]) p;
+
+-- Audit entries naming the user, by a plain text search of the payload for the
+-- quoted id or address in any case: independent of the function's own match.
+create function pg_temp.audit_naming(p_user_id uuid, p_email text) returns int language sql as $$
+  select count(*)::int from auth.audit_log_entries
+  where payload::text ilike '%"' || p_user_id || '"%' or payload::text ilike '%"' || p_email || '"%';
+$$;
+
+create function pg_temp.audit_look_alikes() returns int language sql as $$
+  select count(*)::int from auth.audit_log_entries
+  where payload ->> 'actor_username' = 'ba@example.com'
+    or payload ->> 'actor_id' = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa-x'
+    or payload -> 'traits' ->> 'note' = 'x-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 $$;
 
 -- Each deleted reminder's status at the moment it was deleted.
@@ -176,6 +209,9 @@ select is(
 );
 select is(pg_temp.key_count(u), 1, 'before the deletion the account has its data key')
 from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
+select is(pg_temp.audit_naming(u, e), n, format('before the deletion the audit log names %s %s times', e, n))
+from (values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'a@example.com', 4),
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc'::uuid, 'c@example.com', 1)) t (u, e, n);
 
 -- ---------------------------------------------------------------------------
 -- A: delete_account, as the delete-account function calls it
@@ -211,11 +247,20 @@ select ok(
 );
 select is(
   (select count(*)::int from auth.users where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
-  1,
-  'delete_account leaves the auth user to the edge function'
+  0,
+  'delete_account deletes the auth user in the same transaction'
 );
+select is(
+  pg_temp.audit_naming('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'), 0,
+  'no audit entry names A''s id or address, in any case or key'
+);
+select is(pg_temp.audit_look_alikes(), 3, 'entries that only look like A''s stay');
 
 -- B is untouched.
+select is(
+  pg_temp.audit_naming('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'b@example.com'), 2,
+  'B''s audit entries stay'
+);
 select is(
   pg_temp.tables_holding('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
   pg_temp.user_id_tables(),
@@ -236,7 +281,7 @@ select is(
 );
 reset role;
 
--- A retry (the auth delete failed, the app calls again) is harmless.
+-- A retry (the answer was lost, the app calls again) is harmless.
 set local role service_role;
 select lives_ok(
   $$select public.delete_account('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'other')$$,
@@ -251,24 +296,6 @@ select results_eq(
   $$select count(*)::int, min(reason) from public.account_deletions where completed_at >= now()$$,
   $$values (1, 'too_expensive')$$,
   'the retry keeps the first account_deletions row'
-);
-
--- The app never called again: the runbook finishes A, half-deleted, by e-mail.
-set local role service_role;
-select lives_ok(
-  $$select public.delete_account_by_email('a@example.com', '2026-12-24')$$,
-  'the operator finishes a half-deleted account'
-);
-reset role;
-select is(
-  (select count(*)::int from auth.users where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
-  0,
-  'A''s auth user is gone'
-);
-select results_eq(
-  $$select reason, requested_at = now() from public.account_deletions where completed_at >= now()$$,
-  $$values ('too_expensive', true)$$,
-  'A''s first record stays as it was'
 );
 
 -- ---------------------------------------------------------------------------
@@ -296,6 +323,10 @@ select is(
   (select count(*)::int from auth.users where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
   0,
   'the auth user is deleted in the same transaction'
+);
+select is(
+  pg_temp.audit_naming('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c@example.com'), 0,
+  'no audit entry names C'
 );
 select results_eq(
   $$select requested_at, reason from public.account_deletions

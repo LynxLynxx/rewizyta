@@ -4,9 +4,7 @@ import { json, readOptionalJsonObject } from '../_shared/http.ts';
 export interface DeleteDeps {
   getClaims: GetClaims;
   /** `delete_account(p_user_id, p_reason)` with the service role: one transaction. */
-  deleteAccountData: (userId: string, reason: string | null) => Promise<Answer<unknown>>;
-  /** `auth.admin.deleteUser(userId)` with the service role. */
-  deleteAuthUser: (userId: string) => Promise<Answer<unknown>>;
+  deleteAccount: (userId: string, reason: string | null) => Promise<Answer<unknown>>;
   now?: () => Date;
   log?: (message: string) => void;
 }
@@ -17,17 +15,19 @@ export const reauthenticationSeconds = 5 * 60;
 /**
  * `POST` with the access token of a password sign-in from the last five
  * minutes, and optionally `{"reason": "<at most 200 characters>"}` (docs/TRD.md,
- * "Account export and deletion"). Deletes the account:
+ * "Account export and deletion"). Deletes the account with `delete_account`, in
+ * one transaction:
  *
- * 1. `delete_account` in one transaction: pending reminders cancelled, the
- *    user's rows in every synced table hard-deleted, the Vault key dropped,
- *    `account_deletions` written;
- * 2. then the auth user, which signs every device out (their access tokens
- *    stay valid until they expire, with nothing left to reach).
+ * - pending reminders are cancelled;
+ * - the user's rows in every synced table are hard-deleted;
+ * - the Vault key is dropped;
+ * - the user's audit log entries go;
+ * - the auth user goes, which signs every device out (their access tokens stay
+ *   valid until they expire, with nothing left to reach);
+ * - `account_deletions` is written.
  *
- * Answers `{status: 'deleted'}` only after both. Both steps are safe to
- * repeat, so after a failure the app calls again; a user already gone counts
- * as deleted.
+ * Answers `{status: 'deleted'}` only after the transaction commits. It is safe
+ * to repeat, so after a failure or a lost answer the app calls again.
  */
 export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Promise<Response> {
   const log = deps.log ?? console.error;
@@ -46,11 +46,8 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
         return json({ error: 'invalid_request' }, 400);
       }
 
-      const data = await deps.deleteAccountData(user.id, reason);
-      if (data.error) throw new Error(`delete_account: ${data.error.message}`);
-
-      const auth = await deps.deleteAuthUser(user.id);
-      if (auth.error && auth.error.status !== 404) throw new Error(`deleteUser: ${auth.error.message}`);
+      const { error } = await deps.deleteAccount(user.id, reason);
+      if (error) throw new Error(`delete_account: ${error.message}`);
 
       return json({ status: 'deleted' }, 200);
     } catch (error) {

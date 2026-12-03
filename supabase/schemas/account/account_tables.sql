@@ -7,8 +7,7 @@ create table public.account_deletions (
   -- encode(sha256(user_id::text), 'hex')
   user_id_hash text primary key,
   requested_at timestamptz not null,
-  -- When the data transaction ran. In the app's path the auth user is removed
-  -- right after it, by the delete-account function.
+  -- When the deletion ran, the auth user included.
   completed_at timestamptz not null,
   -- From the app's form. It should send a fixed choice: free text could carry
   -- personal data, which this table must not hold.

@@ -7,7 +7,7 @@ const url = 'https://api.example.com/functions/v1/delete-account';
 const ok: Answer<unknown> = { data: null, error: null };
 
 /** [answers.claims] replaces the token check's answer for every token. */
-function setUp(answers: { claims?: Answer<never>; data?: Answer<unknown>; auth?: Answer<unknown> } = {}) {
+function setUp(answers: { claims?: Answer<never>; deletion?: Answer<unknown> } = {}) {
   const calls: string[] = [];
   const logs: string[] = [];
   const tokens = fakeGetClaims({
@@ -17,13 +17,9 @@ function setUp(answers: { claims?: Answer<never>; data?: Answer<unknown>; auth?:
   });
   const handler = createDeleteHandler({
     getClaims: answers.claims ? () => Promise.resolve(answers.claims!) : tokens,
-    deleteAccountData: (id, reason) => {
-      calls.push(`data ${id} ${reason}`);
-      return Promise.resolve(answers.data ?? ok);
-    },
-    deleteAuthUser: (id) => {
-      calls.push(`auth ${id}`);
-      return Promise.resolve(answers.auth ?? ok);
+    deleteAccount: (id, reason) => {
+      calls.push(`${id} ${reason}`);
+      return Promise.resolve(answers.deletion ?? ok);
     },
     now: () => now,
     log: (line) => logs.push(line),
@@ -31,14 +27,14 @@ function setUp(answers: { claims?: Answer<never>; data?: Answer<unknown>; auth?:
   return { handler, calls, logs };
 }
 
-Deno.test('a fresh password sign-in deletes the data, then the auth user, then answers', async () => {
+Deno.test('a fresh password sign-in deletes the account, then answers', async () => {
   const { handler, calls } = setUp();
 
   const response = await handler(post(url, 'fresh', { reason: 'too_expensive' }));
 
   assertEquals(response.status, 200);
   assertEquals(await response.json(), { status: 'deleted' });
-  assertEquals(calls, [`data ${userId} too_expensive`, `auth ${userId}`]);
+  assertEquals(calls, [`${userId} too_expensive`]);
 });
 
 Deno.test('the body is optional; the id never comes from it', async () => {
@@ -46,7 +42,7 @@ Deno.test('the body is optional; the id never comes from it', async () => {
 
   assertEquals((await handler(post(url, 'fresh'))).status, 200);
   assertEquals((await handler(post(url, 'fresh', { user_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }))).status, 200);
-  assertEquals(calls, [`data ${userId} null`, `auth ${userId}`, `data ${userId} null`, `auth ${userId}`]);
+  assertEquals(calls, [`${userId} null`, `${userId} null`]);
 });
 
 Deno.test('a session whose password sign-in is older than five minutes must sign in again', async () => {
@@ -90,7 +86,7 @@ Deno.test('a reason of exactly 200 characters is kept', async () => {
   const { handler, calls } = setUp();
 
   assertEquals((await handler(post(url, 'fresh', { reason: 'x'.repeat(200) }))).status, 200);
-  assertEquals(calls[0], `data ${userId} ${'x'.repeat(200)}`);
+  assertEquals(calls, [`${userId} ${'x'.repeat(200)}`]);
 });
 
 Deno.test('the token check failing on our side is a 500 and deletes nothing', async () => {
@@ -105,27 +101,15 @@ Deno.test('the token check failing on our side is a 500 and deletes nothing', as
   assertEquals(logs, ['delete-account: getClaims: auth server down']);
 });
 
-Deno.test('a failed data transaction is a 500 and leaves the auth user', async () => {
-  const { handler, calls, logs } = setUp({ data: { data: null, error: { message: 'deadlock detected' } } });
+Deno.test('a failed transaction is a 500, so the app calls again', async () => {
+  const { handler, calls, logs } = setUp({ deletion: { data: null, error: { message: 'deadlock detected' } } });
 
   const response = await handler(post(url, 'fresh'));
 
   assertEquals(response.status, 500);
   assertEquals(await response.json(), { error: 'server_error' });
-  assertEquals(calls, [`data ${userId} null`]);
+  assertEquals(calls, [`${userId} null`]);
   assertEquals(logs, ['delete-account: delete_account: deadlock detected']);
-});
-
-Deno.test('a failed auth delete is a 500, so the app calls again', async () => {
-  const { handler } = setUp({ auth: { data: null, error: { message: 'unavailable', status: 503 } } });
-
-  assertEquals((await handler(post(url, 'fresh'))).status, 500);
-});
-
-Deno.test('an auth user already gone counts as deleted (a retry after a lost answer)', async () => {
-  const { handler } = setUp({ auth: { data: null, error: { message: 'User not found', status: 404 } } });
-
-  assertEquals((await handler(post(url, 'fresh'))).status, 200);
 });
 
 Deno.test('only POST', async () => {

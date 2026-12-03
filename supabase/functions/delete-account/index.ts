@@ -7,7 +7,5 @@ const admin = createAdminClient(env);
 
 Deno.serve(createDeleteHandler({
   getClaims: (token) => createUserClient(env, token).auth.getClaims(token),
-  deleteAccountData: async (userId, reason) =>
-    await admin.rpc('delete_account', { p_user_id: userId, p_reason: reason }),
-  deleteAuthUser: (userId) => admin.auth.admin.deleteUser(userId),
+  deleteAccount: async (userId, reason) => await admin.rpc('delete_account', { p_user_id: userId, p_reason: reason }),
 }));
