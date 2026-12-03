@@ -565,7 +565,7 @@ like other rows and the phone deletes the local row on receipt.
 |---|---|---|
 | `user_id_hash` | `text` PK | Hex `sha256` of the id's text; the id itself is gone. |
 | `requested_at` | `timestamptz` not null | When the deletion was asked for: the call, or the day an e-mail request arrived. |
-| `completed_at` | `timestamptz` not null | When the data transaction ran. In the app's path the auth user goes right after it. |
+| `completed_at` | `timestamptz` not null | When the deletion ran, the auth user included. |
 | `reason` | `text`, at most 200 characters | Optional, from the form. The form should send a fixed choice, because free text could carry personal data. |
 
 Service role only: RLS enabled and forced, no policy, no grant to `anon` or
@@ -573,31 +573,36 @@ Service role only: RLS enabled and forced, no policy, no grant to `anon` or
 tested in `supabase/tests/database/account_deletion.test.sql`.
 
 **`delete_account(p_user_id, p_reason, p_requested_at)`** deletes an
-account's data in one transaction. It is `security definer` (Vault and the hard
-delete need the owner), and only `service_role` may execute it.
+account in one transaction. It is `security definer`, because Vault, the hard
+delete and the `auth` schema need the owner, and only `service_role` may
+execute it. The `delete-account` edge function calls it.
 
 1. It sets every `pending` reminder of the user to `cancelled`.
 2. It hard-deletes the user's rows in the ten synced tables, children first.
 3. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
    ciphertext left in backups.
-4. It inserts the `account_deletions` row (`on conflict do nothing`).
+4. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
+   when any string in its payload, at any depth, equals the user's id or
+   address, ignoring case. Those are `actor_id` and `actor_username` on the
+   user's own events, and `traits.user_id` and `traits.user_email` on the admin
+   API's.
+5. It deletes the `auth.users` row. That ends every session and cascades to
+   GoTrue's own tables.
+6. It inserts the `account_deletions` row (`on conflict do nothing`).
 
-It leaves the auth user to the `delete-account` edge function, which removes
-it next with `auth.admin.deleteUser`. A second run finds nothing to delete and
-keeps the first record, so a retry after a failed auth delete finishes the job.
-A row that a second phone pushes in between is removed by the cascade from
-`auth.users` (it holds no personal data, because no key is left to encrypt
-with).
+A second run finds nothing to delete and keeps the first record. A row that a
+second phone pushes meanwhile waits for the `auth.users` row lock and then
+fails its foreign key; if it committed first, the cascade from `auth.users`
+removes it. Step 4 scans the whole audit table, which has no index on the
+payload; the nightly 30-day purge (the purge slice) keeps it short.
 
 **`delete_account_by_email(p_email, p_requested_at, p_reason)`** is the
 operator's path for a request by e-mail (`supabase/README.md`, "Deleting an
 account on request"). It finds the user by address, ignoring case and
 surrounding spaces, and raises P0002 when no account matches. Then it runs
-`delete_account` and deletes the `auth.users` row, all in one transaction.
+`delete_account`.
 
-Storage holds no objects yet, so nothing is deleted there. Supabase's own
-`auth.audit_log_entries` keeps the address after a deletion; see `TRD.md`,
-"Account export and deletion".
+Storage holds no objects yet, so nothing is deleted there.
 
 ## Personal data, encryption and retention
 

@@ -84,11 +84,11 @@ the security audit (2026-12-02).
 - [ ] Restore-on-new-phone flow.
 - [ ] `purge-deleted` nightly cron (30 days) + `tombstones`; `sync_push` rejects tombstoned ids; phone-side purge.
 - [x] `export-account` and `delete-account` functions (cancel reminders, hard delete, `account_deletions`, auth user removal); `account_deletions` table; plus a service-role path to run it for an e-mail request (`/usun-konto/` promises it within a month). Done (2026-12-03), with the shapes, the re-auth rule and the limits in `TRD.md`, "Account export and deletion":
-  - `*_account_deletion.sql` (`supabase/schemas/account/`): `account_deletions`, service role only. `delete_account(user)` runs in one transaction: it cancels pending reminders, hard-deletes the user's rows in every synced table, drops the Vault key, and records the hash of the id. `delete_account_by_email(address, requested_at)` does the same plus the `auth.users` row, as the operator's one command (runbook in `supabase/README.md`). Both have pgTAP tests.
+  - `*_account_deletion.sql` (`supabase/schemas/account/`): `account_deletions`, service role only. `delete_account(user)` runs in one transaction: it cancels pending reminders, hard-deletes the user's rows in every synced table, drops the Vault key, purges the user's `auth.audit_log_entries` (by id or address, decided by the owner), deletes the `auth.users` row, and records the hash of the id. `delete_account_by_email(address, requested_at)` runs it for the operator's one command (runbook in `supabase/README.md`). Both have pgTAP tests.
   - `export-account`: a ZIP with JSON and CSV per table, built from `sync_pull(null)` as the caller, with an optional `client_id` for one client.
-  - `delete-account`: requires a password sign-in from the last 5 minutes (`amr`), runs `delete_account`, then `auth.admin.deleteUser`.
+  - `delete-account`: requires a password sign-in from the last 5 minutes (`amr`), then runs `delete_account`.
   - Both functions verify the caller themselves (`_shared/auth.ts`) and have handler tests with fakes.
-  - Not yet: the confirmation e-mail, the PostHog and Sentry deletes, and a decision on the address that `auth.audit_log_entries` keeps after a deletion.
+  - Not yet: the confirmation e-mail, and the PostHog and Sentry deletes. The nightly purge of audit entries older than 30 days comes with the purge slice.
 - [ ] Self-hosting notes (Docker compose on Hetzner) in `supabase/README.md`.
 
 ## M6 – SMS reminders

@@ -6,6 +6,18 @@ date: 2026-12-03
 
 ## feat(supabase): export and delete an account - Standard
 
+> **Revised after review (2026-12-03).** The owner reversed D-02 and decided
+> the audit-log policy:
+>
+> - `delete_account` now deletes the `auth.users` row itself, in its one
+>   transaction. The edge function no longer calls `auth.admin.deleteUser`.
+> - `delete_account` also purges the user's `auth.audit_log_entries`, matched
+>   by id or address.
+>
+> Everything below about two steps, a 404 counted as done, half-deleted
+> accounts or the audit-log finding is superseded. `docs/TRD.md`, "Account
+> export and deletion", describes what was built.
+
 ## Overview
 
 M5, backend slice 3 (`docs/IMPLEMENTATION_PLAN.md`, M5: "`export-account` and

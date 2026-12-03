@@ -550,24 +550,34 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      to "nothing is physically deleted");
    - drops the per-user data key from Vault, crypto-shredding the ciphertext
      left in backups;
+   - deletes the user's entries in Supabase Auth's audit log,
+     `auth.audit_log_entries` (see step 7);
+   - deletes the `auth.users` row, which ends every session;
    - writes `account_deletions(user_id_hash, requested_at, completed_at, reason)`.
 
    No storage bucket exists yet, so there are no storage objects to delete.
    The first feature that stores files adds its own delete here.
-4. Next it calls `auth.admin.deleteUser`, which ends every session.
-5. It answers `200 {"status":"deleted"}` only after both steps. A failure in
-   either is `500 server_error`.
-   - Both steps are safe to repeat, and a user already gone counts as deleted,
-     so the app calls again after a 500 or a lost answer. That 200 relies on
-     the token being checked locally, which is what an asymmetric signing key
-     (ES256, the local stack's) gives. A project still on a symmetric (HS256)
-     key checks with the auth server instead, and the retry gets 401. So a 401
-     after a sent delete also means "deleted".
+
+   The auth user goes with a SQL delete inside the transaction rather than
+   through `auth.admin.deleteUser`. That keeps the deletion atomic, the same as
+   the e-mail path, and avoids the `user_deleted` audit entry that the admin
+   API writes with the address in it. Supabase's docs allow deleting from
+   `auth.users` directly.
+4. It answers `200 {"status":"deleted"}` only after the transaction commits.
+   A failure is `500 server_error`, and nothing has changed.
+   - The deletion is safe to repeat, so the app calls again after a 500 or a
+     lost answer.
+   - A retry of a delete that did commit answers 200 when the token is checked
+     locally, which is what an asymmetric signing key (ES256, the local
+     stack's) gives. A project still on a symmetric (HS256) key checks with the
+     auth server instead, and the retry gets 401, because the user is gone. So
+     a 401 after a sent delete also means "deleted".
    - A retry after the 5-minute window fails at the sign-in instead, because
      the password no longer works. The app should read a refused sign-in after
      a sent delete as "deleted".
-   - If the app never retries, the auth user remains without data or key. The
-     runbook lists such accounts (`supabase/README.md`).
+5. A concurrent push from another phone cannot leave a row behind. Its foreign
+   key to `auth.users` waits for the deletion's row lock and then fails. A row
+   that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
    - The PostHog person is deleted through the EU API.
    - Sentry holds only the user id, scrubbed on deletion.
@@ -577,11 +587,20 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 
    None of this is built yet. The e-mail needs the address captured before
    the delete, a sender of its own and Polish copy.
-7. Supabase Auth's `auth.audit_log_entries` keeps the e-mail address after the
-   delete. This was measured locally on 2026-12-03. Sign-up and login entries
-   carry it, and so does the `user_deleted` entry that `deleteUser` writes
-   itself. A purge or a retention rule for that table is still to be decided,
-   and so is turning off the database audit log on hosted projects.
+7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
+   user by id and by address. The owner decided on 2026-12-03 to purge it.
+   - The user's own events (sign-up, login, token refresh and revoke, password
+     change, recovery request, logout) carry `actor_id` and `actor_username`.
+     The admin API's events carry `traits.user_id` and `traits.user_email`.
+     These shapes were checked locally on 2026-12-03; a failed login writes no
+     entry.
+   - `delete_account` deletes every entry in which any string in the payload,
+     at any depth, equals the user's id or address, ignoring case. A key that
+     GoTrue adds later is caught too.
+   - The deleted entries take their `ip_address` with them.
+   - The scan reads the whole table, which has no index on the payload. The
+     nightly purge of entries older than 30 days (the purge slice) keeps it
+     short.
 8. The phone wipes SQLite and secure storage, deletes the push token and
    returns to the login screen.
    - Other devices logged into the account are signed out by the auth
@@ -604,8 +623,8 @@ reply from it; we never ask for the password or ID documents. We run the same
 deletion as the app, with the service role instead of the user's session,
 within a month of the request; the data is gone from backups within 30 days.
 The operator runs one command, `delete_account_by_email` (runbook in
-`supabase/README.md`, "Deleting an account on request"). It is
-`delete_account` plus the `auth.users` row, in a single transaction.
+`supabase/README.md`, "Deleting an account on request"). It looks the account
+up by address and runs `delete_account`, the same transaction as the app's.
 
 ## Messaging: start free, swap by config
 

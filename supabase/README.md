@@ -137,12 +137,14 @@ We promise it within a month, and the data is gone from backups within 30 days
      "select public.delete_account_by_email('<address>', '<YYYY-MM-DD the request arrived>')"
    ```
 
-   - In one transaction it:
+   - In one transaction, the same `delete_account` the app's
+     `delete-account` runs, it:
      - cancels the account's pending reminders;
      - deletes its rows in every synced table;
      - drops its Vault key;
-     - records the hash of its id with both dates in `account_deletions`;
-     - deletes the auth user.
+     - deletes its entries in `auth.audit_log_entries`;
+     - deletes the auth user;
+     - records the hash of its id with both dates in `account_deletions`.
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.
    - Locally, use `--local` in place of `--project-ref <ref>`.
@@ -153,28 +155,15 @@ We promise it within a month, and the data is gone from backups within 30 days
 3. Reply that it is done. Keep no other record: `account_deletions` holds the
    hash and the dates.
 
-Before the first request on a project, check that `postgres` may delete from
-Vault and from `auth.users`. Both hold on the local stack. This should return
-`true`:
+Before the first deletion on a project, by e-mail or from the app, check that
+`postgres` may delete from Vault, `auth.users` and `auth.audit_log_entries`.
+All three hold on the local stack. This should return `true`:
 
 ```bash
 supabase db query --project-ref <ref> \
-  "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')"
+  "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
+     and has_table_privilege('auth.audit_log_entries', 'delete')"
 ```
-
-**Half-deleted accounts.** `delete-account` deletes the data first, then the
-auth user. If the second step fails and the app never calls again, the auth
-user is left without data or key. Every sign-up gets a profile, so such
-accounts are the auth users without one:
-
-```bash
-supabase db query --project-ref <ref> \
-  "select u.email, u.created_at from auth.users u
-   where not exists (select 1 from public.profiles p where p.user_id = u.id)"
-```
-
-Finish each one with `delete_account_by_email` as above. Any date will do:
-the first `account_deletions` row stays.
 
 ## Rules
 
