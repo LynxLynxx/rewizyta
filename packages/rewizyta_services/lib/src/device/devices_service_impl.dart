@@ -60,7 +60,12 @@ final class DevicesServiceImpl(
   Future<void> _register() async {
     try {
       if (_session.session == null) return;
-      final token = _token ??= await _push.getToken();
+      var token = _token;
+      if (token == null) {
+        final fetched = await _push.getToken();
+        // A refresh that landed during the call is newer.
+        token = _token ??= fetched;
+      }
       if (token == null) return;
       await _transaction.run(() async {
         // Read after the token is in hand: the session may have ended or

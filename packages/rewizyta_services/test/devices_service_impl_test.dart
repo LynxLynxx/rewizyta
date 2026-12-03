@@ -8,13 +8,15 @@ import 'package:test/test.dart';
 
 import 'helpers/mocks.dart';
 
-/// A push adapter whose token the test sets and rotates.
+/// A push adapter whose token the test sets and rotates; with [pending],
+/// `getToken()` waits for the test to complete it.
 final class FakePushNotificationsService() implements PushNotificationsService {
   String? token;
+  Completer<String?>? pending;
   final refreshes = StreamController<String>.broadcast();
 
   @override
-  Future<String?> getToken() async => token;
+  Future<String?> getToken() => pending?.future ?? Future.value(token);
 
   @override
   Stream<String> get onTokenRefresh => refreshes.stream;
@@ -35,10 +37,13 @@ final class FakePushNotificationsService() implements PushNotificationsService {
   Future<void> deleteToken() async {}
 }
 
-/// `devices` in memory; [upserts] records every write.
-final class FakeDevicesRepository() implements DevicesRepository {
+/// `devices` in memory; [upserts] records every write and [inTransaction]
+/// whether it ran inside [transaction].
+final class FakeDevicesRepository(final FakeTransactionRunner transaction)
+    implements DevicesRepository {
   final rows = <String, Device>{};
   final upserts = <Device>[];
+  final inTransaction = <bool>[];
   bool fails = false;
 
   @override
@@ -48,6 +53,7 @@ final class FakeDevicesRepository() implements DevicesRepository {
   Future<void> upsert(Device device) async {
     if (fails) throw StateError('disk full');
     upserts.add(device);
+    inTransaction.add(transaction.isRunning);
     rows[device.id] = device;
   }
 }
@@ -90,8 +96,8 @@ void main() {
   setUp(() {
     now = t0;
     push = FakePushNotificationsService();
-    devices = FakeDevicesRepository();
     transaction = FakeTransactionRunner();
+    devices = FakeDevicesRepository(transaction);
     syncState = FakeSyncStateRepository(transaction: transaction);
     session = UserSessionObserverImpl();
     reporting = MockReportingService();
@@ -127,7 +133,7 @@ void main() {
           updatedAt: t0,
         ),
       ]);
-      expect(transaction.runs, 1);
+      expect(devices.inTransaction, [true]);
     });
 
     test('mints the phone id once, in the transaction, and keeps it', () async {
@@ -273,6 +279,58 @@ void main() {
       expect(syncState.values[SyncStateKey.deviceId], deviceId);
     });
 
+    test('asks for the token again on the next event after none', () async {
+      session.session = userA;
+      start();
+      await pumpEventQueue();
+
+      push.token = 'test-token-1';
+      session
+        ..session = null
+        ..session = userA;
+      await pumpEventQueue();
+
+      expect(devices.upserts.single.pushToken, 'test-token-1');
+    });
+
+    test('keeps a refresh that lands while the token is being fetched', () async {
+      final pending = push.pending = Completer();
+      session.session = userA;
+      start();
+      await pumpEventQueue();
+
+      push.refreshes.add('test-token-2');
+      await pumpEventQueue();
+      pending.complete('test-token-1');
+      await pumpEventQueue();
+
+      expect(devices.rows[rowA]!.pushToken, 'test-token-2');
+    });
+
+    test('writes nothing when the session ends while the token is fetched', () async {
+      final pending = push.pending = Completer();
+      session.session = userA;
+      start();
+      await pumpEventQueue();
+
+      session.session = null;
+      pending.complete('test-token-1');
+      await pumpEventQueue();
+
+      expect(devices.upserts, isEmpty);
+    });
+
+    test('runs overlapping events one after another', () async {
+      session.session = userA;
+      push.token = 'test-token-1';
+
+      start();
+      push.refreshes.add('test-token-1');
+      await pumpEventQueue();
+
+      expect(devices.upserts, hasLength(1));
+    });
+
     test('reports a failed write and writes on the next event', () async {
       session.session = userA;
       push.token = 'test-token-1';
@@ -298,7 +356,11 @@ void main() {
       await pumpEventQueue();
 
       await service.dispose();
+      push.token = 'test-token-1';
       push.refreshes.add('test-token-1');
+      session
+        ..session = null
+        ..session = userA;
       await pumpEventQueue();
 
       expect(devices.upserts, isEmpty);
