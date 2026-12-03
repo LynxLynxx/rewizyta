@@ -580,21 +580,23 @@ execute it. The `delete-account` edge function calls it.
 1. It sets every `pending` reminder of the user to `cancelled`.
 2. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
    ciphertext left in backups.
-3. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
-   when any string in its payload, at any depth, equals the user's id or
-   address, ignoring case. Those are `actor_id` and `actor_username` on the
-   user's own events, and `traits.user_id` and `traits.user_email` on the admin
-   API's.
-4. It deletes the `auth.users` row. That ends every session, and the
+3. It deletes the `auth.users` row. That ends every session, and the
    `on delete cascade` on every `user_id` hard-deletes the user's rows in the
    ten synced tables and in GoTrue's own tables.
+4. It deletes the user's entries in `auth.audit_log_entries`. An entry goes
+   when any string in its payload, at any depth, equals the user's id or
+   address, ignoring case; an empty address matches nothing. Those strings are
+   `actor_id` and `actor_username` on the user's own events, and
+   `traits.user_id` and `traits.user_email` on the admin API's. It runs after
+   step 3 so that a login or refresh running meanwhile has committed by then.
 5. It inserts the `account_deletions` row (`on conflict do nothing`).
 
 A second run finds nothing to delete and keeps the first record. A row that a
 second phone pushes meanwhile waits for the `auth.users` row lock and then
 fails its foreign key; if it committed first, the cascade from `auth.users`
-removes it. Step 3 scans the whole audit table, which has no index on the
-payload; the nightly 30-day purge (the purge slice) keeps it short.
+removes it. Step 4 scans the whole audit table, which has no index on the
+payload; the nightly 30-day purge (the purge slice) keeps it short. Measured
+times and the ceiling are in `TRD.md`, "Account export and deletion".
 
 **`delete_account_by_email(p_email, p_requested_at, p_reason)`** is the
 operator's path for a request by e-mail (`supabase/README.md`, "Deleting an

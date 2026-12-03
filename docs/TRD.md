@@ -548,12 +548,12 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      is gone;
    - drops the per-user data key from Vault, crypto-shredding the ciphertext
      left in backups;
-   - deletes the user's entries in Supabase Auth's audit log,
-     `auth.audit_log_entries` (see step 7);
    - deletes the `auth.users` row. That ends every session, and the
      `on delete cascade` on every `user_id` hard-deletes the user's rows in
      every synced table (the second exception to "nothing is physically
      deleted");
+   - deletes the user's entries in Supabase Auth's audit log,
+     `auth.audit_log_entries` (see step 7);
    - writes `account_deletions(user_id_hash, requested_at, completed_at, reason)`.
 
    No storage bucket exists yet, so there are no storage objects to delete.
@@ -597,11 +597,32 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      entry.
    - `delete_account` deletes every entry in which any string in the payload,
      at any depth, equals the user's id or address, ignoring case. A key that
-     GoTrue adds later is caught too.
+     GoTrue adds later is caught too. An empty address matches nothing, so an
+     account without one cannot take every `"user_phone": ""` with it.
    - The deleted entries take their `ip_address` with them.
-   - The scan reads the whole table, which has no index on the payload. The
-     nightly purge of entries older than 30 days (the purge slice) keeps it
-     short.
+   - The purge runs after the `auth.users` delete. A login or refresh writes
+     its entry in a transaction that touches the user's session rows. One
+     that was already running therefore makes the delete wait, and has
+     committed by the time the purge reads. One that starts later fails on the
+     deleted rows. An entry GoTrue writes without touching those rows could
+     still slip in during the scan; the nightly purge of entries older than 30
+     days (the purge slice) is the backstop.
+   - The scan reads the whole table, which has no index on the payload.
+   - **Time.** The RPC runs under the 8 s `statement_timeout` that
+     `service_role` inherits from the `authenticator` session.
+     - Measured locally on 2026-12-03, one account of 15,000 rows (1,500
+       clients) with 300,000 other audit entries took 3.8 s through
+       `.rpc('delete_account')`. Of that, 1.45 s is the audit scan and about
+       2.9 s the cascade.
+     - Explicit children-first deletes are no faster.
+     - Indexes on the foreign-key columns that have none of their own cut the
+       cascade to 1.6 s. Those columns are `appointments.client_id`,
+       `reminders.client_id`, `reminders.equipment_id`,
+       `reminders.appointment_id`, `visits.appointment_id` and
+       `visit_items.equipment_id`.
+     - A much larger account, or a much longer audit table on a slower hosted
+       CPU, would reach the limit. Add the indexes, and the nightly purge,
+       before that.
 8. The phone wipes SQLite and secure storage, deletes the push token and
    returns to the login screen.
    - Other devices logged into the account are signed out by the auth

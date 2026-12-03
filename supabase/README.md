@@ -142,8 +142,8 @@ We promise it within a month, and the data is gone from backups within 30 days
      - cancels the account's pending reminders;
      - deletes its rows in every synced table;
      - drops its Vault key;
-     - deletes its entries in `auth.audit_log_entries`;
      - deletes the auth user;
+     - deletes its entries in `auth.audit_log_entries`;
      - records the hash of its id with both dates in `account_deletions`.
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.

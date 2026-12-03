@@ -10,12 +10,14 @@
 -- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(41);
+select plan(42);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'b@example.com'),
-  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c@example.com');
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c@example.com'),
+  -- An empty address, which must not match every empty string in the audit log.
+  ('ffffffff-ffff-4fff-8fff-ffffffffffff', '');
 
 -- One row per table; the id's last digit is the account (a, b, c).
 select set_config('test.rows', $j${
@@ -101,7 +103,7 @@ select gen_random_uuid(), p::json, now(), '' from unnest(array[
   '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"a@example.com","user_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","user_phone":""}}',
   '{"action":"user_invited","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"A@EXAMPLE.COM"}}',
   '{"action":"login","actor_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","actor_username":"b@example.com","log_type":"account"}',
-  '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"b@example.com","user_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}}',
+  '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"b@example.com","user_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","user_phone":""}}',
   '{"action":"login","actor_id":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","actor_username":"c@example.com","log_type":"account"}',
   '{"action":"login","actor_id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","actor_username":"ba@example.com","log_type":"account"}',
   '{"action":"login","actor_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa-x","actor_username":"service_role","log_type":"account"}',
@@ -254,9 +256,16 @@ select is(
   pg_temp.audit_naming('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'), 0,
   'no audit entry names A''s id or address, in any case or key'
 );
+-- F has an empty address; deleting it must not take every entry holding "".
+set local role service_role;
+select lives_ok(
+  $$select public.delete_account('ffffffff-ffff-4fff-8fff-ffffffffffff')$$,
+  'a user with an empty address is deleted'
+);
+reset role;
 select is(pg_temp.audit_look_alikes(), 3, 'entries that only look like A''s stay');
 
--- B is untouched.
+-- B is untouched, its admin entry with "user_phone":"" included.
 select is(
   pg_temp.audit_naming('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'b@example.com'), 2,
   'B''s audit entries stay'
@@ -293,7 +302,8 @@ select throws_ok(
 );
 reset role;
 select results_eq(
-  $$select count(*)::int, min(reason) from public.account_deletions where completed_at >= now()$$,
+  $$select count(*)::int, min(reason) from public.account_deletions
+    where user_id_hash = pg_temp.id_hash('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')$$,
   $$values (1, 'too_expensive')$$,
   'the retry keeps the first account_deletions row'
 );

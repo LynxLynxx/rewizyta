@@ -3,10 +3,10 @@
 --   1. every pending reminder is cancelled;
 --   2. the user's Vault key is dropped, which crypto-shreds the ciphertext left
 --      in backups;
---   3. the user's entries in Supabase Auth's audit log are deleted;
---   4. the auth user is deleted, which ends every session and, by cascade,
+--   3. the auth user is deleted, which ends every session and, by cascade,
 --      hard-deletes every row of the user's in the synced tables (the one
 --      physical delete besides the 30-day purge);
+--   4. the user's entries in Supabase Auth's audit log are deleted;
 --   5. the deletion is recorded by the hash of the id.
 -- The delete-account edge function and the operator's delete_account_by_email
 -- both run it.
@@ -46,23 +46,28 @@ begin
 
   delete from vault.secrets where name = 'pii_key:' || p_user_id;
 
+  -- Every user_id references auth.users on delete cascade, so this also
+  -- hard-deletes the user's rows in every synced table, and GoTrue's sessions
+  -- and refresh tokens. Before the audit purge: GoTrue writes an entry in a
+  -- transaction that touches these rows (a login, a refresh), so one already
+  -- running makes this wait and is committed by the time the purge reads, and
+  -- one that starts later fails on the deleted rows.
+  delete from auth.users where id = p_user_id;
+
   -- The audit log names a user by id and by address: actor_id and
   -- actor_username on the user's own events (sign-up, login, token refresh,
   -- password change, logout), traits.user_id and traits.user_email on the
   -- admin API's. An entry goes when any string in its payload, at any depth,
   -- is the id or the address in any case, so a key GoTrue adds later is
-  -- covered too. It scans the whole table, which has no index on the payload;
-  -- the nightly 30-day purge keeps the table small.
+  -- covered too; an empty address matches nothing. It scans the whole table,
+  -- which has no index on the payload; the nightly 30-day purge keeps the
+  -- table small and catches an entry written without touching the user's rows.
   delete from auth.audit_log_entries e
   where exists (
     select 1 from jsonb_path_query(e.payload::jsonb, 'strict $.**') v
-    where jsonb_typeof(v) = 'string' and lower(v #>> '{}') in (p_user_id::text, lower(v_email))
+    where jsonb_typeof(v) = 'string'
+      and lower(v #>> '{}') in (p_user_id::text, nullif(lower(v_email), ''))
   );
-
-  -- Every user_id references auth.users on delete cascade, so this also
-  -- hard-deletes the user's rows in every synced table, and GoTrue's sessions
-  -- and identities.
-  delete from auth.users where id = p_user_id;
 
   insert into public.account_deletions (user_id_hash, requested_at, completed_at, reason)
   values (
