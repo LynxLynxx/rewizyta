@@ -47,14 +47,14 @@ Follow the adapter slices (contacts, geocoding) and the tier comments in
 - `src/auth/auth_rules.dart`: the rules the service enforces and the form
   mirrors: `const minPasswordLength = 8;` and `const codeLength = 6;` (kept in
   step with `minimum_password_length` and `otp_length` in
-  `supabase/config.toml` and the hosted projects, D-06), `bool
+  `supabase/config.toml` and the hosted projects), `bool
   isEmailAddress(String)` (`x@y.z` shape), `String codeDigits(String)` (the
   digits only, so a pasted "123 456" works).
 - `src/auth/auth_exceptions.dart`:
   - `final class const AuthFailedException(final AuthFailure failure) implements Exception`.
   - `enum AuthFailure { invalidCredentials, emailNotConfirmed, emailTaken,
     invalidEmail, weakPassword, invalidCode, resetIncomplete, rateLimited,
-    offline, unknown }` (D-07, D-12). `offline` reads "Wymaga internetu."; a
+    offline, unknown }`. `offline` reads "Wymaga internetu."; a
     general offline exception waits for a second caller (export, deletion).
 - Exported from the barrel.
 
@@ -110,10 +110,10 @@ errors and propagate.
     `invalidEmail`, `weakPassword` for a new password, `invalidCode`), then
     delegate. Sign-in never checks the length, so older accounts still sign in.
   - `signIn` on `emailNotConfirmed` resends the sign-up code, ignores a failed
-    resend (the first code may still be valid) and rethrows (D-10).
+    resend (the first code may still be valid) and rethrows.
   - `resetPassword` holds the mirror while the API call runs, so the recovery
     session that `verifyOTP` creates never reaches the observer, then sets the
-    observer from `api.currentSession` (D-05). The gate opens only when the
+    observer from `api.currentSession`. The gate opens only when the
     password is saved.
   - `Future<void> dispose()`: cancels the mirror.
 
@@ -170,7 +170,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
   redirect is right and there is no splash) and `init()` subscribes to
   `watchSession()`. App-wide lazy singleton with a dispose hook.
 - `src/sign_in/sign_in_cubit.dart` + `sign_in_state.dart`:
-  - `enum SignInStep { signIn, signUp, confirmSignUp, requestReset, resetPassword }` (D-08).
+  - `enum SignInStep { signIn, signUp, confirmSignUp, requestReset, resetPassword }`.
   - `SignInState({step, email, password, code, isBusy})` with getters that
     reuse `auth_rules.dart`: `isEmailValid`, `isPasswordValid`, `isCodeValid`,
     `canSubmit` per step (sign in needs only a non-empty password).
@@ -194,7 +194,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
 - `LocalizedException.create`: `AuthFailedException` → `LocalizedAuthFailedException(failure)`
   (one class, a `switch` over the enum for the message; `offline` →
   "Wymaga internetu.").
-- `app_pl.arb`: the Logowanie copy (D-09) under `signIn…` keys and the errors
+- `app_pl.arb`: the Logowanie copy under `signIn…` keys and the errors
   under `errorAuth…` / `errorOffline`, each with a description.
 
 ### 6. App
@@ -206,7 +206,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
   small `ChangeNotifier` over `session.stream`, and `redirect` sends a
   signed-out user anywhere but `/sign-in` to `/sign-in`, and a signed-in user
   on `/sign-in` to `Routes.initialLocation`. Without one: no redirect, the
-  existing tests unchanged (D-04).
+  existing tests unchanged.
 - `pages/sign_in/sign_in_page.dart`: `SignInPage` (provides `SignInCubit`) +
   `@visibleForTesting SignInView` with `ErrorHandlerStateMixin` and
   `SignalHandlerStateMixin`. One column per step inside a
@@ -253,7 +253,7 @@ gotrue 2.27.3 / supabase_flutter 2.18.3 (the resolved versions):
 
 - **Hard rule 1.** The gate reads a session restored from local storage; a
   refresh failure never signs out. Logowanie itself needs the network by
-  nature; offline it says "Wymaga internetu" (D-11).
+  nature; offline it says "Wymaga internetu".
 - **Layering.** Only `apps/mobile` knows GoTrue; `rewizyta_services` stays
   pure Dart; cubits inject `AuthService` only.
 - **Security.** Passwords never leave the cubit state except to the auth
@@ -339,7 +339,7 @@ it again until the server ends the session.
 
 ## Dependencies & Risks
 
-- **No local stack in this run** (another agent uses it): the code flow
+- **Not run against a local stack:** the code flow
   against real GoTrue, PKCE included, is a human step.
 - **Hosted settings by hand:** custom SMTP (Brevo), the two templates and
   subjects, confirmations on, OTP length 6, OTP expiry 1 hour, minimum password
@@ -356,4 +356,3 @@ it again until the server ends the session.
 - Router: `apps/mobile/lib/router/app_router_factory.dart`, `apps/mobile/test/pages/more/more_page_test.dart`
 - gotrue 2.27.3: `gotrue_client.dart` (`setInitialSession`, `recoverSession`, `_doRefresh`, `signUp`, `verifyOTP`, `updateUser`, `_signOut`), `fetch.dart` (`AuthRetryableFetchException` for no response and 5xx), `types/error_code.dart`
 - supabase_flutter 2.18.3: `supabase.dart` (`recoverSession` not awaited), `supabase_auth.dart` (session persistence)
-- Decisions: D-01 to D-11 in the agent-mode log (summarised in the PR body)
