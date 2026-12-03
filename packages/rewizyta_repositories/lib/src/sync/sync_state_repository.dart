@@ -12,6 +12,12 @@ enum SyncStateKey() {
   /// session for another account does not sync (the local tables are not
   /// keyed by user).
   userId,
+
+  /// Equipment whose history a pull skipped (an older build met a value it
+  /// cannot decode), as a JSON list of ids. The cursor has moved past the
+  /// skipped rows, so the sync never recomputes these caches: from part of
+  /// the history it would push an older due date over the full one.
+  incompleteEquipment,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.
