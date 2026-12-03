@@ -444,7 +444,10 @@ row, so only the latest one has to reach the server.
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 `last_push_at`, `device_id`, `user_id` (the account whose rows the phone
 syncs, stored by the first sync), `incomplete_equipment` (equipment whose
-history a pull skipped, whose cache the sync never recomputes). A sign-in by
+history a pull skipped, whose cache the sync never recomputes),
+`purged_default_ids` (default-catalogue ids the server purged, so a default
+copied again takes a v4 id), `local_purged_at` (the phone's last 30-day
+purge, `TRD.md`, "Purge"). A sign-in by
 another account wipes the whole table with the previous account's rows
 (`SyncRepository.wipe()`), the device id included: it named the previous
 account's `devices` row, so the devices upload must mint a new one when the

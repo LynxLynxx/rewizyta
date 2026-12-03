@@ -329,9 +329,10 @@ reminder already sent); the phone stores it as it comes, even when its
 again during the push, whose pending entry the next push sends. A failed
 call (`SyncFailedException`: offline, unauthorized, server) acknowledges
 nothing and counts an attempt on every row sent; the pull still runs, so a
-batch the server fails as a whole never keeps the phone from receiving. A row the server has purged comes back
-under `purged`: the phone deletes its copy and the outbox entry. The wire
-contract is in `BACKEND_SCHEMA.md`, "Sync support in Postgres".
+batch the server fails as a whole never keeps the phone from receiving. A
+row the server has purged comes back under `purged`: the phone deletes its
+copy and the outbox entry. The wire contract is in `BACKEND_SCHEMA.md`, "Sync
+support in Postgres".
 
 ### Pull
 
@@ -381,6 +382,45 @@ audit entries older than 30 days, and leaves a tombstone for every synced row
 it removes, cascaded children included. Account deletion leaves none. The
 phone runs its own 30-day purge of local soft-deleted rows. Details in
 `BACKEND_SCHEMA.md`, "`tombstones`".
+
+On the phone, `SyncService` applies the `purged` of either RPC in the
+transaction of that call: for a pull after the changes and before
+`last_pulled_at`, for a push after the acknowledgement and the stale rows
+(`SyncRepository.applyPurged`). It hard-deletes each listed row it holds,
+whatever its `updated_at`, in the server's order; the local foreign keys,
+which mirror the server's, take the children and clear the optional links.
+The outbox entries of the deleted rows go, and a pending entry whose link was
+cleared is written again from the row as it now stands, under a new entry id
+so the next run sends it. An id the phone does not hold is skipped.
+
+- A purged service type that local equipment, deleted or not, still points at
+  is recreated first (`CatalogService.recreateServiceTypes`, decided by the
+  owner on 2026-12-03): a live copy under UUID v5(purged id, `recreated`),
+  reused when another phone made it already, with no `template_key` and the
+  catalogue's Polish name when the row had none. The equipment moves to it,
+  both through the outbox, and then the type goes.
+- The equipment of a purged visit or visit item gets its due dates
+  recomputed.
+- Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
+  default copied again takes a v4 id, since its v5 id stays tombstoned, and
+  `ensureDefaults` counts it as a deleted default.
+- When this phone's own `devices` row is purged, `DevicesService` mints a new
+  `sync_state.device_id` and registers again.
+
+The phone's own purge (`SyncRepository.purgeDeleted`) runs after a run that
+synced, at most once a day (`sync_state.local_purged_at`). It hard-deletes
+the rows soft-deleted more than 30 days ago, in the same order, a service type
+only once no equipment points at it, and writes no outbox entry. It skips the
+whole run while the outbox holds any entry, so an unsent change, or a row a
+cascade would take with it, is never lost; a skipped run tries again after the
+next sync. Reminders past 12 months are left to the server's `purged`.
+
+Not yet: a build without a backend never purges (no session, so no sync, and
+its outbox never drains); a row the server keeps rejecting holds the local
+purge back (the server's `purged` still removes the same rows); a phone
+restored with a null `since` learns of a purged default only when a re-add of
+it comes back `purged`, so that one re-add disappears once and the next takes
+a v4 id.
 
 ### Triggers
 
