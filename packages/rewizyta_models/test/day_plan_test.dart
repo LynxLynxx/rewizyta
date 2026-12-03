@@ -334,4 +334,47 @@ void main() {
       expect(day(9).fitsWorkingHours, isFalse);
     });
   });
+
+  group('legMinutes', () {
+    test('is each leg at the travel speed, rounded', () {
+      final plan = DayPlan.of([
+        onEquator('A', 8, 0.3),
+        onEquator('B', 9, 0.5),
+        onEquator('C', 10, 0.6),
+      ], const PlannerSettings(home: home));
+
+      // 43.366, 28.911 and 14.455 km at 40 km/h.
+      expect([for (var i = 0; i < 3; i++) plan.legMinutes(i)], [65, 43, 22]);
+    });
+
+    test('follows the travel speed', () {
+      final plan = DayPlan.of([
+        onEquator('A', 8, 0),
+        onEquator('B', 9, 0.1),
+      ], const PlannerSettings(travelSpeedKmh: 60));
+
+      expect(plan.legMinutes(1), 14);
+    });
+
+    test('is at least a minute for a short leg, 0 only for the same place', () {
+      final plan = DayPlan.of([
+        onEquator('A', 8, 0),
+        onEquator('B', 9, 0.002),
+        onEquator('C', 10, 0.002),
+      ], const PlannerSettings());
+
+      // B is about 0.29 km from A, which rounds to 0 minutes.
+      expect(plan.legKm(1), closeTo(0.289, 0.001));
+      expect([plan.legMinutes(1), plan.legMinutes(2)], [1, 0]);
+    });
+
+    test('is null where the leg is unknown', () {
+      final plan = DayPlan.of([
+        onEquator('A', 8, 0),
+        stop('B', hour: 9),
+      ], const PlannerSettings());
+
+      expect([plan.legMinutes(0), plan.legMinutes(1)], [null, null]);
+    });
+  });
 }

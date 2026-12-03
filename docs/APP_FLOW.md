@@ -26,12 +26,12 @@ copy is final; take strings from it.
 
 Status today (2026-12-03): with a backend configured, Logowanie stands in
 front of the app (sign in, create an account, reset the password) and the
-app syncs in the background while signed in (no banner yet); the tab
-bar has Dziś (the start screen: Dzień with
-the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
-the route, leg and saved km show once the day's clients are located by the
-platform geocoder; no Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient
-/ edycja, the visit sheet and the booking sheet exist; see
+app syncs in the background while signed in (no banner yet); the tab bar has
+Dziś (the start screen: Dzień with the strip, banner, next-stop card with
+Dojazd, rows, drag and "Ułóż trasę", and Tydzień; the route, leg ("~km, ~min")
+and saved km show once the day's clients are located by the platform
+geocoder), Terminy, Klienci and Więcej. Klient, Nowy klient / edycja, the visit
+sheet, the booking sheet (with proposed days) and the Dojazd sheet exist; see
 `IMPLEMENTATION_PLAN.md` for what each still lacks. Everything
 else here is the target for the MVP milestones M2–M7 and V1, and changes when
 a milestone decides otherwise; update this file when it does.
@@ -94,16 +94,16 @@ their sheets cover the bar.
 |---|---|---|---|---|
 | Logowanie | `/sign-in` | Gate | No tab bar. Sign in (e-mail, password; "Załóż konto", "Nie pamiętasz hasła?"). Załóż konto: e-mail and a password of 8+ characters, then "Potwierdź e-mail" takes the 6-digit code from the mail ("Wyślij kod ponownie"); signing in to an account never confirmed mails a new code and opens that step. Nowe hasło: the e-mail, then the code with the new password. A session sends the gate to Dziś. System back on any step but sign in returns to sign in. Offline, a submit says "Wymaga internetu." | M5 |
 | Pierwsze uruchomienie | `/onboarding` | Gate, Więcej | Four steps with orange progress bars; profile and trades, then where the clients come from (Z kontaktów w telefonie / Z pliku Excel / Wpiszę ręcznie), promo code, notification permission. "Pomiń" on the first step | M7 |
-| Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione" or "{km} km"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
+| Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione", "nie było" or "~{km} km, ~{min} min"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
 | Dziś – Tydzień | `/today` (toggle) | Dziś | One card per day: "{n} · {km} km" or "wolne", rows of time + "name · town" | M4 |
 | Terminy | `/due` | Tab | "{n} klientów do obsłużenia · SMS-y idą same"; groups "PO TERMINIE" and "NAJBLIŻSZE 60 DNI"; each row a status tag plus "umówiony pn 29.09, 09:30" or the SMS status, an "Umów termin" button ("Zmień termin" once booked) that opens the booking sheet over the list, and a round "Dzwoń" button | M3 |
 | Klienci | `/clients` | Tab | Count; "Dodaj klienta"; search "Nazwisko, miejscowość, telefon" (digits match without spaces); list by name in Polish order with status tags | M2 |
 | Klient | `/clients/:id` | Klienci, Terminy, Dziś, caller card | "‹ {previous}"; name, phone, address, due status, equipment tags, note; Zadzwoń, SMS, Dojazd, Umów termin ("Zmień termin" once booked, with a green "umówiony pn 29.09, 09:30" tag); "HISTORIA" (visits newest first: date, work, price, note; a tap opens the visit on the sheet); sticky "Zapisz wizytę" | M2–M3 |
 | Nowy klient / edycja | `/clients/new`, `/clients/:id/edit` | Klienci, Klient | Name or company, phone, address, town; on a new client "Wybierz z kontaktów" opens the phone's contact picker and fills the name, phone (mobile first) and address, replacing what was typed, and a refused contacts permission says so in a snackbar and leaves the fields to type; a number copied elsewhere pastes into the phone field; one or more equipment rows, each with a service chip (its cycle comes from the user's service type), an optional label and "Ostatnia wizyta" (DD.MM.RRRR) with a live "Następny przegląd: {date}", or the hint "Nie pamiętasz? Zostaw puste – policzymy po pierwszej wizycie." A saved last visit is read-only; it is corrected in the card's history. Save enabled when the name has 2+ characters, the phone 9+ digits and no last visit is an unreadable or future date. The prototype sets one service and cycle per client; the equipment model in `BACKEND_SCHEMA.md` wins (`DESIGN_BRIEF.md`, "Where the prototype and the docs disagree") | M2 |
 | Zapisz wizytę | sheet | Klient, Dziś, a visit in Klient's history | Work-done chips, price in zł, "Następny przegląd {date}"; from the history titled "Wizyta", prefilled, with "Usuń wizytę" | M3 |
-| Umów termin | sheet | Klient, Terminy, call screen | 7-day picker ("{n} wiz." / "wolne"), free slots, "Umów na {day}, {time}"; replaces the client's open booking, which "Odwołaj wizytę" cancels; a switch "Klient chce dokładnie tę godzinę" pins the hour against the route optimiser. Opened from Klient and Terminy | M4 |
+| Umów termin | sheet | Klient, Terminy, call screen | "PROPONOWANE": up to three days of the next two weeks with a free hour and stops nearest the client ("śr 09.12 · 2,4 km"; a tap shows and picks that day; none for a client without coordinates); 7-day picker ("{n} wiz." / "wolne"), free slots, "Umów na {day}, {time}"; replaces the client's open booking, which "Odwołaj wizytę" cancels; a switch "Klient chce dokładnie tę godzinę" pins the hour against the route optimiser. Opened from Klient and Terminy | M4 |
 | SMS | sheet | Klient | Prefilled from the template, editable, characters and SMS count | M6 |
-| Dojazd | sheet | Klient, Dziś | Open in maps, copy the address | M4 |
+| Dojazd | sheet | Klient, Dziś (next-stop card) | The address; "Otwórz w mapach" (the address only: `geo:` on Android, Apple Maps on iOS), "Kopiuj adres". No button without an address | M4 |
 | Import z kontaktów | sheet | Onboarding | Checklist of contacts, numbers already in the book greyed out ("już w bazie"), "Dodaj {n} kontaktów" | M7 |
 | Więcej | `/more` | Tab | Przypomnienia SMS · Podsumowanie miesiąca · Usługi i cykle · Ustawienia · Pierwsze uruchomienie; profile line at the bottom; today only Usługi i cykle | M7 |
 | Usługi i cykle | `/more/services` | Więcej | The service types grouped by trade, each row "co {n} mies.", the default price and "w archiwum"; a tap opens Usługa; "Dodaj usługę" under each trade, "Dodaj branżę", "Przywróć domyślne"; an empty catalogue says to restore the defaults or add a trade | M7 |

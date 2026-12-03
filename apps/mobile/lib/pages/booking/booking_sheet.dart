@@ -87,6 +87,32 @@ class const _Form({required final BookingState state}) extends StatelessWidget {
         children: [
           Text(title, style: context.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.md),
+          if (state.proposals.isNotEmpty) ...[
+            Text(
+              l10n.bookingProposals.toUpperCase(),
+              style: context.textTheme.labelMedium?.copyWith(
+                color: context.appColors.accentText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final proposal in state.proposals)
+                  ActionChip(
+                    // The whole weekday for screen readers, not "śr".
+                    label: Text(
+                      proposal.label(l10n),
+                      semanticsLabel: proposal.spokenLabel(l10n),
+                    ),
+                    onPressed: () => cubit().selectDate(proposal.date),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Row(
             children: [
               IconButton(
