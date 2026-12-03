@@ -14,7 +14,7 @@ final class SupabaseSyncApi(final PostgrestClient _rest) implements SyncApi {
   static const timeout = Duration(seconds: 60);
 
   @override
-  Future<SyncPushResponse> push(Map<String, List<Map<String, dynamic>>> changes) async =>
+  Future<SyncPushResponse> push(SyncChanges changes) async =>
       SyncPushResponse.fromJson(await _call('sync_push', {'changes': changes}));
 
   @override

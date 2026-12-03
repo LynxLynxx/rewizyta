@@ -8,6 +8,9 @@
 /// from AppConfig.
 library;
 
+// The wire shape SyncApi takes, for the app's implementation, which may not
+// import the repositories.
+export 'package:rewizyta_repositories/rewizyta_repositories.dart' show SyncChanges;
 export 'src/analytics/analytics_service.dart';
 export 'src/analytics/noop_analytics_service.dart';
 export 'src/appointment/appointments_service.dart';

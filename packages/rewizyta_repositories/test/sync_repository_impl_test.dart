@@ -180,6 +180,30 @@ void main() {
       expect((await clients.find('c1'))?.name, 'O mikrosekundę nowszy');
     });
 
+    test('compares every row past the 500-key lookup chunk', () async {
+      final ids = [for (var i = 0; i < 501; i++) 'c$i'];
+      await sync.applyPulled({
+        'clients': [for (final id in ids) clientJson(id: id, at: '2026-09-29T10:00:00Z')],
+      });
+
+      await sync.applyPulled({
+        'clients': [
+          for (final id in ids)
+            clientJson(
+              id: id,
+              name: 'Zmieniony',
+              // Only the row in the second chunk is older than the local copy.
+              at: id == 'c500' ? '2026-09-28T10:00:00Z' : '2026-09-30T10:00:00Z',
+            ),
+        ],
+      });
+
+      final names = {for (final row in await db.select(db.clients).get()) row.id: row.name};
+      expect(names['c500'], 'Jan Kowalski');
+      expect(names['c499'], 'Zmieniony');
+      expect(names['c0'], 'Zmieniony');
+    });
+
     test('an update keeps the children: an upsert, not a replace', () async {
       await clients.upsert(client());
       await ServiceTypesRepositoryImpl(db).upsert(serviceType());

@@ -127,8 +127,16 @@ final class SyncServiceImpl(
     _status.status = _status.status.copyWith(isSyncing: true);
     try {
       await _checkAccount(userId);
-      await _push(userId);
+      // A push the server fails as a whole must not keep the phone from
+      // pulling; the run still counts as failed.
+      SyncFailedException? pushFailure;
+      try {
+        await _push(userId);
+      } on SyncFailedException catch (error) {
+        pushFailure = error;
+      }
       await _pull(userId);
+      if (pushFailure != null) throw pushFailure;
       _failures = 0;
       _status.status = _status.status.copyWith(
         isSyncing: false,
@@ -137,6 +145,12 @@ final class SyncServiceImpl(
       );
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
+    } on _OtherAccount {
+      // Only another sign-in changes this, and it starts a run itself.
+      _status.status = _status.status.copyWith(
+        isSyncing: false,
+        lastError: const Optional(SyncFailure.unauthorized),
+      );
     } on SyncFailedException catch (error) {
       _status.status = _status.status.copyWith(
         isSyncing: false,
@@ -159,7 +173,7 @@ final class SyncServiceImpl(
       await _syncState.write(SyncStateKey.userId, userId);
     } else if (owner != userId) {
       _reporting.log('sync refused: the local rows belong to another account');
-      throw const SyncFailedException(SyncFailure.unauthorized);
+      throw const _OtherAccount();
     }
   }
 
@@ -175,6 +189,9 @@ final class SyncServiceImpl(
       }
       final SyncPushResponse response;
       try {
+        // No await between this check and the call: rows go out only under
+        // the session they belong to.
+        _ensureSignedIn(userId);
         response = await _api.push(changes);
       } on SyncFailedException catch (error) {
         await _repository.recordFailures({for (final entry in batch) entry.id: error.failure.name});
@@ -204,6 +221,7 @@ final class SyncServiceImpl(
 
   Future<void> _pull(String userId) async {
     final since = await _syncState.read(SyncStateKey.lastPulledAt);
+    _ensureSignedIn(userId);
     final response = await _api.pull(since == null ? null : DateTime.parse(since));
     _ensureSignedIn(userId);
     final skipped = await _transaction.run(() async {
@@ -254,5 +272,8 @@ final class SyncServiceImpl(
   }
 }
 
-/// The session ended or changed while a call was out.
+/// The session ended or changed during the run.
 final class const _SignedOut() implements Exception;
+
+/// The local rows belong to another account than the session's.
+final class const _OtherAccount() implements Exception;
