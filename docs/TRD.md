@@ -391,12 +391,15 @@ whatever its `updated_at`, in the server's order; the local foreign keys,
 which mirror the server's, take the children and clear the optional links.
 The outbox entries of the deleted rows go, and a pending entry whose link was
 cleared is written again from the row as it now stands, under a new entry id
-so the next run sends it. An id the phone does not hold is skipped.
+so the next run sends it. An id the phone does not hold is skipped. A push
+answered with `purged` stops paging and the run goes again from the first
+entry, so rows the purge queued go out parents first.
 
 - A purged service type that local equipment, deleted or not, still points at
   is recreated first (`CatalogService.recreateServiceTypes`, decided by the
   owner on 2026-12-03): a live copy under UUID v5(purged id, `recreated`),
-  reused when another phone made it already, with no `template_key` and the
+  reused when another phone made it already (and made live again if it was
+  deleted), with no `template_key` and the
   catalogue's Polish name when the row had none. The equipment moves to it,
   both through the outbox, and then the type goes.
 - The equipment of a purged visit or visit item gets its due dates
