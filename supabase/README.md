@@ -52,6 +52,18 @@ hosted or self-hosted database with
 `select pg_has_role('postgres', 'pg_read_all_stats', 'usage')`. Without it every
 pull fails (42501) rather than risk skipping rows.
 
+`purge_deleted()` runs every night at 03:00 UTC (`pg_cron` job `purge-deleted`,
+as `postgres`). It deletes rows soft-deleted more than 30 days ago, reminders
+past 12 months and auth audit entries past 30 days, all in one transaction, so
+one missing privilege fails the whole night. It runs as `postgres` against
+tables with RLS forced, so `postgres` must bypass RLS, or it deletes nothing.
+Check a hosted or self-hosted database once with
+`select rolbypassrls and has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')
+from pg_roles where rolname = 'postgres'` (the audit privilege is also checked
+before the first account deletion, below), and read failed runs with
+`select status, return_message, start_time from cron.job_run_details where jobid =
+(select jobid from cron.job where jobname = 'purge-deleted') order by start_time desc limit 5`.
+
 ## Changing the schema
 
 Edit `schemas/`, then let the CLI write the migration. Remote databases only

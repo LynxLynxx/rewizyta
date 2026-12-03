@@ -61,6 +61,13 @@ select set_config('request.jwt.claims', '{"sub":"cccccccc-cccc-4ccc-8ccc-ccccccc
 select public.sync_push(replace(current_setting('test.rows'), 'X"', 'c"')::jsonb);
 reset role;
 
+-- A tombstone per account, as an earlier nightly purge leaves them: they go
+-- with the account too.
+insert into public.tombstones (id, user_id, entity) values
+  ('a0000000-0000-4000-8000-00000000000a', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'clients'),
+  ('a0000000-0000-4000-8000-00000000000b', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'clients'),
+  ('a0000000-0000-4000-8000-00000000000c', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'clients');
+
 -- The tables in public that hold a row of the given user: every table with a
 -- user_id column, so a table added later is checked without touching this file.
 create function pg_temp.tables_holding(p_user_id uuid) returns text language sql as $$
@@ -206,8 +213,8 @@ select is(
 ) from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
 select is(
   pg_temp.user_id_tables(),
-  'appointments, clients, devices, equipment, profiles, reminders, service_types, trades, visit_items, visits',
-  'those are the ten synced tables'
+  'appointments, clients, devices, equipment, profiles, reminders, service_types, tombstones, trades, visit_items, visits',
+  'those are the ten synced tables and tombstones'
 );
 select is(pg_temp.key_count(u), 1, 'before the deletion the account has its data key')
 from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
@@ -273,7 +280,7 @@ select is(
 select is(
   pg_temp.tables_holding('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
   pg_temp.user_id_tables(),
-  'B still has its row in every synced table'
+  'B still has its row in every synced table and its tombstone'
 );
 select is(pg_temp.key_count('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'), 1, 'B''s key is still in Vault');
 select is(
