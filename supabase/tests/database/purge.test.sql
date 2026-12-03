@@ -9,7 +9,7 @@
 -- runs in one transaction, so now() is the purge's purged_at.
 begin;
 
-select plan(38);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -363,6 +363,11 @@ reset role;
 -- B's row under A's purged id is purged in turn: the night still succeeds, and
 -- the id keeps A's tombstone (ids are minted on the phone; only a reuse of
 -- another account's id collides).
+select is(
+  (select user_id::text from public.clients where id = '10000000-0000-4000-8000-000000000a01'),
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'B now holds a row under A''s purged id'
+);
 update public.clients set deleted_at = now() - interval '31 days' where id = '10000000-0000-4000-8000-000000000a01';
 select lives_ok($$select public.purge_deleted()$$, 'a purge that meets an id already tombstoned succeeds');
 select results_eq(

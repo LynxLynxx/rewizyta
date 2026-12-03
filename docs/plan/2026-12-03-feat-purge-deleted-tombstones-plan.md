@@ -79,7 +79,7 @@ cascades of each finish before the next):
 1. `clients` with `deleted_at < now() - interval '30 days'` (cascades to equipment,
    appointments, visits, visit_items, reminders; set-null on nothing here).
 2. `equipment`, 3. `appointments`, 4. `visits`, 5. `visit_items`, same rule.
-6. `reminders`: the same rule, or `send_at < now() - interval '12 months'` (D-05).
+6. `reminders`: the same rule, or `send_at < now() - interval '12 months'`, any status (`send_at` is never null and is when the message went or was due; `created_at` would purge a reminder scheduled more than a year ahead).
 7. `devices`, same rule.
 8. `service_types`, same rule, and no `equipment` row (any state) still points at it: the
    no-action key would fail at commit and roll back the whole night.
@@ -87,7 +87,7 @@ cascades of each finish before the next):
 10. `auth.audit_log_entries` with `created_at < now() - interval '30 days'`, last: a missing
     privilege fails the whole job, which is all or nothing.
 
-- Grants: `revoke all … from public, anon, authenticated, service_role` (D-04).
+- Grants: `revoke all … from public, anon, authenticated, service_role`, cron only, like `waitlist_purge()`.
 - Cron: `select cron.schedule('purge-deleted', '0 3 * * *', 'select public.purge_deleted()');`
   03:00 UTC, after the 02:30 waitlist purge; runs as `postgres`.
 - Set-null actions (`visits.appointment_id`, `reminders.equipment_id` / `appointment_id`,
@@ -128,7 +128,7 @@ its `purged_at`. Checked: the cron job's backend shows its `xact_start` under th
 ### FK indexes (`synced_indexes.sql`)
 
 `appointments (client_id)`, `reminders (client_id)`, `reminders (equipment_id)`,
-`reminders (appointment_id)`, `visits (appointment_id)`, `visit_items (equipment_id)` (D-07),
+`reminders (appointment_id)`, `visits (appointment_id)`, `visit_items (equipment_id)`, single-column like `equipment_client_id_idx`,
 each shown used by `explain (generic_plan)` of the RI-shaped
 `delete from … where user_id = $1 and x_id = $2`.
 
@@ -164,15 +164,15 @@ Updates: `sync.test.sql` exact push responses gain `"purged": {}`;
 
 `BACKEND_SCHEMA.md`, "Sync support in Postgres", gains for the phone half: a row whose link
 the phone's set-null cleared has its pending outbox entry rewritten from the row as it now
-stands (else it is rejected 23503 forever); a null cursor assumes empty tables (D-11); a
-deliberate re-add of a purged default takes a v4 id (D-12); a local row still pointing at a
+stands (else it is rejected 23503 forever); a null cursor assumes empty tables; a
+deliberate re-add of a purged default takes a v4 id; a local row still pointing at a
 purged service type (no delete action) must be resolved before the service type is deleted.
 
 ### Docs
 
 - `BACKEND_SCHEMA.md`: principles ("nothing is physically deleted" → the two exceptions),
-  entity overview (`tombstones` remote-only), `tombstones` section (built, lifetime D-06),
-  retention (built; D-05 column), "The server's side" (the push check, the pull key, the
+  entity overview (`tombstones` remote-only), `tombstones` section (built, kept as long as the account),
+  retention (built; reminders aged by `send_at`), "The server's side" (the push check, the pull key, the
   watermark for tombstones), the FK index list, the stale "purge slice will add" lines.
 - `TRD.md`: overview diagram `03:00Z purge_deleted()`, Push/Pull paragraphs, the audit-log
   backstop and index lines in "Account export and deletion".
@@ -187,7 +187,7 @@ purged service type (no delete action) must be resolved before the service type 
   re-checks `deleted_at` on the updated row (READ COMMITTED) and skips a restored row. Anything
   that aborts the purge (a deadlock with a push, a push adding equipment to a soft-deleted
   service type between the guard and the commit) rolls back the whole night, and the next night
-  retries; the job is all or nothing (D-09).
+  retries; the job is all or nothing, as the brief asks for one nightly job.
 - **Performance.** Cascades look up children by FK; the six new indexes remove the sequential
   scans #41 measured (2.9 s → 1.6 s for 15,000 rows in `delete_account`).
 - **Security.** Cron only; tombstones hold no personal data; RLS on the pull and push lookups.
@@ -226,7 +226,7 @@ pull after it carries every removed id.
   timestamp after `20261203135846_account_deletion.sql`.
 - Hosted: `postgres` must hold DELETE on `auth.audit_log_entries` (README's existing privilege
   query); without it the whole night's purge fails. `pg_cron` is already enabled (waitlist).
-- D-05 (which column ages a reminder) awaits the owner's confirmation.
+- Open question for the owner: reminders are aged by `send_at`; confirm, or name another column.
 
 ## References & Research
 
