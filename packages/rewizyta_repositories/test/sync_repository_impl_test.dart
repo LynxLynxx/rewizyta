@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/native.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:test/test.dart';
 
 import 'helpers/fixtures.dart';
@@ -521,6 +522,221 @@ void main() {
         // A write after the wipe gets a newer outbox id, so it still starts a run.
         await clients.upsert(client(id: 'c2'));
         expect((await sync.watchOutbox().first).lastId, greaterThan(lastId));
+      },
+    );
+  });
+
+  group('applyPurged', () {
+    Future<List<String>> ids(String table) async => [
+      for (final row in await db.customSelect('SELECT id FROM $table ORDER BY id').get())
+        row.read<String>('id'),
+    ];
+
+    Future<Map<String, Map<String, dynamic>>> outbox() async => {
+      for (final row in await db.select(db.outbox).get())
+        row.entityId: jsonDecode(row.payload) as Map<String, dynamic>,
+    };
+
+    Future<int> outboxId(String entityId) async =>
+        (await (db.select(db.outbox)..where((o) => o.entityId.equals(entityId))).getSingle()).id;
+
+    /// Client c1 with equipment e1 on s1 (trade t1), appointment a1, visit v1
+    /// for a1 with item i1, and reminder r1 for e1 and a1; all synced.
+    Future<void> seed() async {
+      await TradesRepositoryImpl(db).upsert(trade());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType(tradeId: 't1'));
+      await clients.upsert(client());
+      await EquipmentRepositoryImpl(db).upsert(equipment());
+      await AppointmentsRepositoryImpl(db).upsert(appointment());
+      await VisitsRepositoryImpl(db).upsert(visit(appointmentId: 'a1'));
+      await VisitItemsRepositoryImpl(db).upsert(visitItem());
+      await RemindersRepositoryImpl(db).upsert(
+        Reminder(
+          id: 'r1',
+          clientId: 'c1',
+          kind: ReminderKind.manual,
+          equipmentId: 'e1',
+          appointmentId: 'a1',
+          sendAt: DateTime.utc(2026, 10),
+          phone: '+48601234567',
+          body: 'Przypomnienie',
+          createdAt: t0,
+          updatedAt: t0,
+        ),
+      );
+      await db.delete(db.outbox).go();
+    }
+
+    test('deletes a purged client with its children and drops their outbox entries', () async {
+      await seed();
+      // Pending edits of rows the cascade takes, and one of a row it does not.
+      await EquipmentRepositoryImpl(db).upsert(equipment().copyWith(count: 2));
+      await VisitItemsRepositoryImpl(db).upsert(visitItem().copyWith(updatedAt: t0));
+      await clients.upsert(client(id: 'c2'));
+
+      final result = await sync.applyPurged({
+        'clients': ['c1'],
+      });
+
+      for (final table in ['clients', 'equipment', 'appointments', 'visits', 'visit_items']) {
+        expect(await ids(table), table == 'clients' ? ['c2'] : isEmpty, reason: table);
+      }
+      expect(await ids('reminders'), isEmpty);
+      expect((await outbox()).keys, ['c2']);
+      expect(result.keptServiceTypes, isEmpty);
+      expect(result.equipmentIds, isEmpty);
+      // The service type and its trade are not purged.
+      expect(await ids('service_types'), ['s1']);
+    });
+
+    test('purges whatever the local updated_at, and skips ids it does not hold', () async {
+      await seed();
+      await clients.upsert(
+        client(name: 'Edycja po usunięciu').copyWith(updatedAt: DateTime.utc(2030)),
+      );
+
+      await sync.applyPurged({
+        'clients': ['c1', 'unknown'],
+        'profiles': ['u1'],
+        'client_links': ['l1'],
+      });
+
+      expect(await ids('clients'), isEmpty);
+      expect(await outbox(), isEmpty);
+    });
+
+    test('clears the links set null and writes their pending entries again', () async {
+      await seed();
+      await VisitsRepositoryImpl(db).upsert(visit(appointmentId: 'a1', priceGrosze: 15000));
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType(tradeId: 't1', cycleMonths: 6));
+      await clients.upsert(client(name: 'Bez zmian w linkach'));
+      final before = {
+        for (final id in ['v1', 's1', 'c1']) id: await outboxId(id),
+      };
+
+      await sync.applyPurged({
+        'appointments': ['a1'],
+        'trades': ['t1'],
+      });
+
+      expect((await VisitsRepositoryImpl(db).find('v1'))?.appointmentId, isNull);
+      expect((await RemindersRepositoryImpl(db).find('r1'))?.appointmentId, isNull);
+      expect((await ServiceTypesRepositoryImpl(db).find('s1'))?.tradeId, isNull);
+      final pending = await outbox();
+      expect(pending.keys, unorderedEquals(['v1', 's1', 'c1']));
+      expect(pending['v1']!['appointment_id'], isNull);
+      expect(pending['v1']!['price_grosze'], 15000);
+      expect(pending['s1']!['trade_id'], isNull);
+      expect(pending['s1']!['cycle_months'], 6);
+      // A new entry id, so the next run sends it; the untouched entry keeps its id.
+      expect(await outboxId('v1'), greaterThan(before['v1']!));
+      expect(await outboxId('s1'), greaterThan(before['s1']!));
+      expect(await outboxId('c1'), before['c1']);
+    });
+
+    test('writes again a pending reminder whose equipment link was cleared', () async {
+      await seed();
+      final reminders = RemindersRepositoryImpl(db);
+      final edited = DateTime.utc(2026, 9, 29);
+      await reminders.upsert((await reminders.find('r1'))!.copyWith(updatedAt: edited));
+
+      await sync.applyPurged({
+        'equipment': ['e1'],
+      });
+
+      final payload = (await outbox())['r1']!;
+      expect(payload['equipment_id'], isNull);
+      expect(payload['appointment_id'], 'a1');
+      expect(DateTime.parse(payload['updated_at'] as String), edited);
+      expect(await ids('visit_items'), isEmpty);
+    });
+
+    test('keeps a service type that equipment, even deleted, still points at', () async {
+      await seed();
+      await EquipmentRepositoryImpl(db).upsert(equipment().copyWith(deletedAt: Optional(t0)));
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's2'));
+
+      final result = await sync.applyPurged({
+        'service_types': ['s1', 's2'],
+      });
+
+      expect(result.keptServiceTypes, {'s1'});
+      expect(await ids('service_types'), ['s1']);
+      expect((await outbox()).keys, ['e1']);
+    });
+
+    test(
+      'deletes a service type whose last equipment goes with a client in the same batch',
+      () async {
+        await seed();
+
+        final result = await sync.applyPurged({
+          'clients': ['c1'],
+          'equipment': ['e1'],
+          'service_types': ['s1'],
+        });
+
+        expect(result.keptServiceTypes, isEmpty);
+        expect(await ids('service_types'), isEmpty);
+      },
+    );
+
+    test('returns the surviving equipment of purged visits and items', () async {
+      await seed();
+
+      final result = await sync.applyPurged({
+        'visits': ['v1'],
+      });
+
+      expect(result.equipmentIds, {'e1'});
+      expect(await ids('visit_items'), isEmpty);
+      expect(await ids('equipment'), ['e1']);
+    });
+  });
+
+  group('purgeDeleted', () {
+    final cutoff = t0.add(const Duration(days: 1));
+    final recent = t0.add(const Duration(days: 2));
+
+    Future<List<String>> ids(String table) async => [
+      for (final row in await db.customSelect('SELECT id FROM $table ORDER BY id').get())
+        row.read<String>('id'),
+    ];
+
+    test('does nothing while the outbox holds an entry', () async {
+      await clients.upsert(client(deletedAt: t0));
+
+      expect(await sync.purgeDeleted(cutoff), isFalse);
+
+      expect(await ids('clients'), ['c1']);
+    });
+
+    test(
+      'deletes rows soft-deleted before the cutoff, with their children, and writes no entry',
+      () async {
+        await TradesRepositoryImpl(db).upsert(trade(deletedAt: t0));
+        await ServiceTypesRepositoryImpl(db).upsert(serviceType(deletedAt: t0));
+        await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's2', deletedAt: t0));
+        await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's3', deletedAt: t0));
+        await clients.upsert(client(deletedAt: t0));
+        await clients.upsert(client(id: 'c2', deletedAt: recent));
+        await clients.upsert(client(id: 'c3'));
+        // s1's equipment goes with c1; s2's is deleted but recent, so s2 stays.
+        await EquipmentRepositoryImpl(db).upsert(equipment());
+        await EquipmentRepositoryImpl(db).upsert(
+          equipment(id: 'e2', clientId: 'c3', serviceTypeId: 's2', deletedAt: recent),
+        );
+        await VisitsRepositoryImpl(db).upsert(visit(id: 'v3', clientId: 'c3', deletedAt: t0));
+        await db.delete(db.outbox).go();
+
+        expect(await sync.purgeDeleted(cutoff), isTrue);
+
+        expect(await ids('clients'), ['c2', 'c3']);
+        expect(await ids('equipment'), ['e2']);
+        expect(await ids('visits'), isEmpty);
+        expect(await ids('service_types'), ['s2']);
+        expect(await ids('trades'), isEmpty);
+        expect(await db.select(db.outbox).get(), isEmpty);
       },
     );
   });
