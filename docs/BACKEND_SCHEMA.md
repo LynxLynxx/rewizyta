@@ -19,6 +19,7 @@
 - [Local-only tables (drift)](#local-only-tables-drift)
   - [`outbox`](#outbox)
   - [`sync_state`](#sync_state)
+  - [`profiles` on the phone](#profiles-on-the-phone)
   - [`app_settings`](#app_settings)
 - [Remote-only tables](#remote-only-tables)
   - [`purchases` – store receipts](#purchases--store-receipts)
@@ -177,9 +178,10 @@ localized name (`catalogTrade…` / `catalogServiceType…` in `app_pl.arb`, thr
 `localizedName(context.l10n)` in `rewizyta_view_models`) until the user renames
 it; clearing the name brings the default back. Onboarding lets the user tick
 trades; `CatalogService.copyDefaults` then inserts the user's own `trades` and
-`service_types` rows. After that every value is the user's: rename, change the
-cycle or price, archive, add types, add a custom trade. Anything that renders
-outside the app (the SMS `{usluga}` placeholder, e-mails, the client portal)
+`service_types` rows, with UUID v5 ids from the user id and the
+`template_key` while signed in (see "Sync support in Postgres"). After that
+every value is the user's: rename, change the cycle or price, archive, add
+types, add a custom trade. Anything that renders outside the app (the SMS `{usluga}` placeholder, e-mails, the client portal)
 needs a name for a null `name` too; how the server gets it is an open decision
 (`IMPLEMENTATION_PLAN.md`, M6). "Restore defaults" re-inserts
 only the templates whose `template_key` is missing and restores soft-deleted
@@ -368,7 +370,18 @@ row, so only the latest one has to reach the server.
 ### `sync_state`
 
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
-`last_push_at`, `device_id`.
+`last_push_at`, `device_id`, `user_id` (the account whose rows the phone
+syncs, stored by the first sync; a session of another account does not sync).
+
+### `profiles` on the phone
+
+Not local-only: the phone's copy of the synced `profiles`, the account's row
+as the last pull left it, keyed by `user_id` like the
+server, with every column the pull sends, the server-owned ones too (an
+incremental pull sends the row again only when it changes).
+`reminder_offsets_days` is JSON text; `work_start` and `work_end` keep the
+`time` text as pulled. Only the pull writes it until the settings editor
+(M7).
 
 ### `app_settings`
 

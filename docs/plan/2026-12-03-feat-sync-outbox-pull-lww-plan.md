@@ -263,7 +263,7 @@ abstract interface class SyncService() {
 
 ### Phase 3: App wiring and docs
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** `SupabaseSyncApi`, DI, bootstrap, the `http` dev dependency for `MockClient`; TRD, IMPLEMENTATION_PLAN, BACKEND_SCHEMA.
 - **Files touched:** `apps/mobile/lib/app/integrations/supabase_sync_api.dart`, `apps/mobile/lib/app/dependency/dependencies.dart`, `apps/mobile/lib/app/bootstrap.dart`, `apps/mobile/pubspec.yaml`, `apps/mobile/test/app/integrations/supabase_sync_api_test.dart`, `docs/TRD.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/BACKEND_SCHEMA.md`
 - **Acceptance criteria:** the Supabase impl test covers both RPC bodies, the responses, and every error mapping; analyze, layering and every touched package's tests pass.

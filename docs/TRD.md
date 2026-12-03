@@ -266,7 +266,11 @@ addresses another device.
 
 - The phone is authoritative for the technician's own data. The server keeps a
   copy so that reminders can be sent and so a new phone can restore everything.
-- UUIDs (v4) generated on the phone, so inserts never wait for the server.
+- UUIDs generated on the phone, so inserts never wait for the server: v4,
+  except a trade or service type copied from the default catalogue while
+  signed in, which gets UUID v5 of its `template_key` in the user's id, so two
+  phones that seed one account write the same rows (`BACKEND_SCHEMA.md`, "Ids
+  of default-catalogue rows").
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
 - The server adds `server_updated_at`, set by a trigger to `now()` on every
@@ -285,32 +289,61 @@ the pull has to order rows by dependency within a transaction.
 
 ### Push
 
-`SyncService.push()` groups the outbox by entity, sends batches to the
-`sync_push(changes jsonb)` RPC and deletes the outbox rows that the server
-acknowledged, by their local `id`. A write during the push replaces the row's
+`SyncService` reads the outbox a batch at a time (500 rows, parents first:
+profiles, trades, service types, clients, equipment, appointments, visits,
+visit items, devices, reminders; then by outbox id), sends each batch to the
+`sync_push(changes jsonb)` RPC grouped by table, and pages past the last
+entry sent, so rows the server keeps rejecting never hold up the rest. A
+returned call acknowledges every row sent: in one transaction the phone
+deletes the acknowledged outbox entries by their local `id`, keeps each
+`rejected` row with `attempts` and `last_error` (`"<sqlstate>: <message>"`),
+and stores the `stale` rows. A write during the push replaces the row's
 pending entry with a new one (`upsertSynced`); deleting by `(entity,
-entity_id)` would drop that newer change unsent. The RPC upserts each row with `on conflict (id) do update ... where
-excluded.updated_at > existing.updated_at`, so a stale phone cannot overwrite a
-newer server row. Rows the server rejected (older `updated_at`) come back in the
-response and are applied locally, which resolves the conflict the same way on
-both sides.
+entity_id)` would drop that newer change unsent. A stale row is the server's
+version of a row that lost last-write-wins or that the server refused (a
+reminder already sent); the phone stores it as it comes, even when its
+`updated_at` is older than the phone's copy, unless the phone wrote the row
+again during the push, whose pending entry the next push sends. A failed
+call (`SyncFailedException`: offline, unauthorized, server) acknowledges
+nothing and counts an attempt on every row sent.
 
 ### Pull
 
-`SyncService.pull()` calls `sync_pull(since timestamptz)` with the stored
-`sync_state.last_pulled_at` and receives every row of every table with
-`server_updated_at > since`, including soft-deleted ones. Rows are applied with
-the same LWW rule (`incoming.updated_at > local.updated_at`), then `last_pulled_at`
-is set to the server's `now()` returned in the same response. First login on a
-new phone is just a pull with `since = -infinity`.
+`SyncService` then calls `sync_pull(since timestamptz)` with the stored
+`sync_state.last_pulled_at`, null on a phone's first pull, and receives every
+row of every table with `server_updated_at > since`, including soft-deleted
+ones. A row is stored when `incoming.updated_at > local.updated_at`, compared
+as instants (the stored text has 3 or 6 fractional digits, so text order is
+wrong), through the DTOs and the shared row mappings, and without an outbox
+entry. `last_pulled_at` is set to the response's `server_now` in the same
+transaction as the rows. A row the build cannot decode (an unknown enum value
+or `template_key`, a missing field), a table it does not know, a row a local
+constraint refuses and a row whose parent was skipped (found with `PRAGMA
+foreign_key_check` before the commit, then left out) are skipped and
+reported: a log line each with table, id and error, never the values, and one
+`ReportingService.recordError` per batch. The cursor moves past them, so a
+later build that knows the value gets such a row only when it changes again
+on the server. The due-date caches arrive with the equipment rows and are not
+recomputed.
 
 ### Triggers
 
-Push and pull run: on app start, when connectivity returns
-(`connectivity_plus`), after every local write (push only, best effort), and
-periodically in the background (`workmanager`, ~15 min, Android). Failures are
-logged to the outbox row (`attempts`, `last_error`) and retried with backoff;
-nothing is ever dropped.
+`SyncService.sync()` is push, then pull, one run at a time; a trigger during
+a run asks for one more. It runs only while `UserSessionObserver` holds a
+session, and only for the account whose id the first run stored in
+`sync_state.user_id`: the local tables are not keyed by user, so another
+account's session does not sync (`unauthorized`) until the sign-out work
+decides between wiping and refusing. Triggers: a session appearing (app
+start, sign-in); the connection returning (`connectivity_plus`, any network
+up after none); a local write (the newest outbox id rising, 2 s after the
+last one; the count alone misses a write that replaces a pending entry). A
+failed run retries after 5 s, doubling to 5 min; any trigger runs sooner. A
+sign-out cancels the timers, and a response that arrives after it is
+dropped. `SyncStatusObserver` holds the pending count, whether a run is
+going, the last successful sync and the last error, for the offline banner.
+Not built yet: the periodic background run (`workmanager`, ~15 min,
+Android) and the banner. Nothing is ever dropped from the outbox except an
+acknowledged entry.
 
 ### Why this is enough
 
