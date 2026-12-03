@@ -81,6 +81,18 @@ void main() {
         device(),
       );
     });
+
+    test('a pulled profile keeps its time text and survives the round trip', () {
+      final profile = ProfileDto.fromJson(profileJson()).toDomain();
+
+      expect(profile.workStart, '08:00:00');
+      expect(profile.reminderOffsetsDays, [30, 7]);
+      expect(profile.routeMode, RouteMode.nearestNeighbour);
+      expect(profile.paidUntil, DateTime.utc(2027, 1, 31));
+      final json = ProfileDto.fromDomain(profile).toJson();
+      expect(json.containsKey('id'), isFalse);
+      expect(ProfileDto.fromJson(wire(json)).toDomain(), profile);
+    });
   });
 
   group('Postgres shapes', () {

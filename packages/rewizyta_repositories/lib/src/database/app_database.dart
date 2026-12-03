@@ -7,6 +7,7 @@ import 'package:rewizyta_repositories/src/database/tables/devices.dart';
 import 'package:rewizyta_repositories/src/database/tables/equipment.dart';
 import 'package:rewizyta_repositories/src/database/tables/key_value.dart';
 import 'package:rewizyta_repositories/src/database/tables/outbox.dart';
+import 'package:rewizyta_repositories/src/database/tables/profiles.dart';
 import 'package:rewizyta_repositories/src/database/tables/reminders.dart';
 import 'package:rewizyta_repositories/src/database/tables/service_types.dart';
 import 'package:rewizyta_repositories/src/database/tables/trades.dart';
@@ -25,6 +26,7 @@ part 'app_database.g.dart';
 /// bumps [schemaVersion] with a migration (docs/BACKEND_SCHEMA.md, "Migrations").
 @DriftDatabase(
   tables: [
+    Profiles,
     Clients,
     Trades,
     ServiceTypes,

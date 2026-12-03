@@ -1,0 +1,360 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_repositories/src/appointment/appointment_row_mapping.dart';
+import 'package:rewizyta_repositories/src/appointment/dto/appointment_dto.dart';
+import 'package:rewizyta_repositories/src/catalog/dto/service_type_dto.dart';
+import 'package:rewizyta_repositories/src/catalog/dto/trade_dto.dart';
+import 'package:rewizyta_repositories/src/catalog/service_type_row_mapping.dart';
+import 'package:rewizyta_repositories/src/catalog/trade_row_mapping.dart';
+import 'package:rewizyta_repositories/src/client/client_row_mapping.dart';
+import 'package:rewizyta_repositories/src/client/dto/client_dto.dart';
+import 'package:rewizyta_repositories/src/database/app_database.dart';
+import 'package:rewizyta_repositories/src/device/device_row_mapping.dart';
+import 'package:rewizyta_repositories/src/device/dto/device_dto.dart';
+import 'package:rewizyta_repositories/src/equipment/dto/equipment_dto.dart';
+import 'package:rewizyta_repositories/src/equipment/equipment_row_mapping.dart';
+import 'package:rewizyta_repositories/src/profile/dto/profile_dto.dart';
+import 'package:rewizyta_repositories/src/profile/profile_row_mapping.dart';
+import 'package:rewizyta_repositories/src/reminder/dto/reminder_dto.dart';
+import 'package:rewizyta_repositories/src/reminder/reminder_row_mapping.dart';
+import 'package:rewizyta_repositories/src/sync/sync_repository.dart';
+import 'package:rewizyta_repositories/src/visit/dto/visit_dto.dart';
+import 'package:rewizyta_repositories/src/visit/dto/visit_item_dto.dart';
+import 'package:rewizyta_repositories/src/visit/visit_item_row_mapping.dart';
+import 'package:rewizyta_repositories/src/visit/visit_row_mapping.dart';
+
+final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository {
+  /// Each synced table with its key column and its decode: JSON → DTO →
+  /// domain model → the shared companion mapping, `user_id` from the DTO.
+  late final Map<String, _SyncedTable<Table, Object?>> _tables = {
+    'profiles': _SyncedTable(_db.profiles, 'user_id', (json) {
+      final profile = ProfileDto.fromJson(json).toDomain();
+      return (key: profile.userId, updatedAt: profile.updatedAt, row: profile.toCompanion());
+    }),
+    'trades': _SyncedTable(_db.trades, 'id', (json) {
+      final dto = TradeDto.fromJson(json);
+      final trade = dto.toDomain();
+      return (
+        key: trade.id,
+        updatedAt: trade.updatedAt,
+        row: trade.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'service_types': _SyncedTable(_db.serviceTypes, 'id', (json) {
+      final dto = ServiceTypeDto.fromJson(json);
+      final type = dto.toDomain();
+      return (
+        key: type.id,
+        updatedAt: type.updatedAt,
+        row: type.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'clients': _SyncedTable(_db.clients, 'id', (json) {
+      final dto = ClientDto.fromJson(json);
+      final client = dto.toDomain();
+      return (
+        key: client.id,
+        updatedAt: client.updatedAt,
+        row: client.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'equipment': _SyncedTable(_db.equipmentTable, 'id', (json) {
+      final dto = EquipmentDto.fromJson(json);
+      final equipment = dto.toDomain();
+      return (
+        key: equipment.id,
+        updatedAt: equipment.updatedAt,
+        row: equipment.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'appointments': _SyncedTable(_db.appointments, 'id', (json) {
+      final dto = AppointmentDto.fromJson(json);
+      final appointment = dto.toDomain();
+      return (
+        key: appointment.id,
+        updatedAt: appointment.updatedAt,
+        row: appointment.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'visits': _SyncedTable(_db.visits, 'id', (json) {
+      final dto = VisitDto.fromJson(json);
+      final visit = dto.toDomain();
+      return (
+        key: visit.id,
+        updatedAt: visit.updatedAt,
+        row: visit.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'visit_items': _SyncedTable(_db.visitItems, 'id', (json) {
+      final dto = VisitItemDto.fromJson(json);
+      final item = dto.toDomain();
+      return (
+        key: item.id,
+        updatedAt: item.updatedAt,
+        row: item.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'devices': _SyncedTable(_db.devices, 'id', (json) {
+      final dto = DeviceDto.fromJson(json);
+      final device = dto.toDomain();
+      return (
+        key: device.id,
+        updatedAt: device.updatedAt,
+        row: device.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+    'reminders': _SyncedTable(_db.reminders, 'id', (json) {
+      final dto = ReminderDto.fromJson(json);
+      final reminder = dto.toDomain();
+      return (
+        key: reminder.id,
+        updatedAt: reminder.updatedAt,
+        row: reminder.toCompanion().copyWith(userId: Value(dto.userId)),
+      );
+    }),
+  };
+
+  @override
+  Future<List<OutboxEntry>> pending({required int limit, OutboxEntry? after}) async {
+    final outbox = _db.outbox;
+    final rank = CaseWhenExpression(
+      cases: [
+        for (final (index, table) in SyncRepository.tables.indexed)
+          CaseWhen(outbox.entity.equals(table), then: Constant(index)),
+      ],
+      orElse: Constant(SyncRepository.tables.length),
+    );
+    final query = _db.select(outbox)
+      ..orderBy([(_) => OrderingTerm.asc(rank), (o) => OrderingTerm.asc(o.id)])
+      ..limit(limit);
+    if (after != null) {
+      final afterRank = _rank(after.entity);
+      query.where(
+        (o) =>
+            rank.isBiggerThanValue(afterRank) |
+            (rank.equals(afterRank) & o.id.isBiggerThanValue(after.id)),
+      );
+    }
+    final rows = await query.get();
+    return [
+      for (final row in rows)
+        OutboxEntry(
+          id: row.id,
+          entity: row.entity,
+          entityId: row.entityId,
+          payload: jsonDecode(row.payload) as Map<String, dynamic>,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> acknowledge(Iterable<int> ids) async {
+    if (ids.isEmpty) return;
+    await (_db.delete(_db.outbox)..where((o) => o.id.isIn(ids))).go();
+  }
+
+  @override
+  Future<void> recordFailures(Map<int, String> errors) => _db.transaction(() async {
+    for (final MapEntry(key: id, value: error) in errors.entries) {
+      await (_db.update(_db.outbox)..where((o) => o.id.equals(id))).write(
+        OutboxCompanion.custom(
+          attempts: _db.outbox.attempts + const Constant(1),
+          lastError: Variable(error),
+        ),
+      );
+    }
+  });
+
+  @override
+  Stream<({int count, int? lastId})> watchOutbox() {
+    final count = _db.outbox.id.count();
+    final lastId = _db.outbox.id.max();
+    final query = _db.selectOnly(_db.outbox)..addColumns([count, lastId]);
+    return query.watchSingle().map((row) => (count: row.read(count)!, lastId: row.read(lastId)));
+  }
+
+  @override
+  Future<List<SkippedRow>> applyPulled(SyncChanges changes) => _apply(changes, serverWins: false);
+
+  @override
+  Future<List<SkippedRow>> applyStale(SyncChanges changes) => _apply(changes, serverWins: true);
+
+  static int _rank(String entity) {
+    final index = SyncRepository.tables.indexOf(entity);
+    return index < 0 ? SyncRepository.tables.length : index;
+  }
+
+  /// Applies [changes] in one transaction (a savepoint inside a caller's). A
+  /// row whose parent the sync skipped would fail the deferred foreign keys
+  /// at commit and with them the whole pull, so the apply checks the keys
+  /// before committing and replays without the orphans. A replay rather than
+  /// a delete: an orphan may be an update of a row the phone already holds,
+  /// which then stays as it was.
+  Future<List<SkippedRow>> _apply(SyncChanges changes, {required bool serverWins}) async {
+    final orphans = <(String, String)>{};
+    while (true) {
+      try {
+        return await _db.transaction(
+          () => _applyOnce(changes, serverWins: serverWins, orphans: orphans),
+        );
+      } on _OrphansFound catch (found) {
+        // Each round leaves out at least one more written row, so it ends.
+        orphans.addAll(found.rows);
+      }
+    }
+  }
+
+  Future<List<SkippedRow>> _applyOnce(
+    SyncChanges changes, {
+    required bool serverWins,
+    required Set<(String, String)> orphans,
+  }) async {
+    final skipped = <SkippedRow>[];
+    final written = <(String, String)>{};
+    for (final MapEntry(key: table, value: rows) in changes.entries) {
+      if (_tables.containsKey(table)) continue;
+      for (final row in rows) {
+        final id = row['id'];
+        skipped.add(
+          SkippedRow(
+            table: table,
+            id: id is String ? id : null,
+            error: SyncRowSkippedException(table, SyncRowSkip.unknownTable),
+          ),
+        );
+      }
+    }
+    for (final table in SyncRepository.tables) {
+      final rows = changes[table];
+      if (rows == null || rows.isEmpty) continue;
+      skipped.addAll(
+        await _tables[table]!.apply(
+          _db,
+          table,
+          rows,
+          serverWins: serverWins,
+          orphans: orphans,
+          written: written,
+        ),
+      );
+    }
+    final found = <(String, String)>{};
+    for (final table in {for (final (table, _) in written) table}) {
+      final violations = await _db.customSelect('PRAGMA foreign_key_check($table)').get();
+      for (final violation in violations) {
+        final key = await _keyOfRow(table, violation.read<int>('rowid'));
+        if (key != null && written.contains((table, key))) found.add((table, key));
+      }
+    }
+    if (found.isNotEmpty) throw _OrphansFound(found);
+    return skipped;
+  }
+
+  Future<String?> _keyOfRow(String table, int rowid) async {
+    final key = _tables[table]!.key;
+    final row = await _db
+        .customSelect('SELECT $key AS k FROM $table WHERE rowid = ?', variables: [Variable(rowid)])
+        .getSingleOrNull();
+    return row?.read<String>('k');
+  }
+}
+
+typedef _Decoded<D> = ({String key, DateTime updatedAt, Insertable<D> row});
+
+/// One synced table as the apply sees it.
+final class _SyncedTable<T extends Table, D>(
+  final TableInfo<T, D> info,
+  final String key,
+  final _Decoded<D> Function(Map<String, dynamic> json) decode,
+) {
+  /// Rows per `IN (…)` lookup, well under SQLite's variable limit.
+  static const _chunk = 500;
+
+  Future<List<SkippedRow>> apply(
+    AppDatabase db,
+    String table,
+    List<Map<String, dynamic>> rows, {
+    required bool serverWins,
+    required Set<(String, String)> orphans,
+    required Set<(String, String)> written,
+  }) async {
+    final skipped = <SkippedRow>[];
+    final decoded = <_Decoded<D>>[];
+    for (final json in rows) {
+      try {
+        final row = decode(json);
+        if (orphans.contains((table, row.key))) {
+          skipped.add(
+            SkippedRow(
+              table: table,
+              id: row.key,
+              error: SyncRowSkippedException(table, SyncRowSkip.missingParent),
+            ),
+          );
+        } else {
+          decoded.add(row);
+        }
+        // A cast in a generated fromJson throws a TypeError, not an Exception.
+      } on Object catch (error) {
+        final id = json[key];
+        skipped.add(SkippedRow(table: table, id: id is String ? id : null, error: error));
+      }
+    }
+    final keys = [for (final row in decoded) row.key];
+    final local = serverWins ? const <String, DateTime>{} : await _localUpdatedAt(db, keys);
+    final pending = serverWins ? await _pendingKeys(db, table, keys) : const <String>{};
+    for (final row in decoded) {
+      final localUpdatedAt = local[row.key];
+      if (localUpdatedAt != null && !row.updatedAt.isAfter(localUpdatedAt)) continue;
+      if (pending.contains(row.key)) continue;
+      try {
+        // An upsert, never insert-or-replace: a replace deletes the row
+        // first, and the cascade would take its children with it.
+        await db.into(info).insertOnConflictUpdate(row.row);
+        written.add((table, row.key));
+      } on Exception catch (error) {
+        // A local constraint, e.g. the unique template_key of a default the
+        // phone copied with another id.
+        skipped.add(SkippedRow(table: table, id: row.key, error: error));
+      }
+    }
+    return skipped;
+  }
+
+  /// `updated_at` of the local rows, read as instants: the stored text has 3
+  /// or 6 fractional digits, so comparing it as text would misorder them.
+  Future<Map<String, DateTime>> _localUpdatedAt(AppDatabase db, List<String> keys) async {
+    final result = <String, DateTime>{};
+    for (var start = 0; start < keys.length; start += _chunk) {
+      final chunk = keys.sublist(start, (start + _chunk).clamp(0, keys.length));
+      final rows = await db
+          .customSelect(
+            'SELECT $key AS k, updated_at AS u FROM ${info.actualTableName} '
+            'WHERE $key IN (${List.filled(chunk.length, '?').join(', ')})',
+            variables: [for (final k in chunk) Variable(k)],
+          )
+          .get();
+      for (final row in rows) {
+        result[row.read<String>('k')] = DateTime.parse(row.read<String>('u'));
+      }
+    }
+    return result;
+  }
+
+  Future<Set<String>> _pendingKeys(AppDatabase db, String table, List<String> keys) async {
+    final result = <String>{};
+    for (var start = 0; start < keys.length; start += _chunk) {
+      final chunk = keys.sublist(start, (start + _chunk).clamp(0, keys.length));
+      final query = db.select(db.outbox)
+        ..where((o) => o.entity.equals(table) & o.entityId.isIn(chunk));
+      result.addAll((await query.get()).map((entry) => entry.entityId));
+    }
+    return result;
+  }
+}
+
+/// Rows the apply wrote whose parent is missing; caught by `_apply`, which
+/// rolls the round back and replays without them.
+final class const _OrphansFound(final Set<(String, String)> rows) implements Exception;

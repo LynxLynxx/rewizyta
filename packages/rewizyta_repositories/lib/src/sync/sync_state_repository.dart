@@ -6,6 +6,11 @@ enum SyncStateKey() {
 
   /// This phone's id, minted on first run; also the `devices` row id.
   deviceId,
+
+  /// The account whose rows this phone syncs, stored by the first run. A
+  /// session for another account does not sync (the local tables are not
+  /// keyed by user).
+  userId,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.

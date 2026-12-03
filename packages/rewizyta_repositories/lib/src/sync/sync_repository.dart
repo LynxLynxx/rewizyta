@@ -1,0 +1,62 @@
+/// Rows by table, the shape `sync_push` takes and `sync_pull` returns: each
+/// row is its DTO's JSON (docs/BACKEND_SCHEMA.md, "The wire contract").
+typedef SyncChanges = Map<String, List<Map<String, dynamic>>>;
+
+/// One pending change: the row as its DTO's JSON when it was written.
+final class const OutboxEntry({
+  required final int id,
+  required final String entity,
+  required final String entityId,
+  required final Map<String, dynamic> payload,
+});
+
+/// A row the server sent that the phone did not store: [error] says why
+/// (`UnknownEnumValueException`, a decode error, `SyncRowSkippedException`, a
+/// local constraint). [id] is null when the row has no readable key.
+final class const SkippedRow({
+  required final String table,
+  required final String? id,
+  required final Object error,
+});
+
+/// The outbox and the rows the server sends back, for `SyncService`. Local
+/// only: nothing here writes an outbox entry.
+abstract interface class SyncRepository() {
+  /// The synced tables in push and apply order, parents first.
+  static const tables = [
+    'profiles',
+    'trades',
+    'service_types',
+    'clients',
+    'equipment',
+    'appointments',
+    'visits',
+    'visit_items',
+    'devices',
+    'reminders',
+  ];
+
+  /// Up to [limit] pending entries after [after], in [tables] order, then by
+  /// id. Paging with [after] passes over the rows the server rejected.
+  Future<List<OutboxEntry>> pending({required int limit, OutboxEntry? after});
+
+  /// Deletes the entries by their local id. A write since they were read
+  /// replaced its entry with a new id, which stays.
+  Future<void> acknowledge(Iterable<int> ids);
+
+  /// Counts an attempt and keeps the message, per entry id.
+  Future<void> recordFailures(Map<int, String> errors);
+
+  /// The pending count and the newest entry id (null when empty). Every
+  /// local write adds a new id, even one that replaces a pending entry.
+  Stream<({int count, int? lastId})> watchOutbox();
+
+  /// Stores the pulled rows newer than the local copy (`updated_at`, compared
+  /// as instants) and returns the ones it skipped.
+  Future<List<SkippedRow>> applyPulled(SyncChanges changes);
+
+  /// Stores the server's version of rows the push lost or the server refused,
+  /// except a row with a pending entry (a write made during the push, which
+  /// the next push sends). Returns the ones it skipped.
+  Future<List<SkippedRow>> applyStale(SyncChanges changes);
+}
