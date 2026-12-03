@@ -832,8 +832,13 @@ Response:
     `rejected` 23503 on every retry.
   - `equipment.service_type_id` has no delete action, here or on the phone. The server purges a
     service type only once no equipment points at it, but a phone may have created equipment
-    on it offline; that phone must resolve the equipment (another service type, or deleting it)
-    before it can delete the type.
+    on it offline. That phone recreates the type (decided by the owner, 2026-12-03): a live copy
+    (`deleted_at` null) under the id UUID v5(namespace = the purged id, name = `recreated`), so
+    two phones recreating the same type converge on one row; `template_key` null, so the copy
+    never collides with a default the user has re-added (`name` takes the catalogue's label when
+    it was null); every other column kept. Every local equipment row on the purged type, deleted
+    or not, is re-pointed to the copy, and the copy and those rows go to the outbox; then the
+    purged type is deleted.
   - A null `since` assumes the phone holds no synced rows: a phone that clears its cursor clears
     its tables with it.
   - A default-catalogue row that the user deliberately adds again after its purge takes a fresh
