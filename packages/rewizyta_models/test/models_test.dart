@@ -131,6 +131,9 @@ void main() {
         pushProvider: const Optional.empty(),
       );
       expect([unregistered.pushToken, unregistered.pushProvider], [null, null]);
+      const restored = SyncStatus(restoredUserId: 'user-1', lastError: SyncFailure.offline);
+      expect(restored.copyWith(isSyncing: true).restoredUserId, 'user-1');
+      expect(restored.copyWith(restoredUserId: const Optional.empty()).restoredUserId, isNull);
     });
 
     test('restores an unticked visit item', () {

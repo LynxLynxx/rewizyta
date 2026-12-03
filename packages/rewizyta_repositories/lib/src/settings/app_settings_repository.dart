@@ -1,4 +1,7 @@
-/// Keys of the local `app_settings` table, stored in snake_case.
+/// Keys of the local `app_settings` table, stored in snake_case. Device
+/// preferences survive another account signing in; the account's progress
+/// ([onboardingDone], [contactsImportDone]) goes with its data
+/// (`SyncRepository.wipe`).
 enum AppSettingKey() {
   onboardingDone,
   themeMode,

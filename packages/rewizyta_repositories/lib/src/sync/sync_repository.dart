@@ -68,4 +68,12 @@ abstract interface class SyncRepository() {
   /// except a row with a pending entry (a write made during the push, which
   /// the next push sends).
   Future<AppliedRows> applyStale(SyncChanges changes);
+
+  /// Deletes the local data of the account the phone holds, in one
+  /// transaction: every synced table, the outbox (unsent changes included),
+  /// all of `sync_state` (the device id too: it names the previous account's
+  /// `devices` row) and that account's progress in `app_settings`. Device
+  /// preferences such as the theme stay. `SyncService` calls it when another
+  /// account signs in.
+  Future<void> wipe();
 }
