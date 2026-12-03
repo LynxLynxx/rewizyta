@@ -9,6 +9,8 @@ import 'package:test/test.dart';
 
 import 'helpers/mocks.dart';
 
+const nothingApplied = AppliedRows(skipped: [], equipmentIds: {});
+
 OutboxEntry entry(int id, String entity, String entityId) =>
     OutboxEntry(id: id, entity: entity, entityId: entityId, payload: {'id': entityId});
 
@@ -24,6 +26,9 @@ void main() {
   late MockSyncRepository repository;
   late FakeSyncStateRepository syncState;
   late FakeTransactionRunner transaction;
+  late MockVisitsRepository visits;
+  late MockEquipmentRepository equipment;
+  late MockServiceTypesRepository serviceTypes;
   late UserSessionObserverImpl session;
   late SyncStatusObserverImpl status;
   late MockReportingService reporting;
@@ -38,6 +43,9 @@ void main() {
     registerFallbackValue(<int, String>{});
     registerFallbackValue(DateTime(0));
     registerFallbackValue(StackTrace.empty);
+    registerFallbackValue(
+      Equipment(id: '', clientId: '', serviceTypeId: '', createdAt: now, updatedAt: now),
+    );
   });
 
   /// Answers `pending` with [pages], one per call, then nothing.
@@ -56,6 +64,9 @@ void main() {
     repository,
     syncState,
     transaction,
+    visits,
+    equipment,
+    serviceTypes,
     session,
     status,
     reporting,
@@ -69,6 +80,9 @@ void main() {
     api = MockSyncApi();
     repository = MockSyncRepository();
     transaction = FakeTransactionRunner();
+    visits = MockVisitsRepository();
+    equipment = MockEquipmentRepository();
+    serviceTypes = MockServiceTypesRepository();
     syncState = FakeSyncStateRepository(transaction: transaction);
     session = UserSessionObserverImpl();
     status = SyncStatusObserverImpl();
@@ -79,8 +93,8 @@ void main() {
     when(() => repository.watchOutbox()).thenAnswer((_) => outbox.stream);
     when(() => repository.acknowledge(any())).thenAnswer((_) async {});
     when(() => repository.recordFailures(any())).thenAnswer((_) async {});
-    when(() => repository.applyStale(any())).thenAnswer((_) async => []);
-    when(() => repository.applyPulled(any())).thenAnswer((_) async => []);
+    when(() => repository.applyStale(any())).thenAnswer((_) async => nothingApplied);
+    when(() => repository.applyPulled(any())).thenAnswer((_) async => nothingApplied);
     when(() => api.push(any())).thenAnswer((_) async => const SyncPushResponse());
     when(() => api.pull(any())).thenAnswer((_) async => SyncPullResponse(serverNow: serverNow));
     when(
@@ -145,7 +159,7 @@ void main() {
       var appliedInTransaction = false;
       when(() => repository.applyPulled(any())).thenAnswer((_) async {
         appliedInTransaction = transaction.isRunning;
-        return [];
+        return nothingApplied;
       });
 
       await service.sync();
@@ -203,7 +217,7 @@ void main() {
       });
       when(() => repository.applyStale(any())).thenAnswer((_) async {
         inTransaction.add(transaction.isRunning);
-        return [];
+        return nothingApplied;
       });
 
       await service.sync();
@@ -276,14 +290,56 @@ void main() {
       });
     });
 
+    test("recomputes the due dates of the equipment the stored rows touch, in the pull's "
+        'transaction', () async {
+      session.session = user;
+      final lastVisit = DateTime.utc(2026, 11, 2);
+      final stale = Equipment(
+        id: 'e1',
+        clientId: 'c1',
+        serviceTypeId: 's1',
+        lastVisitAt: DateTime.utc(2025, 11, 2),
+        nextDueAt: DateTime.utc(2026, 11, 2),
+        createdAt: now,
+        updatedAt: now,
+      );
+      when(() => repository.applyPulled(any())).thenAnswer(
+        (_) async => const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+      );
+      when(() => equipment.find('e1')).thenAnswer((_) async => stale);
+      when(() => serviceTypes.find('s1')).thenAnswer(
+        (_) async => ServiceType(
+          id: 's1',
+          name: 'Przegląd',
+          cycleMonths: 12,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      when(() => visits.lastDoneAt('e1')).thenAnswer((_) async => lastVisit);
+      var savedInTransaction = false;
+      when(() => equipment.upsert(any())).thenAnswer((_) async {
+        savedInTransaction = transaction.isRunning;
+      });
+
+      await service.sync();
+
+      final saved = verify(() => equipment.upsert(captureAny())).captured.single as Equipment;
+      expect((saved.lastVisitAt, saved.nextDueAt), (lastVisit, DateTime.utc(2027, 11, 2)));
+      expect(savedInTransaction, isTrue);
+    });
+
     test('reports skipped rows: a line each and one error', () async {
       session.session = user;
       const error = UnknownEnumValueException(ServiceTypeTemplate, 'heat_pump');
       when(() => repository.applyPulled(any())).thenAnswer(
-        (_) async => const [
-          SkippedRow(table: 'service_types', id: 's9', error: error),
-          SkippedRow(table: 'equipment', id: 'e9', error: error),
-        ],
+        (_) async => const AppliedRows(
+          skipped: [
+            SkippedRow(table: 'service_types', id: 's9', error: error),
+            SkippedRow(table: 'equipment', id: 'e9', error: error),
+          ],
+          equipmentIds: {},
+        ),
       );
 
       await service.sync();

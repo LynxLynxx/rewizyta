@@ -329,8 +329,12 @@ foreign_key_check` before the commit, then left out) are skipped and
 reported: a log line each with table, id and error, never the values, and one
 `ReportingService.recordError` per batch. The cursor moves past them, so a
 later build that knows the value gets such a row only when it changes again
-on the server. The due-date caches arrive with the equipment rows and are not
-recomputed.
+on the server. In the same transaction the phone recomputes the due-date
+caches of the equipment the stored rows touch (stored equipment, the
+equipment of stored visits and visit items, of stored service types), for
+pulled and stale rows alike: a visit recorded on another phone moves the next
+due date even when this phone's equipment row won last-write-wins. Only a
+changed cache is saved, through the outbox like any other edit.
 
 ### Triggers
 

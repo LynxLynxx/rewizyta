@@ -132,10 +132,10 @@ void main() {
 
   group('applyPulled', () {
     test('stores new rows with their user id and writes no outbox entry', () async {
-      final skipped = await sync.applyPulled({
+      final skipped = (await sync.applyPulled({
         'clients': [clientJson()],
         'trades': [pulled(TradeDto.fromDomain(trade()).toJson())],
-      });
+      })).skipped;
 
       expect(skipped, isEmpty);
       expect(await clients.find('c1'), client());
@@ -180,6 +180,35 @@ void main() {
       expect((await clients.find('c1'))?.name, 'O mikrosekundę nowszy');
     });
 
+    test('names the equipment whose due dates the stored rows can move', () async {
+      await clients.upsert(client());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's2'));
+      for (final (id, type) in [('e1', 's1'), ('e2', 's2'), ('e3', 's1')]) {
+        await EquipmentRepositoryImpl(db).upsert(equipment(id: id, serviceTypeId: type));
+      }
+      await VisitsRepositoryImpl(db).upsert(visit());
+      await VisitItemsRepositoryImpl(db).upsert(visitItem());
+      const later = '2026-09-29T10:00:00Z';
+
+      final applied = await sync.applyPulled({
+        'visits': [pulled(VisitDto.fromDomain(visit()).toJson(), updatedAt: later)],
+        'service_types': [
+          pulled(ServiceTypeDto.fromDomain(serviceType(id: 's2')).toJson(), updatedAt: later),
+        ],
+        'equipment': [
+          pulled(EquipmentDto.fromDomain(equipment(id: 'e4')).toJson()),
+          // Older than the local copy: not stored, so not named.
+          pulled(
+            EquipmentDto.fromDomain(equipment(id: 'e3')).toJson(),
+            updatedAt: '2026-01-01T00:00:00Z',
+          ),
+        ],
+      });
+
+      expect(applied.equipmentIds, {'e1', 'e2', 'e4'});
+    });
+
     test('compares every row past the 500-key lookup chunk', () async {
       final ids = [for (var i = 0; i < 501; i++) 'c$i'];
       await sync.applyPulled({
@@ -218,7 +247,7 @@ void main() {
     });
 
     test('skips a row with an unknown enum value or a missing field, stores the rest', () async {
-      final skipped = await sync.applyPulled({
+      final skipped = (await sync.applyPulled({
         'appointments': [
           pulled(AppointmentDto.fromDomain(appointment()).toJson()..['status'] = 'rescheduled'),
         ],
@@ -226,7 +255,7 @@ void main() {
           clientJson(),
           clientJson(id: 'c2')..remove('name'),
         ],
-      });
+      })).skipped;
 
       expect(await clients.find('c1'), isNotNull);
       expect(await clients.find('c2'), isNull);
@@ -239,12 +268,12 @@ void main() {
     });
 
     test('skips every row of a table this build does not know', () async {
-      final skipped = await sync.applyPulled({
+      final skipped = (await sync.applyPulled({
         'client_links': [
           {'id': 'l1'},
         ],
         'clients': [clientJson()],
-      });
+      })).skipped;
 
       expect(await clients.find('c1'), isNotNull);
       expect(skipped.single.id, 'l1');
@@ -258,13 +287,13 @@ void main() {
       final newerType = pulled(
         ServiceTypeDto.fromDomain(serviceType(id: 's2')).toJson()..['template_key'] = 'heat_pump',
       );
-      final skipped = await sync.applyPulled({
+      final skipped = (await sync.applyPulled({
         'service_types': [newerType],
         'clients': [clientJson()],
         'equipment': [pulled(EquipmentDto.fromDomain(equipment(serviceTypeId: 's2')).toJson())],
         'visits': [pulled(VisitDto.fromDomain(visit()).toJson())],
         'visit_items': [pulled(VisitItemDto.fromDomain(visitItem()).toJson())],
-      });
+      })).skipped;
 
       expect(await clients.find('c1'), isNotNull);
       expect(await VisitsRepositoryImpl(db).find('v1'), isNotNull);
@@ -287,12 +316,12 @@ void main() {
           updatedAt: '2026-09-29T10:00:00Z',
         );
 
-        final skipped = await db.transaction(
+        final skipped = (await db.transaction(
           () => sync.applyPulled({
             'equipment': [moved],
             'clients': [clientJson(name: 'Jan Nowak', at: '2026-09-29T10:00:00Z')],
           }),
-        );
+        )).skipped;
 
         expect((await EquipmentRepositoryImpl(db).find('e1'))?.serviceTypeId, 's1');
         expect((await clients.find('c1'))?.name, 'Jan Nowak');
@@ -313,10 +342,10 @@ void main() {
         TradeDto.fromDomain(trade(id: 't2', name: null, template: TradeTemplate.chimney)).toJson(),
       );
 
-      final skipped = await sync.applyPulled({
+      final skipped = (await sync.applyPulled({
         'trades': [remote],
         'clients': [clientJson()],
-      });
+      })).skipped;
 
       expect(skipped.single.id, 't2');
       expect(
@@ -346,9 +375,9 @@ void main() {
       await clients.upsert(client(name: 'Odrzucona zmiana'));
       await db.delete(db.outbox).go();
 
-      final skipped = await sync.applyStale({
+      final skipped = (await sync.applyStale({
         'clients': [clientJson(name: 'Wersja serwera', at: '2026-09-27T10:00:00Z')],
-      });
+      })).skipped;
 
       expect(skipped, isEmpty);
       expect((await clients.find('c1'))?.name, 'Wersja serwera');
@@ -367,9 +396,9 @@ void main() {
     });
 
     test('skips what it cannot decode, like a pull', () async {
-      final skipped = await sync.applyStale({
+      final skipped = (await sync.applyStale({
         'clients': [clientJson()..remove('created_at')],
-      });
+      })).skipped;
 
       expect(skipped.single.id, 'c1');
       expect(await clients.find('c1'), isNull);

@@ -176,10 +176,10 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
   }
 
   @override
-  Future<List<SkippedRow>> applyPulled(SyncChanges changes) => _apply(changes, serverWins: false);
+  Future<AppliedRows> applyPulled(SyncChanges changes) => _apply(changes, serverWins: false);
 
   @override
-  Future<List<SkippedRow>> applyStale(SyncChanges changes) => _apply(changes, serverWins: true);
+  Future<AppliedRows> applyStale(SyncChanges changes) => _apply(changes, serverWins: true);
 
   static int _rank(String entity) {
     final index = SyncRepository.tables.indexOf(entity);
@@ -192,7 +192,7 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
   /// before committing and replays without the orphans. A replay rather than
   /// a delete: an orphan may be an update of a row the phone already holds,
   /// which then stays as it was.
-  Future<List<SkippedRow>> _apply(SyncChanges changes, {required bool serverWins}) async {
+  Future<AppliedRows> _apply(SyncChanges changes, {required bool serverWins}) async {
     final orphans = <(String, String)>{};
     while (true) {
       try {
@@ -206,7 +206,7 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
     }
   }
 
-  Future<List<SkippedRow>> _applyOnce(
+  Future<AppliedRows> _applyOnce(
     SyncChanges changes, {
     required bool serverWins,
     required Set<(String, String)> orphans,
@@ -249,7 +249,34 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
       }
     }
     if (found.isNotEmpty) throw _OrphansFound(found);
-    return skipped;
+    return AppliedRows(skipped: skipped, equipmentIds: await _equipmentOf(written));
+  }
+
+  /// The equipment whose due-date caches the written rows can move: written
+  /// equipment, the equipment of written visit items, of the items of
+  /// written visits and of written service types.
+  Future<Set<String>> _equipmentOf(Set<(String, String)> written) async {
+    List<String> keysOf(String table) => [
+      for (final (t, key) in written)
+        if (t == table) key,
+    ];
+    final ids = keysOf('equipment').toSet();
+    for (final (query, keys) in [
+      ('SELECT equipment_id AS e FROM visit_items WHERE id', keysOf('visit_items')),
+      ('SELECT equipment_id AS e FROM visit_items WHERE visit_id', keysOf('visits')),
+      ('SELECT id AS e FROM equipment WHERE service_type_id', keysOf('service_types')),
+    ]) {
+      for (final chunk in _chunked(keys)) {
+        final rows = await _db
+            .customSelect(
+              '$query IN (${List.filled(chunk.length, '?').join(', ')})',
+              variables: [for (final key in chunk) Variable(key)],
+            )
+            .get();
+        ids.addAll(rows.map((row) => row.read<String>('e')));
+      }
+    }
+    return ids;
   }
 
   Future<String?> _keyOfRow(String table, int rowid) async {
@@ -269,9 +296,6 @@ final class _SyncedTable<T extends Table, D>(
   final String key,
   final _Decoded<D> Function(Map<String, dynamic> json) decode,
 ) {
-  /// Rows per `IN (…)` lookup, well under SQLite's variable limit.
-  static const _chunk = 500;
-
   Future<List<SkippedRow>> apply(
     AppDatabase db,
     String table,
@@ -333,8 +357,7 @@ final class _SyncedTable<T extends Table, D>(
   /// or 6 fractional digits, so comparing it as text would misorder them.
   Future<Map<String, DateTime>> _localUpdatedAt(AppDatabase db, List<String> keys) async {
     final result = <String, DateTime>{};
-    for (var start = 0; start < keys.length; start += _chunk) {
-      final chunk = keys.sublist(start, (start + _chunk).clamp(0, keys.length));
+    for (final chunk in _chunked(keys)) {
       final rows = await db
           .customSelect(
             'SELECT $key AS k, updated_at AS u FROM ${info.actualTableName} '
@@ -351,13 +374,20 @@ final class _SyncedTable<T extends Table, D>(
 
   Future<Set<String>> _pendingKeys(AppDatabase db, String table, List<String> keys) async {
     final result = <String>{};
-    for (var start = 0; start < keys.length; start += _chunk) {
-      final chunk = keys.sublist(start, (start + _chunk).clamp(0, keys.length));
+    for (final chunk in _chunked(keys)) {
       final query = db.select(db.outbox)
         ..where((o) => o.entity.equals(table) & o.entityId.isIn(chunk));
       result.addAll((await query.get()).map((entry) => entry.entityId));
     }
     return result;
+  }
+}
+
+/// [keys] in runs of 500, one `IN (…)` lookup each, well under SQLite's
+/// variable limit.
+Iterable<List<String>> _chunked(List<String> keys) sync* {
+  for (var start = 0; start < keys.length; start += 500) {
+    yield keys.sublist(start, (start + 500).clamp(0, keys.length));
   }
 }
 

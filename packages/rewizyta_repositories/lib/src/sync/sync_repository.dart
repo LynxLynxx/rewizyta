@@ -19,6 +19,15 @@ final class const SkippedRow({
   required final Object error,
 });
 
+/// What an apply did: the rows it skipped, and the equipment whose due-date
+/// caches the stored rows can move (written equipment, the equipment of
+/// written visits and visit items, of written service types), which the
+/// caller recomputes in the same transaction.
+final class const AppliedRows({
+  required final List<SkippedRow> skipped,
+  required final Set<String> equipmentIds,
+});
+
 /// The outbox and the rows the server sends back, for `SyncService`. Local
 /// only: nothing here writes an outbox entry.
 abstract interface class SyncRepository() {
@@ -52,11 +61,11 @@ abstract interface class SyncRepository() {
   Stream<({int count, int? lastId})> watchOutbox();
 
   /// Stores the pulled rows newer than the local copy (`updated_at`, compared
-  /// as instants) and returns the ones it skipped.
-  Future<List<SkippedRow>> applyPulled(SyncChanges changes);
+  /// as instants).
+  Future<AppliedRows> applyPulled(SyncChanges changes);
 
   /// Stores the server's version of rows the push lost or the server refused,
   /// except a row with a pending entry (a write made during the push, which
-  /// the next push sends). Returns the ones it skipped.
-  Future<List<SkippedRow>> applyStale(SyncChanges changes);
+  /// the next push sends).
+  Future<AppliedRows> applyStale(SyncChanges changes);
 }

@@ -304,17 +304,19 @@ the same rows (checked by hand once both PRs are on staging).
   bumps `updated_at`, or the phone's LWW ignores it; `lat`, `lng`,
   `home_lat`, `home_lng` arrive as JSON numbers (the DTOs read `num`); a child
   of a rejected parent is rejected per row, not at commit.
-- **Seeding before the first pull** (contract, FINDING-17): with v5 ids a
-  second phone that seeds before its first pull writes defaults with a newer
-  `updated_at`, which win LWW over the account's renamed or archived defaults.
-  The contract accepts LWW convergence; flagged for the owner.
+- **Seeding before the first pull** (FINDING-17): with v5 ids a second phone
+  that seeds before its first pull would write defaults with a newer
+  `updated_at` that win LWW over the account's renamed or archived defaults.
+  Resolved with the coordinator: while signed in, `copyDefaults` copies
+  nothing until the first pull has finished. Visit items get UUID v5 of the
+  equipment id in the visit id, so two phones never clash on
+  `unique (visit_id, equipment_id)`.
 - **Skipped rows stay skipped:** the cursor moves past them, so a build that
   later knows the value never re-pulls them until they change on the server.
   Accepted by `BACKEND_SCHEMA.md` "Principles"; flagged.
-- **Due caches after a pull** are trusted as pulled; nothing recomputes them.
-  Two phones logging visits to the same equipment can leave a cache built
-  from one phone's visits; one technician per account makes that rare.
-  Flagged as a follow-up (recompute the touched equipment inside the pull).
+- **Due caches after a pull**: recomputed for the equipment the stored rows
+  touch, inside the pull's transaction (`AppliedRows.equipmentIds`,
+  `DueDateUpdater`), so hard rule 3 holds for pulled and stale rows too.
 
 ## References & Research
 

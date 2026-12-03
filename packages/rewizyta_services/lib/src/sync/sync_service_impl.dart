@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
 import 'package:rewizyta_services/src/sync/sync_api.dart';
 import 'package:rewizyta_services/src/sync/sync_service.dart';
@@ -17,6 +18,9 @@ final class SyncServiceImpl(
   final SyncRepository _repository,
   final SyncStateRepository _syncState,
   final TransactionRunner _transaction,
+  VisitsRepository visits,
+  EquipmentRepository equipment,
+  ServiceTypesRepository serviceTypes,
   final UserSessionObserver _session,
   final SyncStatusObserver _status,
   final ReportingService _reporting, {
@@ -27,6 +31,7 @@ final class SyncServiceImpl(
   Duration maxRetry = const Duration(minutes: 5),
   DateTime Function()? now,
 }) implements SyncService {
+  final DueDateUpdater _due = DueDateUpdater(visits, equipment, serviceTypes);
   final Stream<bool> _online = online;
   final int _batchSize = batchSize;
   final Duration _debounce = debounce;
@@ -213,7 +218,7 @@ final class SyncServiceImpl(
         ]);
         // After the acknowledgement, so only a write made during the push
         // keeps its row from the server's version.
-        return await _repository.applyStale(response.stale);
+        return await _stored(await _repository.applyStale(response.stale));
       });
       _report(skipped);
     }
@@ -225,7 +230,7 @@ final class SyncServiceImpl(
     final response = await _api.pull(since == null ? null : DateTime.parse(since));
     _ensureSignedIn(userId);
     final skipped = await _transaction.run(() async {
-      final skipped = await _repository.applyPulled(response.changes);
+      final skipped = await _stored(await _repository.applyPulled(response.changes));
       // With the rows, so the cursor never moves past rows not stored.
       await _syncState.write(
         SyncStateKey.lastPulledAt,
@@ -234,6 +239,14 @@ final class SyncServiceImpl(
       return skipped;
     });
     _report(skipped);
+  }
+
+  /// Recomputes the due-date caches the stored rows can move, in the same
+  /// transaction (a visit pulled from another phone moves its equipment's
+  /// next due date), and returns the skipped rows. Saves only what changed.
+  Future<List<SkippedRow>> _stored(AppliedRows applied) async {
+    await _due.updateEquipment(applied.equipmentIds, _now());
+    return applied.skipped;
   }
 
   /// Drops a response that arrives after a sign-out or an account change.
