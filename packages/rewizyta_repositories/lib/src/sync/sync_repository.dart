@@ -22,7 +22,9 @@ final class const SkippedRow({
 /// What an apply did: the rows it skipped, and the equipment whose due-date
 /// caches the stored rows can move (written equipment, the equipment of
 /// written visits and visit items, of written service types), which the
-/// caller recomputes in the same transaction.
+/// caller recomputes in the same transaction. Equipment of a skipped visit or
+/// visit item is left out: the phone lacks part of its history, so its cache
+/// stays as pulled.
 final class const AppliedRows({
   required final List<SkippedRow> skipped,
   required final Set<String> equipmentIds,

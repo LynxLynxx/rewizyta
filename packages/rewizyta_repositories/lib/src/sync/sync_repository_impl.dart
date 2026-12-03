@@ -249,7 +249,9 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
       }
     }
     if (found.isNotEmpty) throw _OrphansFound(found);
-    return AppliedRows(skipped: skipped, equipmentIds: await _equipmentOf(written));
+    final equipmentIds = await _equipmentOf(written)
+      ..removeAll(await _equipmentOfSkippedVisits(changes, skipped));
+    return AppliedRows(skipped: skipped, equipmentIds: equipmentIds);
   }
 
   /// The equipment whose due-date caches the written rows can move: written
@@ -260,23 +262,58 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
       for (final (t, key) in written)
         if (t == table) key,
     ];
-    final ids = keysOf('equipment').toSet();
-    for (final (query, keys) in [
-      ('SELECT equipment_id AS e FROM visit_items WHERE id', keysOf('visit_items')),
-      ('SELECT equipment_id AS e FROM visit_items WHERE visit_id', keysOf('visits')),
-      ('SELECT id AS e FROM equipment WHERE service_type_id', keysOf('service_types')),
-    ]) {
-      for (final chunk in _chunked(keys)) {
-        final rows = await _db
-            .customSelect(
-              '$query IN (${List.filled(chunk.length, '?').join(', ')})',
-              variables: [for (final key in chunk) Variable(key)],
-            )
-            .get();
-        ids.addAll(rows.map((row) => row.read<String>('e')));
-      }
+    return {
+      ...keysOf('equipment'),
+      ...await _select('SELECT equipment_id AS e FROM visit_items WHERE id', keysOf('visit_items')),
+      ...await _select(
+        'SELECT equipment_id AS e FROM visit_items WHERE visit_id',
+        keysOf('visits'),
+      ),
+      ...await _select(
+        'SELECT id AS e FROM equipment WHERE service_type_id',
+        keysOf('service_types'),
+      ),
+    };
+  }
+
+  /// The equipment of skipped visits and visit items. The phone lacks part of
+  /// their history, so a recompute would go back to an older due date and
+  /// push it over the cache another phone built from all of it; their caches
+  /// stay as pulled.
+  Future<Set<String>> _equipmentOfSkippedVisits(
+    SyncChanges changes,
+    List<SkippedRow> skipped,
+  ) async {
+    final items = {
+      for (final row in skipped)
+        if (row.table == 'visit_items') row.id,
+    };
+    final visits = [
+      for (final row in skipped)
+        if (row.table == 'visits' && row.id != null) row.id!,
+    ];
+    return {
+      for (final json in changes['visit_items'] ?? const <Map<String, dynamic>>[])
+        if ((json['id'], json['equipment_id']) case (final id, final String equipmentId)
+            when items.contains(id is String ? id : null))
+          equipmentId,
+      ...await _select('SELECT equipment_id AS e FROM visit_items WHERE visit_id', visits),
+    };
+  }
+
+  /// The `e` column of [query] `IN` [keys], a chunk at a time.
+  Future<Set<String>> _select(String query, List<String> keys) async {
+    final result = <String>{};
+    for (final chunk in _chunked(keys)) {
+      final rows = await _db
+          .customSelect(
+            '$query IN (${List.filled(chunk.length, '?').join(', ')})',
+            variables: [for (final key in chunk) Variable(key)],
+          )
+          .get();
+      result.addAll(rows.map((row) => row.read<String>('e')));
     }
-    return ids;
+    return result;
   }
 
   Future<String?> _keyOfRow(String table, int rowid) async {
