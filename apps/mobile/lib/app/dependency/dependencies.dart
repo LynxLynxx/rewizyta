@@ -1,6 +1,7 @@
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
+import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -84,14 +85,16 @@ final class Dependencies._() extends DependencyProvider {
     // M5.
   }
 
-  /// Tier 6 - analytics, crash reporting, push, contacts. Vendor adapters are
-  /// chosen here and nowhere else; an empty key in AppConfig means the no-op.
-  /// Contacts need no key, so the plugin is always on.
+  /// Tier 6 - analytics, crash reporting, push, contacts, geocoding. Vendor
+  /// adapters are chosen here and nowhere else; an empty key in AppConfig
+  /// means the no-op. Contacts and the platform geocoder need no key, so their
+  /// plugins are always on.
   void _registerReporting() {
     registerLazySingleton<ReportingService>(NoopReportingService.new);
     registerLazySingleton<AnalyticsService>(NoopAnalyticsService.new);
     registerLazySingleton<PushNotificationsService>(NoopPushNotificationsService.new);
     registerLazySingleton<ContactsService>(FlutterContactsService.new);
+    registerLazySingleton<GeocodingService>(PlatformGeocodingService.new);
   }
 
   /// Tier 7 - domain services, the only tier cubits may inject.
@@ -102,6 +105,7 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentService>(),
         get<VisitsService>(),
         get<TransactionRunner>(),
+        get<GeocodingService>(),
       ),
     );
     registerLazySingleton<CatalogService>(

@@ -86,7 +86,7 @@
 
 | Part | Tech | Responsibility |
 |---|---|---|
-| `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
+| `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), geocoding (M4), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
 | `supabase/migrations` | SQL | Schema, RLS, indexes, triggers, `sync_push`/`sync_pull` RPCs, `keepalive()`, cron schedules. |
 | `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
 | Supabase Auth | email + password (magic link optional), custom SMTP | One account per technician. The JWT `sub` is the `user_id` on every row. |
@@ -214,6 +214,25 @@ Planning is on the phone, from the profile's settings, with no paid API:
   Dziś behaves as `manual` plus the button: nothing reorders on its own, a
   drag writes the order, and "Ułóż trasę najkrócej" runs `nearest_neighbour`
   on demand.
+- **Geocoding.** `ClientsService.locateClients()` gives clients their
+  `lat`/`lng` through `GeocodingService`: the phone's own geocoder (Google's
+  on Android, Apple's on iOS, through the `geocoding` plugin), no paid API
+  and no account (see "Open source and self-hosting"). It runs in the
+  background, never awaited: after a client form save, when Dziś opens and on
+  every resume; one run at a time, re-reading until no client is left with an
+  address and no coordinates. Only the address goes to the geocoder
+  (`ul. Polna 3, 37-100 Łańcut`, no country: with ", Polska" an address
+  it can't find comes back as the middle of Poland), never the name, phone or note. A
+  result outside Poland's bounding box counts as not found; a not-found
+  client and address is skipped for the session (a new address or a restart
+  retries); an unavailable geocoder (offline, none on the device, a 10 s
+  timeout; iOS reports a plain no-match this way too) skips that client for
+  the run and the next trigger retries it. The coordinates are written as an
+  ordinary edit (bumped `updated_at`, synced), re-read and written in one
+  transaction, only if the client is still live, unlocated and at the same
+  address. Dziś shows the
+  day's km (`DayPlan.routeKm`) only when every stop is located and there is
+  a leg; without a home (M7) the first stop has no leg.
 - **Proposals.** When booking a due client, the planner suggests the days in
   the next two weeks with a free slot whose existing stops are closest to
   the client, so the technician clusters a village on one day.
@@ -232,6 +251,7 @@ self-hoster can build without any account:
 | `ReportingService` | Sentry, EU data residency (`de.sentry.io`) | self-hosted GlitchTip (same protocol) | `apps/mobile/lib/app/integrations/sentry_reporting_service.dart` |
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
+| `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
 
 `AppConfig` reads the keys from `--dart-define-from-file`; an empty key selects
 the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`

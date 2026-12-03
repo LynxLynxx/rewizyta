@@ -42,6 +42,7 @@ void main() {
     int hour = 9,
     TodayStopStatus status = TodayStopStatus.planned,
     String? phone,
+    double? legKm,
   }) => TodayStopViewModel(
     appointmentId: 'a$id',
     clientId: 'c$id',
@@ -50,12 +51,15 @@ void main() {
     phone: phone,
     startsAt: DateTime(2026, 11, 24, hour).toUtc(),
     status: status,
+    legKm: legKm,
   );
 
   TodayDayViewModel day(
     List<TodayStopViewModel> stops, {
     DateTime? on,
     bool canOptimise = false,
+    double? routeKm,
+    double? savingKm,
   }) {
     final date = on ?? today;
     return TodayDayViewModel(
@@ -63,6 +67,8 @@ void main() {
       stops: stops,
       canOptimise: canOptimise,
       isToday: date == today,
+      routeKm: routeKm,
+      savingKm: savingKm,
     );
   }
 
@@ -162,6 +168,16 @@ void main() {
       await tester.pumpApp(subject());
 
       expect(find.text('24.11 · 2 wizyty · 1 zrobione'), findsOneWidget);
+    });
+
+    testWidgets('adds the route km when known', (tester) async {
+      showing([
+        day([stop('1'), stop('2', hour: 11)], routeKm: 18.46),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('24.11 · 2 wizyty · ok. 18,5 km'), findsOneWidget);
     });
   });
 
@@ -381,6 +397,29 @@ void main() {
       expect(find.text('Klient 4'), findsOneWidget);
     });
 
+    testWidgets('a planned row shows the km from the stop before, a done row its tag', (
+      tester,
+    ) async {
+      showing([
+        day([
+          stop('1', status: TodayStopStatus.done, legKm: 1.1),
+          stop('2', hour: 10, legKm: 2),
+          stop('3', hour: 11, legKm: 3.2),
+          stop('4', hour: 12),
+        ]),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('3,2 km'), findsOneWidget);
+      expect(find.text('zrobione'), findsOneWidget);
+      expect(find.text('1,1 km'), findsNothing);
+      // Klient 2 is the card, which shows no km.
+      expect(find.text('2,0 km'), findsNothing);
+      expect(find.text('Klient 4'), findsOneWidget);
+      expect(find.textContaining(' km'), findsOneWidget);
+    });
+
     testWidgets('keep the tag at the end of the row beside a long subtitle', (tester) async {
       tester.view
         ..physicalSize = const Size(360, 640)
@@ -546,6 +585,16 @@ void main() {
       verify(() => cubit.optimise()).called(1);
       expect(find.text('Trasa ułożona'), findsOneWidget);
     });
+
+    testWidgets('names the km it saves', (tester) async {
+      showing([
+        day([stop('1'), stop('2', hour: 11)], canOptimise: true, routeKm: 12, savingKm: 2.3),
+      ]);
+
+      await tester.pumpApp(subject());
+
+      expect(find.text('Ułóż trasę najkrócej · 2,3 km mniej'), findsOneWidget);
+    });
   });
 
   group('Tydzień', () {
@@ -565,6 +614,18 @@ void main() {
       // Dzień's strip and card are gone.
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.text('NASTĘPNA'), findsNothing);
+    });
+
+    testWidgets('adds the route km to the count when known', (tester) async {
+      showing([
+        day([stop('1'), stop('2', hour: 11)], routeKm: 7.36),
+      ]);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+
+      expect(find.text('2 wiz. · 7,4 km'), findsOneWidget);
     });
 
     testWidgets('a card tap selects that day and goes back to Dzień', (tester) async {
@@ -615,13 +676,17 @@ void main() {
         [
           day(
             [
-              stop('1', status: TodayStopStatus.done),
-              stop('2', hour: 10, phone: '+48601234567'),
-              stop('3', hour: 11, status: TodayStopStatus.noShow),
+              stop('1', status: TodayStopStatus.done, legKm: 4.2),
+              stop('2', hour: 10, phone: '+48601234567', legKm: 8.1),
+              stop('3', hour: 11, status: TodayStopStatus.noShow, legKm: 11.7),
+              stop('4', hour: 12, legKm: 123.4),
             ],
             canOptimise: true,
+            routeKm: 147.4,
+            savingKm: 22.8,
           ),
-          for (var i = 1; i < 7; i++) day([stop('x$i')], on: today.add(Duration(days: i))),
+          for (var i = 1; i < 7; i++)
+            day([stop('x$i')], on: today.add(Duration(days: i)), routeKm: 123.4),
         ],
         overdueUnbooked: 12,
       );
@@ -649,7 +714,7 @@ void main() {
       final list = find
           .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
           .first;
-      for (final text in ['NASTĘPNA', 'Ułóż trasę najkrócej']) {
+      for (final text in ['NASTĘPNA', '123,4 km', 'Ułóż trasę najkrócej · 22,8 km mniej']) {
         await tester.scrollUntilVisible(find.text(text), 200, scrollable: list);
         expect(tester.takeException(), isNull);
       }

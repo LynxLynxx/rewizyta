@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
 import 'package:rewizyta_blocs/src/common/bloc_signal_emitter_mixin.dart';
@@ -37,6 +39,8 @@ class TodayCubit(
 
   void init() {
     _today = calendarDay(_now());
+    // The day stream joins the clients, so a located client brings its km.
+    unawaited(_clientsService.locateClients());
     _watchDays();
     subscribe(#clients, _clientsService.watchClients(), (clients) {
       _clients = clients;
@@ -127,11 +131,13 @@ class TodayCubit(
     }
   }
 
-  /// On app resume: after midnight, the week starts again from the new today.
-  /// Runs only on resume, with no timer, so a screen left in the foreground
-  /// across midnight shows the old day until the app is resumed or the tab
-  /// rebuilt.
+  /// On app resume: locates the clients still without coordinates (back
+  /// online after a lookup failed), and after midnight starts the week again
+  /// from the new today. Runs only on resume, with no timer, so a screen left
+  /// in the foreground across midnight shows the old day until the app is
+  /// resumed or the tab rebuilt.
   void refreshDay() {
+    unawaited(_clientsService.locateClients());
     final today = calendarDay(_now());
     if (today == _today) return;
     _today = today;

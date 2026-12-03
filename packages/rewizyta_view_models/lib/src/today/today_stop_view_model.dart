@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/src/catalog/service_type_view_model.dart';
+import 'package:rewizyta_view_models/src/formatters/km_formatter.dart';
 
 /// Where a stop stands on Dziś. Cancelled stops never get here: `DayPlan.of`
 /// drops them.
@@ -28,12 +29,17 @@ final class const TodayStopViewModel({
   /// The service types of the client's live equipment, each once: what the
   /// visit sheet ticks.
   final List<ServiceTypeViewModel> services = const [],
+
+  /// Estimated road km from the stop before (`DayPlan.legKm`); null while
+  /// either end has no location, and for the first stop until there is a home.
+  final double? legKm,
 }) with Equatable {
   /// [equipment] is the client's live equipment.
   factory fromDomain(
     DayStop stop, {
     required List<Equipment> equipment,
     required List<ServiceType> serviceTypes,
+    double? legKm,
   }) {
     final typeIds = {for (final item in equipment) item.serviceTypeId};
     return TodayStopViewModel(
@@ -52,6 +58,7 @@ final class const TodayStopViewModel({
         for (final type in serviceTypes)
           if (typeIds.contains(type.id)) ServiceTypeViewModel.fromDomain(type),
       ],
+      legKm: legKm,
     );
   }
 
@@ -61,6 +68,12 @@ final class const TodayStopViewModel({
     final parts = [?town, if (services.isNotEmpty) services];
     return parts.isEmpty ? null : parts.join(' · ');
   }
+
+  /// `3,2 km`, or null while [legKm] is unknown.
+  String? legLabel(AppLocalizations l10n) => switch (legKm) {
+    final km? => l10n.todayKm(formatKm(km)),
+    null => null,
+  };
 
   @override
   List<Object?> get props => [
@@ -72,5 +85,6 @@ final class const TodayStopViewModel({
     town,
     phone,
     services,
+    legKm,
   ];
 }

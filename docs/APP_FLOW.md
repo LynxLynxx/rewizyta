@@ -24,9 +24,10 @@ and handoff notes in the git-ignored `docs/private/design/`; looks, tokens and
 the places where it disagrees with the other docs in `DESIGN_BRIEF.md`). Its
 copy is final; take strings from it.
 
-Status today (2026-11-30): the tab bar has Dziś (the start screen: Dzień with
+Status today (2026-12-02): the tab bar has Dziś (the start screen: Dzień with
 the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
-no km figures or Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient
+the route, leg and saved km show once the day's clients are located by the
+platform geocoder; no Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient
 / edycja, the visit sheet and the booking sheet exist; see
 `IMPLEMENTATION_PLAN.md` for what each still lacks. Everything
 else here is the target for the MVP milestones M2–M7 and V1, and changes when

@@ -50,6 +50,16 @@ final class const DayPlan({
     if (stops.isNotEmpty) _km(stops.last.location, settings.home) ?? 0,
   ].fold(0, (sum, km) => sum + km);
 
+  /// [totalKm] when it is the whole route: every stop located and at least one
+  /// leg (two stops, or one stop and a home). Null otherwise, never 0 for
+  /// unknown.
+  double? get routeKm =>
+      stops.isNotEmpty &&
+          stops.every((stop) => stop.location != null) &&
+          (stops.length > 1 || settings.home != null)
+      ? totalKm
+      : null;
+
   int get travelMinutes => (totalKm * 60 / settings.travelSpeedKmh).round();
 
   int get visitMinutes => stops.fold(0, (sum, stop) => sum + stop.appointment.durationMinutes);

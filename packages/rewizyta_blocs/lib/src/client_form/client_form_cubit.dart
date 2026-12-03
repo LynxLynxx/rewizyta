@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/client_form/client_form_state.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
@@ -185,6 +187,8 @@ class ClientFormCubit(
             ),
         ],
       );
+      // In the background, and whether or not the form is still open.
+      unawaited(_clientsService.locateClients());
       if (isClosed) return;
       emit(state.copyWith(isSaving: false));
       emitSignal(ClientFormSaved(id: client.id, created: _id == null));

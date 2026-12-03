@@ -3,6 +3,7 @@ import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
+import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/visit/visits_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
@@ -11,7 +12,8 @@ final class ClientsServiceImpl(
   final ClientsRepository _repository,
   final EquipmentService _equipment,
   final VisitsService _visits,
-  final TransactionRunner _transaction, {
+  final TransactionRunner _transaction,
+  final GeocodingService _geocoding, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements ClientsService {
@@ -21,6 +23,13 @@ final class ClientsServiceImpl(
 
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
+
+  /// `'$clientId|$query'` the geocoder found nothing for, or nothing in
+  /// Poland. Session-long: a new address is a new key, a restart retries.
+  final Set<String> _notFound = {};
+
+  /// The [locateClients] run in progress.
+  Future<void>? _locating;
 
   @override
   Stream<List<Client>> watchClients() => _repository.watchAll().map(
@@ -126,6 +135,92 @@ final class ClientsServiceImpl(
       return client;
     });
   }
+
+  /// One run at a time: a call during a run returns that run (iOS's geocoder
+  /// refuses overlapping lookups). Never started from inside
+  /// [TransactionRunner.run]: the lookups would inherit drift's transaction
+  /// zone and could write through a closed transaction.
+  @override
+  Future<void> locateClients() => _locating ??= _locateAll().whenComplete(() => _locating = null);
+
+  /// Passes until no candidate is left, so a client saved during the run is
+  /// located by it. An address is tried once per run, so a write the guard
+  /// refuses can't loop it.
+  Future<void> _locateAll() async {
+    final tried = <String>{};
+    try {
+      while (true) {
+        final candidates = [
+          for (final client in await _repository.watchAll().first)
+            if (_query(client) case final query?
+                when (client.lat == null || client.lng == null) &&
+                    !tried.contains('${client.id}|$query') &&
+                    !_notFound.contains('${client.id}|$query'))
+              (id: client.id, query: query),
+        ];
+        if (candidates.isEmpty) return;
+        for (final (:id, :query) in candidates) {
+          final key = '$id|$query';
+          tried.add(key);
+          final LatLng? location;
+          try {
+            location = await _geocoding.locate(query);
+          } on GeocoderUnavailableException {
+            // Offline, or on iOS also a plain "no match" (it reports both as
+            // one error), so the run goes on with the next client and the
+            // next trigger asks again. Offline, each candidate fails once a run.
+            continue;
+          }
+          if (location == null || !_isInPoland(location)) {
+            _notFound.add(key);
+          } else {
+            await _saveLocation(id, query, location);
+          }
+        }
+      }
+    } on Exception {
+      // A database failure: the next trigger retries. An Error is a bug and
+      // propagates.
+    }
+  }
+
+  /// Written only while the client is live, unlocated and at the address that
+  /// was looked up; the bumped updatedAt makes it win the sync. The re-read
+  /// and the write share a transaction, so a save in between can't be
+  /// overwritten; the lookup itself stays outside it.
+  Future<void> _saveLocation(String id, String query, LatLng location) =>
+      _transaction.run(() async {
+        final client = await _repository.find(id);
+        if (client == null ||
+            client.isDeleted ||
+            (client.lat != null && client.lng != null) ||
+            _query(client) != query) {
+          return;
+        }
+        await _repository.upsert(
+          client.copyWith(
+            lat: Optional(location.lat),
+            lng: Optional(location.lng),
+            updatedAt: _now(),
+          ),
+        );
+      });
+
+  /// What goes to the geocoder: the address and nothing else, never the
+  /// name, phone or note. `ul. Polna 3, 37-100 Łańcut`; null without any
+  /// address part. No ", Polska": with it, an address the geocoder can't
+  /// find comes back as the middle of Poland instead of nothing (seen on an
+  /// Android emulator); [_isInPoland] rejects matches abroad instead.
+  static String? _query(Client client) {
+    final town = cleanText('${client.postalCode ?? ''} ${client.town ?? ''}');
+    final parts = [?cleanText(client.addressLine), ?town];
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+
+  /// A same-named place abroad would wreck the route order silently, so a
+  /// doubtful match counts as not found.
+  static bool _isInPoland(LatLng location) =>
+      location.lat >= 49.0 && location.lat <= 54.9 && location.lng >= 14.1 && location.lng <= 24.2;
 
   @override
   Future<void> deleteClient(String id) async {

@@ -18,6 +18,7 @@ export 'src/due/due_status_view_model.dart';
 export 'src/exceptions/localized_exception.dart';
 export 'src/formatters/booking_formatter.dart';
 export 'src/formatters/date_formatter.dart';
+export 'src/formatters/km_formatter.dart';
 export 'src/formatters/money_formatter.dart';
 export 'src/formatters/phone_formatter.dart';
 export 'src/today/today_day_view_model.dart';

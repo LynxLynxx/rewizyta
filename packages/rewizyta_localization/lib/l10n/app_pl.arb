@@ -335,6 +335,33 @@
   "@todayOptimise": {
     "description": "Button under the day's visits on Dziś: puts them in the shortest route order."
   },
+  "todayOptimiseSaving": "Ułóż trasę najkrócej · {km} km mniej",
+  "@todayOptimiseSaving": {
+    "description": "The 'Ułóż trasę najkrócej' button on Dziś when the shortest order saves distance: the estimated road km saved, one decimal with a comma ('2,3').",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "todayRouteKm": "ok. {km} km",
+  "@todayRouteKm": {
+    "description": "In the Dziś subtitle ('25.11 · 4 wizyty · ok. 18,5 km'): the day's estimated road km, one decimal with a comma; shown only when every stop has a location. 'ok.' is 'około', about.",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "todayKm": "{km} km",
+  "@todayKm": {
+    "description": "Estimated road km on Dziś, one decimal with a comma ('3,2'): on a planned row, from the stop before it; in a Tydzień card's header after the visit count ('2 wiz. · 7,4 km').",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
   "todayRouteOptimised": "Trasa ułożona",
   "@todayRouteOptimised": {
     "description": "Toast after 'Ułóż trasę najkrócej' reordered the day."

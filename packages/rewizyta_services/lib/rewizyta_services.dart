@@ -1,9 +1,9 @@
 /// Domain layer. Cubits inject these services; nothing above this package may
 /// touch a repository directly.
 ///
-/// Adapters for third-party SDKs (analytics, reporting, push, contacts) are
-/// declared here as interfaces with no-op implementations. Vendor
-/// implementations live in the app (apps/mobile/lib/app/integrations/)
+/// Adapters for third-party SDKs (analytics, reporting, push, contacts,
+/// geocoding) are declared here as interfaces with no-op implementations.
+/// Vendor implementations live in the app (apps/mobile/lib/app/integrations/)
 /// because they need platform plugins, and are chosen in the DI container
 /// from AppConfig.
 library;
@@ -20,6 +20,8 @@ export 'src/contacts/contacts_service.dart';
 export 'src/contacts/noop_contacts_service.dart';
 export 'src/equipment/equipment_service.dart';
 export 'src/equipment/equipment_service_impl.dart';
+export 'src/geocoding/geocoding_service.dart';
+export 'src/geocoding/noop_geocoding_service.dart';
 export 'src/planner/day_plan_service.dart';
 export 'src/planner/day_plan_service_impl.dart';
 export 'src/push/noop_push_notifications_service.dart';
