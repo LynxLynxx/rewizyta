@@ -678,9 +678,10 @@ export and deletion".
   still open (see "The server's side"). A server job that changes a synced row
   (M6's delivery statuses, `paid_until`) bumps `updated_at` too, or the phone's
   LWW ignores the change.
-- Later (the purge slice, M5): `sync_push` refuses ids present in `tombstones`
-  and returns them as `purged` so the phone deletes its copy; both responses
-  gain the `purged` / tombstone keys, which older builds ignore.
+- A row purged by the nightly `purge_deleted()` leaves its id in `tombstones`.
+  `sync_push` refuses a tombstoned id and both RPCs return such ids under
+  `purged`, so the phone deletes its copy (the wire contract below). Older
+  builds ignore the key.
 - With the client portal: `sync_push` ignores `client_links` (server-written);
   `sync_pull` returns it like any other table.
 
@@ -692,8 +693,8 @@ visit_items, devices, reminders. A row on the wire is the repository DTO's JSON
 timestamps ISO-8601 UTC text, calendar dates `YYYY-MM-DD`, money integer grosze, phone E.164,
 enums snake_case text. Personal-data values travel as plain JSON strings and numbers. The server
 encrypts them on push (`pii_encrypt`) and decrypts them on pull (`pii_decrypt`); the phone never
-sees ciphertext. Readers ignore unknown keys, in rows and in the response objects, so the
-purge slice can later add `purged` / tombstone keys without breaking an older build.
+sees ciphertext. Readers ignore unknown keys, in rows and in the response objects, so a new
+key never breaks an older build (`purged` was added this way, M5, 2026-12-03).
 
 ### `sync_push(changes jsonb) returns jsonb`
 
@@ -718,7 +719,8 @@ Response:
 ```json
 {
   "stale":    {"<table>": [<server row>, ...]},
-  "rejected": {"<table>": [{"id": "<uuid>", "code": "<sqlstate>", "message": "<text>"}, ...]}
+  "rejected": {"<table>": [{"id": "<uuid>", "code": "<sqlstate>", "message": "<text>"}, ...]},
+  "purged":   {"<table>": ["<id>", ...]}
 }
 ```
 
@@ -727,10 +729,16 @@ Response:
 - `rejected`: a row that raised (a check or unique violation, a newer enum value, an RLS
   violation such as an id that belongs to another account). It is NEVER echoed with another
   user's data.
-- An empty object is valid for each key.
-- Acknowledgement: a 2xx return acknowledges every row the phone sent. Applied and stale rows
-  are done. Rejected rows stay in the outbox with `attempts`/`last_error` and do not block the
-  rest. A non-2xx response or a thrown error acknowledges nothing.
+- `purged`: the id of every row sent whose id is in the caller's `tombstones`: the server
+  purged it (see `sync_pull`'s `purged` for what the phone does). Nothing of the row is written,
+  whatever its `updated_at`, and the id never also appears in `stale` or `rejected`. `profiles`
+  is never purged.
+- Every key is always present; only the tables with entries appear inside it, so `{}` means none.
+- Acknowledgement: a 2xx return acknowledges every row the phone sent. Applied, stale and purged
+  rows are done. Rejected rows stay in the outbox with `attempts`/`last_error` and do not block
+  the rest. A non-2xx response or a thrown error acknowledges nothing.
+- A new row whose parent was purged (created offline under it) is `rejected` 23503 until the
+  phone applies the parent's purge, which deletes the row locally with its parent.
 
 ### `sync_pull(since timestamptz) returns jsonb`
 
@@ -741,12 +749,24 @@ Response:
 ```json
 {
   "server_now": "<ISO-8601 UTC>",
-  "changes":    {"<table>": [<row>, ...]}
+  "changes":    {"<table>": [<row>, ...]},
+  "purged":     {"<table>": ["<id>", ...]}
 }
 ```
 
 - `changes` holds every row of the caller's with `server_updated_at > since`, soft-deleted rows
   included, personal data decrypted. A `profiles` row carries `user_id` and no `id`.
+- `purged` holds the id of every row of the caller's that the server has physically deleted
+  (`tombstones.purged_at > since`): soft-deleted more than 30 days ago, a reminder past its
+  12-month retention, or a row that went with a purged parent (every cascaded child is listed by
+  its own id). Only tables with ids appear; `{}` when none. With `since = null` it is always
+  `{}`: a first pull assumes the phone holds no synced rows yet, so there is nothing to delete.
+  `changes` and `purged` come from one snapshot, so an id is never in both.
+- **What the phone does with `purged`**, from either RPC: it hard-deletes each listed row
+  whatever its local `updated_at` (a purge is final), lets its local foreign keys take the
+  children (cascade) and clear the optional links (set null) as the server's did, and drops the
+  outbox entry of every row it deleted. An id it does not hold is skipped. For a pull this runs
+  in the transaction that applies `changes`, after them and before `server_now` is stored.
 - `server_now` must never let a later pull skip a row committed by a transaction that was still
   open when this pull ran (`server_updated_at` is the writer's transaction start time). The
   server may hand back an earlier `server_now`. Overlap is harmless, because the phone applies a
