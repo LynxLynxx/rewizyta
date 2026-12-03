@@ -76,9 +76,9 @@ deletion drops it).
 The local database holds one account, so its indexes leave out `user_id` and
 serve the phone's own queries; the indexes listed below are the server's. Every
 synced table but `profiles` also has `(user_id, server_updated_at)`: the RLS
-policy's column first, and `sync_pull`'s "changed since" scan. Every foreign-key
-column between synced tables has an index that leads with it, so a cascade or a
-set-null finds a parent's children without a scan: `equipment (client_id)`,
+policy's column first, and `sync_pull`'s "changed since" scan. The foreign-key
+columns that a cascade or a set-null follows have an index that leads with them,
+so a purge or an account deletion finds a parent's children without a scan: `equipment (client_id)`,
 `visits (client_id, done_at)`, `visit_items (visit_id, equipment_id)` (its unique
 key), and, added with the purge (2026-12-03), `appointments (client_id)`,
 `visits (appointment_id)`, `visit_items (equipment_id)`, `reminders (client_id)`,
@@ -838,6 +838,8 @@ Response:
     its tables with it.
   - A default-catalogue row that the user deliberately adds again after its purge takes a fresh
     v4 id: its v5 id stays tombstoned, and would come back `purged`.
+  - The phone's own `devices` row coming back `purged` (it was soft-deleted for a month) makes
+    the phone mint a new `sync_state.device_id` and register again.
 - `server_now` must never let a later pull skip a row committed by a transaction that was still
   open when this pull ran (`server_updated_at` is the writer's transaction start time). The
   server may hand back an earlier `server_now`. Overlap is harmless, because the phone applies a

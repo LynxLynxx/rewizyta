@@ -347,9 +347,8 @@ $$;
 -- (that key has no action and would fail the whole run at commit). The audit
 -- delete is last; the job is all or nothing, and a failed night is retried by
 -- the next. The flag is switched off again at the end, so a delete later in
--- the same transaction (delete_account) leaves no tombstone; a function SET
--- clause would restore it by itself, but postgres may not set a custom
--- parameter there. Run nightly by pg_cron as postgres (synced_cron.sql).
+-- the same transaction (delete_account) leaves no tombstone. Run nightly by
+-- pg_cron as postgres (synced_cron.sql), which bypasses RLS.
 create function public.purge_deleted()
 returns void
 language sql

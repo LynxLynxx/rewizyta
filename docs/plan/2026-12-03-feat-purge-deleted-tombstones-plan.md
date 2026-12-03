@@ -65,14 +65,15 @@ create table public.tombstones (
   (current_setting('rewizyta.purging', true) = 'on') execute function …` on the nine tables
   except `profiles`.
 - FK cascades are ordinary deletes on the child table, so cascaded children fire it too.
-- The flag is set only by `purge_deleted()`'s `set rewizyta.purging = 'on'` function clause,
-  restored on exit: `delete_account` queues no trigger event and writes no tombstone, even later
+- The flag is set only by `purge_deleted()`, with `set_config('rewizyta.purging', 'on', true)`
+  at its start and `'off'` at its end (a function `SET` clause on a custom parameter is refused
+  for `postgres`): `delete_account` queues no trigger event and writes no tombstone, even later
   in the same transaction.
 
 ### `purge_deleted()` (`synced_functions.sql`, `synced_security.sql`, new `synced_cron.sql`)
 
-`language sql`, volatile, `security invoker`, `set search_path = ''`, `set rewizyta.purging =
-'on'`. Separate statements (a volatile function takes a fresh snapshot per statement; the
+`language sql`, volatile, `security invoker`, `set search_path = ''`, the flag switched on and
+off with `set_config`. Separate statements (a volatile function takes a fresh snapshot per statement; the
 cascades of each finish before the next):
 
 1. `clients` with `deleted_at < now() - interval '30 days'` (cascades to equipment,

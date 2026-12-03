@@ -9,7 +9,7 @@
 -- runs in one transaction, so now() is the purge's purged_at.
 begin;
 
-select plan(37);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -97,7 +97,9 @@ select is(
       {"id": "50000000-0000-4000-8000-000000000a01", "client_id": "10000000-0000-4000-8000-000000000a01",
         "starts_at": "2026-02-01T08:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
       {"id": "50000000-0000-4000-8000-000000000a02", "client_id": "10000000-0000-4000-8000-000000000a02",
-        "starts_at": "2026-02-01T09:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
+        "starts_at": "2026-02-01T09:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"id": "50000000-0000-4000-8000-000000000a03", "client_id": "10000000-0000-4000-8000-000000000a02",
+        "starts_at": "2026-02-01T10:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
     "visits": [
       {"id": "60000000-0000-4000-8000-000000000a01", "client_id": "10000000-0000-4000-8000-000000000a01",
         "appointment_id": "50000000-0000-4000-8000-000000000a01", "done_at": "2026-02-01",
@@ -115,6 +117,8 @@ select is(
       {"id": "70000000-0000-4000-8000-000000000a02", "visit_id": "60000000-0000-4000-8000-000000000a02",
         "equipment_id": "40000000-0000-4000-8000-000000000a02", "updated_at": "2026-01-01T00:00:00Z"},
       {"id": "70000000-0000-4000-8000-000000000a03", "visit_id": "60000000-0000-4000-8000-000000000a02",
+        "equipment_id": "40000000-0000-4000-8000-000000000a03", "updated_at": "2026-01-01T00:00:00Z"},
+      {"id": "70000000-0000-4000-8000-000000000a04", "visit_id": "60000000-0000-4000-8000-000000000a03",
         "equipment_id": "40000000-0000-4000-8000-000000000a03", "updated_at": "2026-01-01T00:00:00Z"}],
     "devices": [
       {"id": "80000000-0000-4000-8000-000000000a01", "platform": "android", "updated_at": "2026-01-01T00:00:00Z"},
@@ -146,9 +150,20 @@ select public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-00000000
   "updated_at": "2026-01-01T00:00:00Z"}]}$j$);
 reset role;
 
--- Soft-deleted 31 days ago: one row in every table, and C1 with its live
--- children. 29 days ago: C3, V3, D2. S3 (31 days) is still used by live E3;
--- T1's purge clears S3's trade. P2 and E2 are linked from live V2 and R2.
+-- Soft-deleted 31 days ago: one row in every table (A's profile too, which
+-- is never purged), and C1 with its live children. 29 days ago: one row in
+-- every table. S3 (31 days) is still used by E3 (29 days); T1's purge clears
+-- S3's trade. P2 and E2 are linked from V2 and R2.
+update public.profiles set deleted_at = now() - interval '31 days'
+where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+update public.trades set deleted_at = now() - interval '29 days' where id = '20000000-0000-4000-8000-000000000a02';
+update public.service_types set deleted_at = now() - interval '29 days' where id = '30000000-0000-4000-8000-000000000a02';
+update public.equipment set deleted_at = now() - interval '29 days' where id = '40000000-0000-4000-8000-000000000a03';
+update public.appointments set deleted_at = now() - interval '29 days' where id = '50000000-0000-4000-8000-000000000a03';
+update public.visit_items set deleted_at = now() - interval '29 days' where id = '70000000-0000-4000-8000-000000000a04';
+-- R2 also stays by its send time, whatever today's date.
+update public.reminders set deleted_at = now() - interval '29 days', send_at = now() + interval '7 days'
+where id = '90000000-0000-4000-8000-000000000a02';
 update public.clients set deleted_at = now() - interval '31 days'
 where id in ('10000000-0000-4000-8000-000000000a01', '10000000-0000-4000-8000-000000000b01');
 update public.clients set deleted_at = now() - interval '29 days' where id = '10000000-0000-4000-8000-000000000a03';
@@ -221,10 +236,12 @@ select results_eq(
   $$values ('10000000-0000-4000-8000-000000000a02'), ('10000000-0000-4000-8000-000000000a03'),
     ('20000000-0000-4000-8000-000000000a02'), ('30000000-0000-4000-8000-000000000a02'),
     ('30000000-0000-4000-8000-000000000a03'), ('40000000-0000-4000-8000-000000000a03'),
+    ('50000000-0000-4000-8000-000000000a03'),
     ('60000000-0000-4000-8000-000000000a02'), ('60000000-0000-4000-8000-000000000a03'),
+    ('70000000-0000-4000-8000-000000000a04'),
     ('80000000-0000-4000-8000-000000000a02'), ('90000000-0000-4000-8000-000000000a02'),
     ('90000000-0000-4000-8000-000000000a04')$$,
-  'live rows, rows deleted 29 days ago, a reminder 11 months old and a service type still in use stay'
+  'live rows, a row deleted 29 days ago in every table, a reminder 11 months old and a service type still in use stay'
 );
 select results_eq(
   $$select (select appointment_id from public.visits where id = '60000000-0000-4000-8000-000000000a02'),
@@ -243,7 +260,7 @@ select is(current_setting('rewizyta.purging', true), 'off', 'the purge switches 
 select is(
   (select count(*)::int from public.profiles where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
   1,
-  'profiles is never purged'
+  'profiles is never purged, not even soft-deleted 31 days ago'
 );
 
 -- ---------------------------------------------------------------------------
@@ -295,13 +312,19 @@ select results_eq(
   $$select entity, id::text from public.tombstones order by entity, id$$,
   'a pull from before the purge lists every tombstone of A''s, keyed by table'
 );
+select ok(
+  not (public.sync_pull(now() - interval '1 microsecond') -> 'purged' -> 'clients'
+    ? '10000000-0000-4000-8000-000000000b01'),
+  'A''s pull leaves out B''s tombstone'
+);
 select is(
   public.sync_pull(now()) -> 'purged', '{}'::jsonb,
   'a pull from the purge''s own time lists none (purged_at > since)'
 );
 select is(public.sync_pull(null) -> 'purged', '{}'::jsonb, 'a first pull (null) lists none');
 select ok(
-  not exists (
+  jsonb_array_length(public.sync_pull(now() - interval '1 microsecond') -> 'changes' -> 'clients') > 0
+  and not exists (
     select 1 from jsonb_each(public.sync_pull(now() - interval '1 microsecond') -> 'changes') c(t, rows),
       jsonb_array_elements(rows) r
     where r ->> 'id' in (select id::text from public.tombstones)),
@@ -337,6 +360,18 @@ set local role anon;
 select throws_ok($$select count(*) from public.tombstones$$, '42501', null, 'anon cannot read tombstones');
 reset role;
 
+-- B's row under A's purged id is purged in turn: the night still succeeds, and
+-- the id keeps A's tombstone (ids are minted on the phone; only a reuse of
+-- another account's id collides).
+update public.clients set deleted_at = now() - interval '31 days' where id = '10000000-0000-4000-8000-000000000a01';
+select lives_ok($$select public.purge_deleted()$$, 'a purge that meets an id already tombstoned succeeds');
+select results_eq(
+  $$select (select count(*)::int from public.clients where id = '10000000-0000-4000-8000-000000000a01'),
+      (select user_id::text from public.tombstones where id = '10000000-0000-4000-8000-000000000a01')$$,
+  $$values (0, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')$$,
+  '... B''s row is gone and the id keeps its first tombstone'
+);
+
 -- ---------------------------------------------------------------------------
 -- Account deletion after a purge, in the same transaction: no tombstone, and
 -- the account's tombstones go with it
@@ -357,15 +392,6 @@ select results_eq(
   $$select entity, id::text from public.tombstones$$,
   $$values ('clients', '10000000-0000-4000-8000-000000000b01')$$,
   'deleting A wrote no tombstone for its cascaded rows'
-);
-
--- A second purge has nothing older than 30 days of A's left, and B's live row
--- with A's old id is untouched.
-select lives_ok($$select public.purge_deleted()$$, 'the purge runs again');
-select is(
-  (select user_id::text from public.clients where id = '10000000-0000-4000-8000-000000000a01'),
-  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-  'B''s row with the reused id stays'
 );
 
 select * from finish();
