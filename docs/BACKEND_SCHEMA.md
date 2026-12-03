@@ -30,6 +30,10 @@
   - [`account_deletions` – audit trail without personal data](#account_deletions--audit-trail-without-personal-data)
 - [Personal data, encryption and retention](#personal-data-encryption-and-retention)
 - [Sync support in Postgres](#sync-support-in-postgres)
+  - [The wire contract](#the-wire-contract)
+  - [`sync_push(changes jsonb) returns jsonb`](#sync_pushchanges-jsonb-returns-jsonb)
+  - [`sync_pull(since timestamptz) returns jsonb`](#sync_pullsince-timestamptz-returns-jsonb)
+  - [Ids of default-catalogue rows](#ids-of-default-catalogue-rows)
 - [Due dates](#due-dates)
 - [Migrations](#migrations)
 
@@ -42,7 +46,7 @@ data; the server keeps a copy for reminders and restore. See
 
 | Rule | Locally (drift) | Remotely (Postgres) |
 |---|---|---|
-| Primary keys are UUID v4 generated on the phone. | `TEXT` | `uuid` |
+| Primary keys are UUIDs generated on the phone: v4, or v5 for a default-catalogue row (see "Ids of default-catalogue rows"). | `TEXT` | `uuid` |
 | Every synced table has `id, user_id, created_at, updated_at, deleted_at`. | same | plus `server_updated_at` set by trigger; `user_id` not null, → `auth.users` on delete cascade |
 | Timestamps are UTC ISO-8601. | `TEXT` (`build.yaml`: `store_date_time_values_as_text`) | `timestamptz` |
 | Calendar dates (visit day, due day) are `YYYY-MM-DD`. | `TEXT` | `date` |
@@ -633,31 +637,93 @@ export and deletion".
   is the transaction's start, so a row can commit with a stamp older than a
   pull that ran meanwhile; `sync_pull`'s `server_now` has to allow for
   transactions still open.
-- `sync_push(changes jsonb) returns jsonb`: for each `{table, rows[]}` upserts
-  with `on conflict (id) do update … where excluded.updated_at > <t>.updated_at`,
-  forces `user_id = auth.uid()` regardless of payload, and returns the rows it
-  rejected as stale so the phone can apply the server's version.
-- `sync_pull(since timestamptz) returns jsonb`: every row of every synced table
-  with `server_updated_at > since` for the caller, including soft-deleted rows,
-  plus `server_now`.
-- `sync_push` rejects ids present in `tombstones` (returned as `purged` so the
-  phone deletes its copy).
-- `sync_push` ignores `client_links` (server-written); `sync_pull` returns it
-  like any other table.
-- For `reminders`, `sync_push` inserts new `manual` rows and applies a change
-  to an existing row only while the server's copy is `pending`; it never takes
-  `provider_message_id`, `sent_at` or `error` from the phone. A refused change
-  comes back like a stale row, so the phone applies the server's version. The
-  grants and `reminders_check_phone_write()` raise on anything else, so
-  `sync_push` filters first rather than relying on them.
-- `profiles` has no `id` and no insert grant: `sync_push` updates the row the
-  sign-up trigger made, by `user_id`.
-- Two keys besides `id` are unique: `visit_items (visit_id, equipment_id)` and
-  `(user_id, template_key)` on `trades` and `service_types`. A row with a new id
-  that collides on one of them (a second phone seeding the catalogue before its
-  first pull, `IMPLEMENTATION_PLAN.md` M1) fails with 23505 unless `sync_push`
-  resolves it, for example by keeping the server's row and returning it.
-- Both run as `security invoker`, so RLS still applies inside them.
+- Later (the purge slice, M5): `sync_push` refuses ids present in `tombstones`
+  and returns them as `purged` so the phone deletes its copy; both responses
+  gain the `purged` / tombstone keys, which older builds ignore.
+- With the client portal: `sync_push` ignores `client_links` (server-written);
+  `sync_pull` returns it like any other table.
+
+### The wire contract
+
+Synced tables: profiles, trades, service_types, clients, equipment, appointments, visits,
+visit_items, devices, reminders. A row on the wire is the repository DTO's JSON
+(`packages/rewizyta_repositories/lib/src/**/dto/*_dto.dart`, keys = Postgres column names):
+timestamps ISO-8601 UTC text, calendar dates `YYYY-MM-DD`, money integer grosze, phone E.164,
+enums snake_case text. Personal-data values travel as plain JSON strings and numbers. The server
+encrypts them on push (`pii_encrypt`) and decrypts them on pull (`pii_decrypt`); the phone never
+sees ciphertext. Readers ignore unknown keys, in rows and in the response objects, so the
+purge slice can later add `purged` / tombstone keys without breaking an older build.
+
+### `sync_push(changes jsonb) returns jsonb`
+
+Request: `{"<table>": [<row>, ...], ...}`. Only the tables that have changes are present.
+
+- `user_id` in a row is ignored and forced to `auth.uid()`.
+- Upsert on `id` with last-write-wins: the incoming row is applied only when
+  `incoming.updated_at > existing.updated_at`. An equal `updated_at` is the same write: it is
+  acknowledged and nothing is returned.
+- `profiles` has no `id`. It is keyed by `user_id`, the caller's row is always there (created
+  at sign-up), and it is applied as an UPDATE of the settings columns only, under the same LWW
+  rule. The server-owned columns (`paid_until`, `sms_balance`, `sms_sender_name`, `deleted_at`)
+  are never taken from the phone.
+- `reminders` follow the phone-write rules of slice 1 (`reminders_check_phone_write`): a refused
+  change is filtered out before the trigger would raise, and it comes back as `stale`.
+- Each row is handled on its own: one bad row never fails the call. FKs are deferred to commit,
+  so the rows of one call may arrive in any order, but every parent must be on the server or in
+  the same call.
+
+Response:
+
+```json
+{
+  "stale":    {"<table>": [<server row>, ...]},
+  "rejected": {"<table>": [{"id": "<uuid>", "code": "<sqlstate>", "message": "<text>"}, ...]}
+}
+```
+
+- `stale`: the server's current version of every row that lost LWW or was refused, in the same
+  shape as a pulled row. The phone stores it, without writing an outbox entry.
+- `rejected`: a row that raised (a check or unique violation, a newer enum value, an RLS
+  violation such as an id that belongs to another account). It is NEVER echoed with another
+  user's data.
+- An empty object is valid for each key.
+- Acknowledgement: a 2xx return acknowledges every row the phone sent. Applied and stale rows
+  are done. Rejected rows stay in the outbox with `attempts`/`last_error` and do not block the
+  rest. A non-2xx response or a thrown error acknowledges nothing.
+
+### `sync_pull(since timestamptz) returns jsonb`
+
+Request: `since` is the `server_now` stored from the last successful pull, or null on a phone's
+first pull (everything).
+Response:
+
+```json
+{
+  "server_now": "<ISO-8601 UTC>",
+  "changes":    {"<table>": [<row>, ...]}
+}
+```
+
+- `changes` holds every row of the caller's with `server_updated_at > since`, soft-deleted rows
+  included, personal data decrypted. A `profiles` row carries `user_id` and no `id`.
+- `server_now` must never let a later pull skip a row committed by a transaction that was still
+  open when this pull ran (`server_updated_at` is the writer's transaction start time). The
+  server may hand back an earlier `server_now`. Overlap is harmless, because the phone applies a
+  pulled row only when `incoming.updated_at > local.updated_at`.
+- No paging. A first pull is one response (ceiling: a few MB for a large account; add paging when
+  that is measured to hurt).
+
+Both functions run as `security invoker`, so RLS applies inside them. They are granted to
+`authenticated` only.
+
+### Ids of default-catalogue rows
+
+Decided by the owner on 2026-12-03 (FINDING-17).
+A trade or service type copied from the default catalogue gets the id
+`UUID v5(namespace = the user's id, name = template_key)`, so two phones that seed the same
+account produce the same ids and converge under LWW. A build with no backend (local mode, no
+user id) keeps random v4 ids. A `(user_id, template_key)` unique violation that still occurs is
+an ordinary `rejected` row.
 
 ## Due dates
 
