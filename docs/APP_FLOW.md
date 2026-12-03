@@ -25,8 +25,10 @@ the places where it disagrees with the other docs in `DESIGN_BRIEF.md`). Its
 copy is final; take strings from it.
 
 Status today (2026-12-03): with a backend configured, Logowanie stands in
-front of the app (sign in, create an account, reset the password) and the
-app syncs in the background while signed in (no banner yet); the tab
+front of the app (sign in, create an account, reset the password), the
+restore screen brings an account's data back after a sign-in on a new phone
+(and replaces another account's data on a shared one), and the app syncs in
+the background while signed in (no banner yet); the tab
 bar has Dziś (the start screen: Dzień with
 the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
 the route, leg and saved km show once the day's clients are located by the
@@ -40,11 +42,12 @@ a milestone decides otherwise; update this file when it does.
 
 ```
 launch
-  └─ bootstrap (config → Supabase → DI → reporting → runApp)
-       ├─ no session ─────────────► Logowanie (sign in / create account)
-       │                               └─ new phone, existing account ─► restore (pull everything) ─┐
-       ├─ session, no profile ────► Onboarding ─────────────────────────────────────────────────────┤
-       └─ session and profile ────────────────────────────────────────────────────────────────────► Dziś
+  └─ bootstrap (config → Supabase → DI → reporting → sync state → runApp)
+       ├─ no session ───────────────────────────► Logowanie (sign in / create account)
+       ├─ session, phone lacks the account's data ─► Przywracanie (first pull) ─┐
+       │    (new phone, another account's data, an unfinished restore)       │
+       ├─ session, no profile ──────────────────► Onboarding (M7) ────────────┤
+       └─ session, data and profile ──────────────────────────────────────────► Dziś
 ```
 
 - The gates are `GoRouter` redirects driven by the app-wide `SessionCubit`
@@ -61,11 +64,37 @@ launch
   offline start with an expired access token still opens Dziś; only a
   sign-out from the server (a revoked refresh token, a deleted user) sends
   the user back to Logowanie, at once if the app is open.
-- Signing in as another account on a phone that still holds the previous
-  account's local rows is not handled yet (`IMPLEMENTATION_PLAN.md`, M5).
-- Restore on a new phone shows progress while the first pull runs, then lands
-  on Dziś. It is the only screen that waits on the network, and it can be left
-  running in the background.
+- The restore gate (settled 2026-12-03): a session whose account's first
+  pull has not completed on this phone goes to Przywracanie (`/restore`):
+  a new phone, a restore the app was killed in, or a phone holding another
+  account's data. `SyncService` knows which account the local database
+  holds (`sync_state.user_id` with `last_pulled_at` set), read before
+  `runApp`, so a phone already restored opens straight on Dziś. The pull
+  committing sends the gate to Dziś, even when the push of the same run
+  failed.
+- Przywracanie is the only screen that waits on the network. It shows
+  indeterminate progress (the pull is one response; the gate leaves the
+  moment it lands, so there are no counts). Offline or on a server error it
+  says so ("Brak internetu. Spróbujemy ponownie, gdy wróci zasięg.") with
+  "Spróbuj ponownie"; the sync also retries on its own (5 s to 5 min) and
+  when the connection returns. It can be left running in the background:
+  the user may switch apps, the pull goes on while Android keeps the app,
+  coming back retries a failed pull at once, and an app that was killed
+  restores again on its next start. There is no skip: rows written before
+  the first pull would carry newer `updated_at` values than the account's
+  own and there is no catalogue yet. "Wyloguj" is offered in every state as
+  the way out (a wrong account, a server that keeps refusing); it loses
+  nothing.
+- Another account (settled 2026-12-03: wipe, not refuse). When the session's
+  account is not the one whose data the phone holds, the previous account's
+  local data is deleted before the restore, in one transaction: every synced
+  table, the outbox, `sync_state` and that account's progress in
+  `app_settings` (the theme stays). When all of it reached the server this
+  happens without asking. When changes are unsent, Przywracanie asks first,
+  naming their count: "Usuń i kontynuuj" deletes them and restores, "Wyloguj"
+  signs out and keeps them, so the previous account can sign in again and
+  send them. This is the second confirmed action, after deleting the
+  account.
 
 ## Navigation
 
@@ -92,7 +121,8 @@ their sheets cover the bar.
 
 | Screen | Route | Reached from | Main actions | Milestone |
 |---|---|---|---|---|
-| Logowanie | `/sign-in` | Gate | No tab bar. Sign in (e-mail, password; "Załóż konto", "Nie pamiętasz hasła?"). Załóż konto: e-mail and a password of 8+ characters, then "Potwierdź e-mail" takes the 6-digit code from the mail ("Wyślij kod ponownie"); signing in to an account never confirmed mails a new code and opens that step. Nowe hasło: the e-mail, then the code with the new password. A session sends the gate to Dziś. System back on any step but sign in returns to sign in. Offline, a submit says "Wymaga internetu." | M5 |
+| Przywracanie | `/restore` | Gate | No tab bar. "Pobieramy Twoje dane" with progress while the first pull runs; a failure in Polish with "Spróbuj ponownie"; with another account's unsent changes, their count, "Usuń i kontynuuj" and "Wyloguj"; "Wyloguj" in every state, no skip. The gate leaves for Dziś when the pull lands | M5 |
+| Logowanie | `/sign-in` | Gate | No tab bar. Sign in (e-mail, password; "Załóż konto", "Nie pamiętasz hasła?"). Załóż konto: e-mail and a password of 8+ characters, then "Potwierdź e-mail" takes the 6-digit code from the mail ("Wyślij kod ponownie"); signing in to an account never confirmed mails a new code and opens that step. Nowe hasło: the e-mail, then the code with the new password. A session sends the gate to Dziś, through Przywracanie when the phone lacks the account's data. System back on any step but sign in returns to sign in. Offline, a submit says "Wymaga internetu." | M5 |
 | Pierwsze uruchomienie | `/onboarding` | Gate, Więcej | Four steps with orange progress bars; profile and trades, then where the clients come from (Z kontaktów w telefonie / Z pliku Excel / Wpiszę ręcznie), promo code, notification permission. "Pomiń" on the first step | M7 |
 | Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione" or "{km} km"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
 | Dziś – Tydzień | `/today` (toggle) | Dziś | One card per day: "{n} · {km} km" or "wolne", rows of time + "name · town" | M4 |
@@ -135,8 +165,9 @@ each path is a budget: a change that adds a step needs a reason.
    hours stay) → Dojazd (sheet → maps) → Zadzwoń → Zapisz wizytę.
 5. **Client calls (Android).** The client card shows over the incoming call;
    Odbierz, and after the call Klient is open.
-6. **Lost phone.** New phone → Logowanie with the same account → restore →
-   Dziś with everything back, purchases included.
+6. **Lost phone.** New phone → Logowanie with the same account →
+   Przywracanie (progress; offline, "Spróbuj ponownie") → Dziś with
+   everything back, purchases included.
 7. **Leave.** Więcej → Ustawienia → Eksportuj dane (offered first) → Usuń konto
    → re-authenticate → type the confirmation word → local wipe → Logowanie.
 8. **Tune the catalogue.** Więcej → Usługi i cykle → a service → name, cycle,
@@ -157,8 +188,9 @@ each path is a budget: a change that adds a step needs a reason.
   them through `ErrorHandlerStateMixin`, confirmations ("Zapisano", "Trasa
   ułożona") through `SignalHandlerStateMixin`; field errors are inline.
 - **Destructive actions** (delete client, delete equipment, delete visit) are soft deletes
-  with an "Cofnij" snackbar, not a confirmation dialog. Deleting the account is
-  the one confirmed action.
+  with an "Cofnij" snackbar, not a confirmation dialog. Deleting the account and
+  deleting another account's unsent changes on Przywracanie ("Usuń i
+  kontynuuj") are the two confirmed actions.
 - **Deep links.** Push notifications open a route (`/due`, `/more/reminders`);
   the caller card opens `/clients/:id`.
 

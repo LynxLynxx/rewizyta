@@ -172,7 +172,7 @@ lines, 2026-12-03).
 
 ### Phase 4: Docs
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** APP_FLOW, TRD, BACKEND_SCHEMA, IMPLEMENTATION_PLAN.
 - **Files touched:** `docs/APP_FLOW.md`, `docs/TRD.md`, `docs/BACKEND_SCHEMA.md`, `docs/IMPLEMENTATION_PLAN.md`
 - **Acceptance criteria:** Both M5 lines ticked with 2026-12-03; APP_FLOW names the restore gate and the other-account confirmation.

@@ -374,7 +374,10 @@ row, so only the latest one has to reach the server.
 
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 `last_push_at`, `device_id`, `user_id` (the account whose rows the phone
-syncs, stored by the first sync; a session of another account does not sync).
+syncs, stored by the first sync). A sign-in by another account wipes the
+whole table with the previous account's rows (`SyncRepository.wipe()`), the
+device id included: it named the previous account's `devices` row, so the
+next account's phone mints a new one.
 
 ### `profiles` on the phone
 
@@ -389,7 +392,9 @@ incremental pull sends the row again only when it changes).
 ### `app_settings`
 
 Key/value for device-only preferences: `onboarding_done`, `theme_mode`,
-`contacts_import_done`. Nothing here is synced.
+`contacts_import_done`. Nothing here is synced. A sign-in by another account
+deletes the account's progress (`onboarding_done`, `contacts_import_done`)
+with its rows and keeps the device's preferences (`theme_mode`).
 
 ## Remote-only tables
 
