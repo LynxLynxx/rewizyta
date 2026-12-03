@@ -73,7 +73,7 @@ this client") call these two functions.
 
 | Function | Request | Response |
 |---|---|---|
-| `export-account` | `POST`, `Authorization: Bearer <user access token>`. Body optional: none or `{}` for the whole account, `{"client_id": "<uuid>"}` for one client. | `200 application/zip` (`content-disposition: attachment; filename="rewizyta-YYYY-MM-DD.zip"`). `400 invalid_request`, `401 unauthorized`, `404 not_found` (no such client of the caller's), `405`, `500 server_error`. |
+| `export-account` | `POST`, `Authorization: Bearer <user access token>`. Body optional: none or `{}` for the whole account, `{"client_id": "<uuid>"}` for one client. | `200 application/octet-stream`, a ZIP (`content-disposition: attachment; filename="rewizyta-YYYY-MM-DD.zip"`). `400 invalid_request`, `401 unauthorized`, `404 not_found` (no such client of the caller's), `405`, `500 server_error`. |
 | `delete-account` | `POST`, `Authorization: Bearer <user access token from a password sign-in within the last 5 minutes>`. Body optional: `{"reason": "<at most 200 chars>"}`. | `200 {"status":"deleted"}` after the transaction commits and the auth user is gone. `400 invalid_request`, `401 unauthorized`, `403 reauthentication_required`, `405`, `500 server_error`. |
 
 - **Who the caller is.** `_shared/auth.ts` holds `bearerClaims`.

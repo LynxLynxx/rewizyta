@@ -146,6 +146,10 @@ We promise it within a month, and the data is gone from backups within 30 days
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.
    - Locally, use `--local` in place of `--project-ref <ref>`.
+   - So far the command has only been run with `--local`. The
+     `--project-ref` form goes through the Management API (CLI 2.118). Confirm
+     it on staging with the privilege check below before the first real
+     request.
 3. Reply that it is done. Keep no other record: `account_deletions` holds the
    hash and the dates.
 

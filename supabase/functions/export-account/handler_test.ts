@@ -61,7 +61,7 @@ Deno.test('the whole account: one JSON and one CSV per table, as the pull return
   const response = await handler(post(url, 'good'));
 
   assertEquals(response.status, 200);
-  assertEquals(response.headers.get('content-type'), 'application/zip');
+  assertEquals(response.headers.get('content-type'), 'application/octet-stream');
   assertEquals(response.headers.get('content-disposition'), 'attachment; filename="rewizyta-2026-12-03.zip"');
   assertEquals(pulls, ['good']);
   const files = await unzip(response);

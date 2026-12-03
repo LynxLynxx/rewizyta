@@ -504,8 +504,11 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 | No body, or `{}` | The whole account: `<table>.json` and `<table>.csv` for each of the ten synced tables, `profiles` included |
 | `{"client_id": "<uuid>"}` | One client, to answer that client's access request: `clients` (that row), plus the `equipment`, `appointments`, `visits` and `reminders` naming it, plus the `visit_items` of those visits |
 
-- The success answer is `200 application/zip`, with
-  `content-disposition: attachment; filename="rewizyta-YYYY-MM-DD.zip"`.
+- The success answer is `200`, a ZIP sent as `application/octet-stream`, with
+  `content-disposition: attachment; filename="rewizyta-YYYY-MM-DD.zip"`. Not
+  `application/zip`: Supabase's Dart and JS function clients return bytes only
+  for `octet-stream`, and decode anything else as text. The Dart client sends
+  no body when it is given none, and that counts as the whole account.
 - Error answers:
   - `401 unauthorized`;
   - `400 invalid_request` (a body that is not a JSON object, or a malformed
@@ -555,7 +558,11 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 5. It answers `200 {"status":"deleted"}` only after both steps. A failure in
    either is `500 server_error`.
    - Both steps are safe to repeat, and a user already gone counts as deleted,
-     so the app calls again after a 500 or a lost answer.
+     so the app calls again after a 500 or a lost answer. That 200 relies on
+     the token being checked locally, which is what an asymmetric signing key
+     (ES256, the local stack's) gives. A project still on a symmetric (HS256)
+     key checks with the auth server instead, and the retry gets 401. So a 401
+     after a sent delete also means "deleted".
    - A retry after the 5-minute window fails at the sign-in instead, because
      the password no longer works. The app should read a refused sign-in after
      a sent delete as "deleted".

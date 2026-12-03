@@ -52,7 +52,9 @@ export function createExportHandler(deps: ExportDeps): (request: Request) => Pro
       const date = now().toISOString().slice(0, 10);
       return new Response(zip(tables), {
         headers: {
-          'content-type': 'application/zip',
+          // The Supabase clients (Dart and JS) hand back bytes only for octet-stream;
+          // application/zip would be decoded as text. The name says it is a ZIP.
+          'content-type': 'application/octet-stream',
           'content-disposition': `attachment; filename="rewizyta-${date}.zip"`,
           'cache-control': 'no-store',
         },
