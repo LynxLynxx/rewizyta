@@ -4,7 +4,7 @@ The backend. Everything a self-hoster needs is in this folder:
 
 | Path | Contents |
 |---|---|
-| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
+| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key and `pii_encrypt`/`pii_decrypt`), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
 | `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
@@ -37,8 +37,13 @@ Checks (both also run in CI):
 
 ```bash
 melos run functions:check   # deno fmt, lint, type check, unit and contract tests (needs Deno 2)
-melos run db:test           # pgTAP tests against the running local database
+melos run db:test           # pgTAP tests, then tool/check_rls.sql, against the running local database
 ```
+
+Personal-data columns are encrypted with per-user keys kept in Supabase Vault,
+which encrypts them in turn with the project's root key. A self-hoster backs
+that root key up with the database: a restore without it cannot decrypt any
+user's data.
 
 ## Changing the schema
 
@@ -60,7 +65,10 @@ supabase db reset && supabase test db
    hand into the migration. Everything else is generated: tables, functions with
    `security definer` and `set search_path`, RLS including `force`, policies,
    grants and revokes on tables and functions, default privileges, `comment on`
-   and `cron.schedule` jobs.
+   and `cron.schedule` jobs. One exception: the generator writes column-level
+   grants (`grant update (col, …)`) before the table's `revoke all`, which
+   wipes them, so a second sync writes them again. Move them below the table
+   grant by hand (`*_synced_tables.sql` shows it).
 4. Commit the schema files and the migration together. CI runs the same sync
    and fails if it writes a migration, so `schemas/` and `migrations/` cannot drift.
 

@@ -691,7 +691,9 @@ visit history. It is the one client-facing surface; there is no client app.
 This section is the design; nothing of it exists yet.
 
 **Accounts.** Portal users are ordinary Supabase Auth users without a
-`profiles` row, so Goal 3 still holds: one technician per account, and a
+technician's profile, so Goal 3 still holds (since M5 every sign-up gets a key
+and a `profiles` row from the `auth.users` trigger, so the portal has to mark
+which accounts are technicians when it ships): one technician per account, and a
 technician who is also somebody's client signs in to the portal with the same
 account. Sign-in is an e-mail one-time code (`signInWithOtp`, then `verifyOtp`
 with `type: email`; the magic-link template carries `{{ .Token }}`), not a

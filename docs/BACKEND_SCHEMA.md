@@ -43,15 +43,16 @@ data; the server keeps a copy for reminders and restore. See
 | Rule | Locally (drift) | Remotely (Postgres) |
 |---|---|---|
 | Primary keys are UUID v4 generated on the phone. | `TEXT` | `uuid` |
-| Every synced table has `id, user_id, created_at, updated_at, deleted_at`. | same | plus `server_updated_at` set by trigger |
+| Every synced table has `id, user_id, created_at, updated_at, deleted_at`. | same | plus `server_updated_at` set by trigger; `user_id` not null, → `auth.users` on delete cascade |
 | Timestamps are UTC ISO-8601. | `TEXT` (`build.yaml`: `store_date_time_values_as_text`) | `timestamptz` |
 | Calendar dates (visit day, due day) are `YYYY-MM-DD`. | `TEXT` | `date` |
 | Money is an integer in grosze. | `INTEGER` | `integer` |
 | Phone numbers are E.164 (`+48601234567`). Formatting happens in the UI. | `TEXT` | `text` |
 | Enumerations are short lowercase snake_case strings (`no_show`), checked by a constraint. | `TEXT` | `text check (...)` |
 | Deletes are soft (`deleted_at`). | same | same; nothing is physically deleted |
-| Foreign keys are enforced and checked at commit, so a sync can apply rows in any order. | `DEFERRABLE INITIALLY DEFERRED`, `PRAGMA foreign_keys = ON` | `deferrable initially deferred` |
+| Foreign keys are enforced and checked at commit, so a sync can apply rows in any order. | `DEFERRABLE INITIALLY DEFERRED`, `PRAGMA foreign_keys = ON` | `deferrable initially deferred`, and account-scoped: `(user_id, client_id) → clients (user_id, id)` |
 | Every remote table has RLS enabled **and forced**, with one policy: `user_id = auth.uid()`. | – | in the creating migration |
+| Personal data is stored encrypted under the user's own key. | plain `TEXT`/`REAL` | `bytea` (see "Personal data, encryption and retention") |
 
 Foreign-key actions matter only for the 30-day purge and account deletion,
 the two physical deletes. Rows a client owns go with it (`equipment`, `visits`,
@@ -59,10 +60,18 @@ the two physical deletes. Rows a client owns go with it (`equipment`, `visits`,
 and `equipment`); optional links are cleared (`service_types.trade_id`,
 `visits.appointment_id`, `reminders.equipment_id` and `appointment_id` set
 null); `equipment.service_type_id` has no action, so a service type in use is
-archived, never deleted.
+archived, never deleted. An FK check bypasses RLS, so every FK between synced
+tables carries `user_id` and points at the parent's `unique (user_id, id)`: a
+row can only reference a parent of the same account. An optional link is
+cleared with `on delete set null (<column>)`, which leaves `user_id` alone.
+Every `user_id` references `auth.users` with `on delete cascade`, so deleting
+an auth user deletes the account's rows (the Vault key stays until account
+deletion drops it).
 
 The local database holds one account, so its indexes leave out `user_id` and
-serve the phone's own queries; the indexes listed below are the server's.
+serve the phone's own queries; the indexes listed below are the server's. Every
+synced table but `profiles` also has `(user_id, server_updated_at)`: the RLS
+policy's column first, and `sync_pull`'s "changed since" scan.
 
 **A new enumeration value is an app change first.** The phone decodes every
 pulled row before storing it, and a value it does not know fails the decode
@@ -93,7 +102,12 @@ it rather than storing it.
 ## Synced tables
 
 Column types are given as Postgres; the drift mapping follows the table above.
-`(std)` stands for `id, user_id, created_at, updated_at, deleted_at`.
+`(std)` stands for `id, user_id, created_at, updated_at, deleted_at`, plus
+`server_updated_at` on the server; `created_at` and `updated_at` default to
+`now()` there. **enc** marks a personal-data column: `bytea` on the server
+(pgp ciphertext from `pii_encrypt`), plain on the phone and in the sync
+payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
+`clients.email` and `profiles.portal_enabled` come with the client portal.
 
 ### `profiles` – one row per account
 
@@ -101,22 +115,34 @@ Column types are given as Postgres; the drift mapping follows the table above.
 |---|---|---|
 | `user_id` | `uuid` PK → `auth.users` | Also the `id` for sync purposes. |
 | `business_name` | `text` | Shown in SMS as `{firma}`. |
-| `owner_name` | `text` | |
-| `phone` | `text` | Callback number in SMS, `{telefon}`. |
-| `sms_sender_name` | `text` | Registered alphanumeric sender, e.g. `KOMINIARZ`; null until approved. |
-| `sms_template` | `text` | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
-| `reminder_offsets_days` | `integer[]` | Default `{30, 7}`. Sorted descending. |
-| `sms_balance` | `integer` | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
+| `owner_name` | `text` **enc** | |
+| `phone` | `text` **enc** | Callback number in SMS, `{telefon}`. |
+| `sms_sender_name` | `text` | Registered alphanumeric sender, e.g. `KOMINIARZ`; null until approved. Only the server changes it (approval). |
+| `sms_template` | `text` not null | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
+| `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
+| `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
 | `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
 | `home_lat`, `home_lng` | `double precision` | Where the day starts and ends; null = first stop. |
 | `work_start`, `work_end` | `time` | Default `08:00`–`16:00`. |
 | `slots_per_day` | `integer` | Default 8. How many visits the technician takes per day. |
-| `slot_minutes` | `integer` | Default 60. Length of one visit slot. |
-| `travel_speed_kmh` | `integer` | Default 40. Turns straight-line distance into a travel estimate. |
-| `route_mode` | `text` | `nearest_neighbour` (default), `manual`. |
+| `slot_minutes` | `integer` | Default 60, `> 0`. Length of one visit slot. |
+| `travel_speed_kmh` | `integer` | Default 40, `> 0`. Turns straight-line distance into a travel estimate. |
+| `route_mode` | `text` not null | `nearest_neighbour` (default), `manual`. |
 | `paid_until` | `date` | Reminders are sent while `paid_until >= today`. Extended by `redeem-promo` (trial) and `verify-purchase` (passes). Only the server changes it. |
-| `portal_enabled` | `boolean` default true | Whether the client portal may show this technician's cards at all (see `client_links`). The switch in Settings. |
+| `portal_enabled` | `boolean` default true | Whether the client portal may show this technician's cards at all (see `client_links`). The switch in Settings. Not built: comes with the portal's migration. |
 | `created_at, updated_at, deleted_at` | | |
+
+**The row comes from sign-up.** A trigger on `auth.users` insert
+(`handle_new_user()`, `supabase/schemas/pii/`) creates the user's data key and
+then the `profiles` row with the defaults above, so a new phone always has a
+profile to pull; onboarding (M7) fills `business_name` and the rest. The app
+never inserts a profile: `authenticated` may read its row and update only the
+user's own settings (the columns above minus `sms_sender_name`, `sms_balance`
+and `paid_until`, which the server owns), so `sync_push` writes a profile with
+a plain `update`. Every sign-up gets a profile, including a future portal-only
+user (`TRD.md`, "Client portal", assumes none): the portal has to tell them
+apart when it ships. The work hours are `time`; the phone's `PlannerSettings`
+counts minutes.
 
 The planning columns are the user's settings for the day planner (see
 `TRD.md`, "Day planning"); they sync like everything else so a new
@@ -127,18 +153,20 @@ phone gets them back.
 | Column | Type | Notes |
 |---|---|---|
 | (std) | | |
-| `name` | `text` not null | Person or company. |
-| `phone` | `text` | E.164, nullable (some clients have none). |
-| `address_line` | `text` | Street and number. |
-| `town` | `text` | |
-| `postal_code` | `text` | |
-| `lat`, `lng` | `double precision` | Geocoded on the phone when address is saved; used for route order. |
-| `note` | `text` | Free text: gate code, dog, "call before". |
-| `contact_id` | `text` | Device contact identifier if imported; helps re-import. |
+| `name` | `text` not null **enc** | Person or company. |
+| `phone` | `text` **enc** | E.164, nullable (some clients have none). |
+| `address_line` | `text` **enc** | Street and number. |
+| `town` | `text` **enc** | |
+| `postal_code` | `text` **enc** | |
+| `lat`, `lng` | `double precision` **enc** | Geocoded on the phone when address is saved; used for route order. Encrypted as text. |
+| `note` | `text` **enc** | Free text: gate code, dog, "call before". |
+| `contact_id` | `text` **enc** | Device contact identifier if imported; helps re-import. |
 | `email` | `text` | Typed by the technician for the client portal, and nothing else; stored trimmed and lower-cased (a check enforces it). Null for most clients. |
 
-Indexes: `(user_id, name)`, `(user_id, phone)` for caller lookup, `(email)` for
-the portal's claim (it matches across technicians).
+No index on `name` or `phone`: ciphertext is neither ordered nor searchable,
+and the client list and the caller lookup run on the phone. The portal's claim
+matches `email` across technicians, so with encryption it needs a keyed hash
+of the address to index; that is the portal's to design.
 
 ### `trades` – the user's job lines (branże)
 
@@ -147,8 +175,8 @@ the portal's claim (it matches across technicians).
 | (std) | | |
 | `name` | `text` | The user's name for the trade. Null while a default keeps its localized name (`Kominiarz`); set when the user renames it or creates their own. |
 | `template_key` | `text` | The `TradeTemplate` it was copied from, snake_case (`chimney`, `gas`, `boiler`); null for a user-created trade. |
-| `sort_order` | `integer` | |
-| `is_archived` | `boolean` default false | |
+| `sort_order` | `integer` not null default 0 | |
+| `is_archived` | `boolean` not null default false | |
 
 Unique `(user_id, template_key)` where `template_key is not null`, so a default
 is copied at most once per user. Check: `name` or `template_key` is not null.
@@ -202,9 +230,9 @@ Initial catalogue:
 | (std) | | |
 | `client_id` | `uuid` → `clients` not null | |
 | `service_type_id` | `uuid` → `service_types` not null | Determines the cycle. |
-| `label` | `text` | e.g. `Komin – kuchnia`. |
-| `count` | `integer` default 1 | Number of identical items (three flues). |
-| `note` | `text` | |
+| `label` | `text` **enc** | e.g. `Komin – kuchnia`. |
+| `count` | `integer` not null default 1, `> 0` | Number of identical items (three flues). |
+| `note` | `text` **enc** | |
 | `last_visit_at` | `date` | **Cache.** Latest `visits.done_at` among this equipment's `visit_items`. |
 | `next_due_at` | `date` | **Cache.** `last_visit_at + cycle_months`; null = never serviced, treated as due now. |
 
@@ -218,7 +246,7 @@ Indexes: `(user_id, next_due_at)` for the due list and the daily job, `(client_i
 | `client_id` | `uuid` → `clients` not null | |
 | `done_at` | `date` not null | Day precision is enough. |
 | `price_grosze` | `integer` | Total for the visit. |
-| `note` | `text` | What was found / done. |
+| `note` | `text` **enc** | What was found / done. |
 | `appointment_id` | `uuid` → `appointments` | The booking this visit fulfilled, if any. |
 
 Index: `(client_id, done_at desc)`.
@@ -241,11 +269,11 @@ equipment caches.
 | (std) | | |
 | `client_id` | `uuid` → `clients` not null | |
 | `starts_at` | `timestamptz` not null | |
-| `duration_minutes` | `integer` default 60 | |
-| `status` | `text` | `planned`, `done`, `cancelled`, `no_show`. |
-| `is_time_fixed` | `boolean` default false | The client asked for this hour; the optimiser must not move it. |
+| `duration_minutes` | `integer` not null default 60, `> 0` | |
+| `status` | `text` not null default `planned` | `planned`, `done`, `cancelled`, `no_show`. |
+| `is_time_fixed` | `boolean` not null default false | The client asked for this hour; the optimiser must not move it. |
 | `route_position` | `integer` | Order within the day, set by the optimiser or by drag-and-drop; 0-based within the local day. Null = unordered; unordered rows follow the ordered ones by start. |
-| `note` | `text` | |
+| `note` | `text` **enc** | |
 
 Index: `(user_id, starts_at)` for day and week views. "Booked" in the due list
 means a `planned` appointment for the client with `starts_at >= today`.
@@ -269,7 +297,7 @@ Travel distance and time between stops are computed on read from
 | Column | Type | Notes |
 |---|---|---|
 | (std) | | `id` is a UUID minted on the phone on first run (`sync_state.device_id`). |
-| `platform` | `text` | `android`, `ios`. |
+| `platform` | `text` not null | `android`, `ios`. |
 | `push_token` | `text` | From `PushNotificationsService.getToken()`; rotated on refresh. |
 | `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. |
 | `app_version` | `text` | |
@@ -283,15 +311,15 @@ Only edge functions read tokens; the app never addresses another device.
 |---|---|---|
 | (std) | | |
 | `client_id` | `uuid` → `clients` not null | |
-| `kind` | `text` | `due` (service due), `appointment` (confirmation, V1), `manual`. |
+| `kind` | `text` not null | `due` (service due), `appointment` (confirmation, V1), `manual`. |
 | `equipment_id` | `uuid` → `equipment` | For `due`. |
 | `appointment_id` | `uuid` → `appointments` | For `appointment`. |
 | `due_on` | `date` | The due date the reminder is about (for `due`). |
 | `offset_days` | `integer` | 30, 7 … (for `due`). |
 | `send_at` | `timestamptz` not null | When it should go out. |
-| `phone` | `text` not null | Snapshot at creation. |
-| `body` | `text` not null | Rendered snapshot; what was actually sent. |
-| `status` | `text` | `pending`, `sent`, `delivered`, `failed`, `cancelled`. |
+| `phone` | `text` not null **enc** | Snapshot at creation. |
+| `body` | `text` not null **enc** | Rendered snapshot; what was actually sent. |
+| `status` | `text` not null default `pending` | `pending`, `sent`, `delivered`, `failed`, `cancelled`. |
 | `provider_message_id` | `text` | From the gateway. |
 | `sent_at` | `timestamptz` | |
 | `error` | `text` | Gateway error, if any. |
@@ -307,7 +335,8 @@ reminder only while it is `pending` (edit a manual message, or cancel); it
 never writes `provider_message_id`, `sent_at` or `error`, and never moves
 `status` anywhere but `pending` → `cancelled`. `sync_push` enforces this rather
 than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
-`sent` or `delivered` status.
+`sent` or `delivered` status. The three delivery columns are also left out of
+`authenticated`'s column grants, so no API call from the phone can write them.
 
 ### `client_links` – a client's portal sign-in
 
@@ -479,9 +508,19 @@ alter table public.<t> enable row level security;
 alter table public.<t> force row level security;
 create policy "<t>: own rows" on public.<t>
   for all to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+revoke all on table public.<t> from anon, authenticated;
+grant select, insert, update on table public.<t> to authenticated;
 ```
+
+`(select auth.uid())` is evaluated once per statement instead of once per row.
+`anon` gets nothing; `authenticated` never gets `delete`, because deletes are
+soft and the physical ones (purge, account deletion) run as the server.
+`profiles` and `reminders` narrow the grant to the columns the phone may write
+(see their sections). The generated migration also grants `service_role` the
+full set, which hosted projects stopped doing by default for new tables on
+2026-10-30.
 
 `profiles` uses `user_id` as well. `waitlist_signups` and `rate_limits` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
@@ -489,9 +528,10 @@ only through the `portal_*` functions described under `client_links`.
 `public.keepalive()` is the one function granted to `anon`; it stamps the
 `keepalive` row (security definer, its only write) and returns `'ok'`. It
 exists only so the scheduled workflow can keep a free-tier project awake.
-The API roles never get `bypassrls`, table ownership or superuser. A
-`tool/check_rls.sql` (to be written in M5) fails if any table in `public` lacks
-forced RLS or has a `using (true)` policy.
+The API roles never get `bypassrls`, table ownership or superuser.
+`tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
+RLS or has a policy that is `true`; CI's backend job and `melos run db:test`
+run it (`supabase db query --local -f tool/check_rls.sql`).
 
 ### `tombstones` – ids that were purged
 
@@ -536,7 +576,7 @@ a person.
 |---|---|---|
 | Transport | TLS everywhere; the app pins nothing extra. | always |
 | At rest, platform | Supabase encrypts disks and backups (AES-256). | always |
-| At rest, per user (**planned, M5**) | The personal-data columns above are stored as `bytea` produced by `pgp_sym_encrypt` with a **per-user data key** kept in Supabase Vault, created by a trigger on sign-up. Two `security definer` functions, `pii_encrypt(text)` and `pii_decrypt(bytea)`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. `sync_push`/`sync_pull` call them; the reminder job calls `pii_decrypt` at render time, and so does `portal_overview()` (the client portal), which decrypts with the card owner's key for linked cards only, the second server-side reader of ciphertext. Studio, dumps and logical backups then contain ciphertext, and deleting the key is a crypto-shred of every backup copy. | MVP (M5) |
+| At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. The reminder job (M6) and `portal_overview()` (the client portal) decrypt without a user session, so each needs a service-role path that names the user, added with it. Studio, dumps and logical backups then contain ciphertext, and deleting the key is a crypto-shred of every backup copy. Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key drop comes with account deletion |
 | On the phone | SQLite in the app sandbox; optional SQLCipher (`sqlcipher_flutter_libs` with drift) behind a setting for technicians who want it, key in the platform keystore. | MVP (M1), optional |
 
 **What we do not do: end-to-end encryption.** The server has to read a phone
@@ -580,7 +620,11 @@ export and deletion".
 
 ## Sync support in Postgres
 
-- Trigger `set_server_updated_at()` on every synced table: `new.server_updated_at = now()`.
+- Trigger `set_server_updated_at()` on every synced table, before insert or
+  update: `new.server_updated_at = now()`, whatever the payload says. `now()`
+  is the transaction's start, so a row can commit with a stamp older than a
+  pull that ran meanwhile; `sync_pull`'s `server_now` has to allow for
+  transactions still open.
 - `sync_push(changes jsonb) returns jsonb`: for each `{table, rows[]}` upserts
   with `on conflict (id) do update … where excluded.updated_at > <t>.updated_at`,
   forces `user_id = auth.uid()` regardless of payload, and returns the rows it

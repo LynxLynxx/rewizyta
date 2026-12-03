@@ -159,9 +159,9 @@ remains), `supabase/README.md` (areas, Vault root key for self-hosters).
 
 ### Phase 2: Tests, check, CI and docs
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** pgTAP tests, `tool/check_rls.sql` wired into CI and `db:test`, doc updates.
-- **Files touched:** `supabase/tests/database/synced_tables.test.sql`, `supabase/tests/database/pii.test.sql`, `tool/check_rls.sql`, `.github/workflows/ci.yml`, `melos.yaml`, `docs/BACKEND_SCHEMA.md`, `docs/TRD.md`, `docs/IMPLEMENTATION_PLAN.md`, `supabase/README.md`
+- **Files touched:** `supabase/tests/database/synced_tables.test.sql`, `supabase/tests/database/pii.test.sql`, `tool/check_rls.sql`, `.github/workflows/ci.yml`, `pubspec.yaml` (melos scripts), `docs/BACKEND_SCHEMA.md`, `docs/TRD.md`, `docs/IMPLEMENTATION_PLAN.md`, `supabase/README.md`
 - **Acceptance criteria:** all pgTAP tests pass; the check fails on a seeded bad table and passes on the real schema.
 - **Validation:** `supabase test db && supabase db query --local -f tool/check_rls.sql`
 
