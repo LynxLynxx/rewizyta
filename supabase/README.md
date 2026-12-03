@@ -189,7 +189,10 @@ and use this section for what is specific to Rewizyta.
    | `minimum_password_length = 6` | `GOTRUE_PASSWORD_MIN_LENGTH` | 6 is also GoTrue's default |
    | `otp_length = 6` | `GOTRUE_MAILER_OTP_LENGTH` | the client portal's e-mail code, later |
    | `otp_expiry = 3600` | `GOTRUE_MAILER_OTP_EXP` | seconds; GoTrue's default is a day |
-   | `enable_confirmations = false` | `ENABLE_EMAIL_AUTOCONFIRM=true` | decide it for production |
+
+   `config.toml` turns e-mail confirmation off for local development. On a server
+   leave `ENABLE_EMAIL_AUTOCONFIRM=false` (the default), or anyone can sign up with
+   an address they do not own.
 
    This repo has no Polish auth templates yet (`config.toml` sets none, and
    sign-in is open M5 work), so a new stack sends GoTrue's English defaults. Once
@@ -199,6 +202,7 @@ and use this section for what is specific to Rewizyta.
    path works is not documented.
 
 4. `sh run.sh start`. `curl -I https://api.example.com/auth/v1/` should answer 401.
+   `VAULT_ENC_KEY` in `.env` is Supavisor's key, not the Vault root key below.
 
 **The database**
 
@@ -269,6 +273,15 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 
+With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so the account
+functions' own check is the only guard. Before exposing the stack, call one with
+the publishable key as the bearer; it must answer 401 `unauthorized`, never run:
+
+```bash
+curl -si -X POST https://api.example.com/functions/v1/export-account \
+  -H "Authorization: Bearer <SUPABASE_PUBLISHABLE_KEY>" | head -1
+```
+
 `EMAIL_PROVIDER=console` prints each mail to the functions log
 (`docker compose logs -f functions`), so you can start without a mail vendor.
 There is no `SMS_PROVIDER` or `PUSH_PROVIDER` yet; they come with the reminder
@@ -315,7 +328,8 @@ PostHog empty.
 
 **Not checked.** The Envoy gateway (Compose's default) on `/functions/v1/` without
 an `apikey` (the waitlist site sends none; the Kong config passes it);
-`auth.getClaims` in the two account functions against self-hosted Auth; the
+`auth.getClaims` in the two account functions against self-hosted Auth (the `curl`
+above, and a real sign-in, are the test); the
 extensions, roles and grants above on the self-hosted image.
 
 ## Deleting an account on request
