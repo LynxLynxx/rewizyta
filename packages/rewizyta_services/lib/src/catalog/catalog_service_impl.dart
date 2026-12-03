@@ -174,7 +174,8 @@ final class CatalogServiceImpl(
         final type = await _serviceTypes.find(id);
         if (type == null) continue;
         final copyId = _uuid.v5(id, 'recreated');
-        if (await _serviceTypes.find(copyId) == null) {
+        final existing = await _serviceTypes.find(copyId);
+        if (existing == null) {
           await _serviceTypes.upsert(
             ServiceType(
               id: copyId,
@@ -189,13 +190,19 @@ final class CatalogServiceImpl(
               updatedAt: now,
             ),
           );
+        } else if (existing.isDeleted) {
+          await _serviceTypes.upsert(
+            existing.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
+          );
         }
         final moved = await _equipment.findByServiceType(id, includeDeleted: true);
         for (final equipment in moved) {
           await _equipment.upsert(equipment.copyWith(serviceTypeId: copyId, updatedAt: now));
         }
-        // A reused copy may have another cycle.
-        await _due.updateEquipment(moved.map((equipment) => equipment.id), now);
+        // Only a reused copy with another cycle moves the due dates.
+        if (existing != null && existing.cycleMonths != type.cycleMonths) {
+          await _due.updateEquipment(moved.map((equipment) => equipment.id), now);
+        }
       }
     });
   }

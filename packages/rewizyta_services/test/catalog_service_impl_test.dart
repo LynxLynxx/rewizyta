@@ -625,6 +625,18 @@ void main() {
     });
   });
 
+  test('recordPurged: a default trade copied again after its purge takes a fresh id', () async {
+    session.session = const UserSession(userId: userId);
+    syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+    await service.recordPurged([chimneyTradeId]);
+
+    await service.copyDefaults([TradeTemplate.chimney]);
+
+    expect(upsertedTrades().single.id, isNot(chimneyTradeId));
+    final typeIds = {for (final t in upsertedTypes()) t.template: t.id};
+    expect(typeIds[ServiceTypeTemplate.chimneyInspection], chimneyInspectionId);
+  });
+
   group('recreateServiceTypes', () {
     const purgedId = '0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b';
     // Computed outside Dart: uuid5(UUID(purgedId), 'recreated').
@@ -716,6 +728,51 @@ void main() {
 
       verifyNever(() => serviceTypes.upsert(any()));
       verify(() => equipment.upsert(any())).called(2);
+    });
+
+    test('a reused copy that was deleted comes back live', () async {
+      final deletedCopy = ServiceType(
+        id: copyId,
+        name: 'Przemianowana',
+        cycleMonths: 3,
+        createdAt: earlier,
+        updatedAt: earlier,
+        deletedAt: earlier,
+      );
+      when(() => serviceTypes.find(copyId)).thenAnswer((_) async => deletedCopy);
+
+      await service.recreateServiceTypes([purgedId]);
+
+      expect(
+        upsertedTypes().single,
+        deletedCopy.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
+      );
+    });
+
+    test('a reused copy with another cycle moves the due dates of the equipment', () async {
+      final copy = ServiceType(
+        id: copyId,
+        name: 'Przemianowana',
+        cycleMonths: 6,
+        createdAt: earlier,
+        updatedAt: earlier,
+      );
+      when(() => serviceTypes.find(copyId)).thenAnswer((_) async => copy);
+      when(
+        () => equipment.find('e1'),
+      ).thenAnswer((_) async => live.copyWith(serviceTypeId: copyId, updatedAt: now));
+      when(() => visits.lastDoneAt('e1')).thenAnswer((_) async => DateTime.utc(2026, 9));
+
+      await service.recreateServiceTypes([purgedId]);
+
+      final saved = verify(() => equipment.upsert(captureAny())).captured.cast<Equipment>();
+      expect(saved.last.nextDueAt, DateTime.utc(2027, 3));
+    });
+
+    test('the same cycle leaves the due dates alone', () async {
+      await service.recreateServiceTypes([purgedId]);
+
+      verifyNever(() => equipment.find(any()));
     });
 
     test('skips a type the phone does not hold', () async {

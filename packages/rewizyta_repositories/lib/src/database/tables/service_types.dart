@@ -14,6 +14,7 @@ class ServiceTypes() extends Table with SyncedColumns {
   TextColumn get tradeId => text().nullable().references(
     Trades,
     #id,
+    // A purge rewrites the pending entry: SyncRepositoryImpl._settleOutbox.
     onDelete: KeyAction.setNull,
     initiallyDeferred: true,
   )();

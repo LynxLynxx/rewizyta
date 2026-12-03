@@ -730,6 +730,26 @@ void main() {
       expect(pending['e2']!['service_type_id'], 'copy');
     });
 
+    test('purges reminders, devices and visit items by their own ids, past one chunk', () async {
+      await seed();
+      await DevicesRepositoryImpl(db).upsert(device());
+      await db.delete(db.outbox).go();
+
+      final result = await sync.applyPurged({
+        // i1 lands in the second chunk of 500.
+        'visit_items': [for (var i = 0; i < 600; i++) 'unknown-$i', 'i1'],
+        'reminders': ['r1'],
+        'devices': ['d1'],
+      });
+
+      expect(result.equipmentIds, {'e1'});
+      for (final table in ['visit_items', 'reminders', 'devices']) {
+        expect(await ids(table), isEmpty, reason: table);
+      }
+      expect(await ids('visits'), ['v1']);
+      expect(await ids('equipment'), ['e1']);
+    });
+
     test('returns the surviving equipment of purged visits and items', () async {
       await seed();
 

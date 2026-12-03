@@ -54,7 +54,7 @@ final class DevicesServiceImpl(
   }
 
   @override
-  Future<void> purged(Iterable<String> ids) {
+  Future<void> applyPurged(Iterable<String> ids) {
     final purged = ids.toSet();
     return _queue = _queue.then((_) async {
       try {

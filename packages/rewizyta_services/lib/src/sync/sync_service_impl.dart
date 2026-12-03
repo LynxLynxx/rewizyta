@@ -180,13 +180,13 @@ final class SyncServiceImpl(
       }
       await _pull(userId);
       if (pushFailure != null) throw pushFailure;
-      await _purgeLocally();
       _failures = 0;
       _status.status = _status.status.copyWith(
         isSyncing: false,
         lastSyncedAt: Optional(_now()),
         lastError: const Optional.empty(),
       );
+      await _purgeLocally();
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
     } on _OtherAccount {
@@ -278,8 +278,15 @@ final class SyncServiceImpl(
         await _applyPurged(response.purged);
         return skipped;
       });
-      _devicesPurged(response.purged);
+      _applyDevicesPurged(response.purged);
       _report(skipped);
+      if (response.purged.values.any((ids) => ids.isNotEmpty)) {
+        // The purge may have queued rows (a recreated service type, its
+        // equipment, rewritten links) before `after`: the next run sends
+        // them from the start, parents first.
+        _runAgain = true;
+        return;
+      }
     }
   }
 
@@ -302,7 +309,7 @@ final class SyncServiceImpl(
     // Committed: the phone holds this account's data, even when the push of
     // this run failed. The gate leaves the restore screen.
     _status.status = _status.status.copyWith(restoredUserId: Optional(userId));
-    _devicesPurged(response.purged);
+    _applyDevicesPurged(response.purged);
     _report(skipped);
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
@@ -350,21 +357,30 @@ final class SyncServiceImpl(
   }
 
   /// After the commit: this phone's own `devices` row may be among them.
-  void _devicesPurged(SyncPurged purged) {
+  void _applyDevicesPurged(SyncPurged purged) {
     final ids = purged['devices'];
-    if (ids != null && ids.isNotEmpty) unawaited(_devices.purged(ids));
+    if (ids != null && ids.isNotEmpty) unawaited(_devices.applyPurged(ids));
   }
 
   /// The phone's own 30-day purge of soft-deleted rows (docs/TRD.md), at most
   /// once a day, after a run that synced: the outbox has just drained, and the
   /// purge skips while it holds anything. Retried after the next run when it
-  /// skipped.
+  /// skipped or failed. A failure is reported and never fails the sync,
+  /// which has committed.
   Future<void> _purgeLocally() async {
-    final now = _now();
-    final last = await _syncState.read(SyncStateKey.localPurgedAt);
-    if (last != null && now.difference(DateTime.parse(last)) < const Duration(days: 1)) return;
-    if (await _repository.purgeDeleted(now.subtract(const Duration(days: 30)))) {
-      await _syncState.write(SyncStateKey.localPurgedAt, now.toUtc().toIso8601String());
+    try {
+      final now = _now();
+      final stored = await _syncState.read(SyncStateKey.localPurgedAt);
+      final last = stored == null ? null : DateTime.tryParse(stored);
+      // A time ahead of the clock (the clock moved back) counts as due.
+      if (last != null && !last.isAfter(now) && now.difference(last) < const Duration(days: 1)) {
+        return;
+      }
+      if (await _repository.purgeDeleted(now.subtract(const Duration(days: 30)))) {
+        await _syncState.write(SyncStateKey.localPurgedAt, now.toUtc().toIso8601String());
+      }
+    } on Object catch (error, st) {
+      unawaited(_reporting.recordError(error, st, reason: 'local purge'));
     }
   }
 

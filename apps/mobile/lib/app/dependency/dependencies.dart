@@ -132,6 +132,20 @@ final class Dependencies._() extends DependencyProvider {
       () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
       dispose: (service) => service.dispose(),
     );
+    registerLazySingleton<DevicesService>(
+      () => DevicesServiceImpl(
+        get<PushNotificationsService>(),
+        get<DevicesRepository>(),
+        get<SyncStateRepository>(),
+        get<TransactionRunner>(),
+        get<UserSessionObserver>(),
+        get<ReportingService>(),
+        platform: defaultTargetPlatform == TargetPlatform.iOS
+            ? DevicePlatform.ios
+            : DevicePlatform.android,
+      ),
+      dispose: (service) => service.dispose(),
+    );
     registerLazySingleton<SyncService>(
       () => SyncServiceImpl(
         get<SyncApi>(),
@@ -150,20 +164,6 @@ final class Dependencies._() extends DependencyProvider {
         online: get<AppConfig>().hasSupabase
             ? isOnline(Connectivity().onConnectivityChanged)
             : const Stream.empty(),
-      ),
-      dispose: (service) => service.dispose(),
-    );
-    registerLazySingleton<DevicesService>(
-      () => DevicesServiceImpl(
-        get<PushNotificationsService>(),
-        get<DevicesRepository>(),
-        get<SyncStateRepository>(),
-        get<TransactionRunner>(),
-        get<UserSessionObserver>(),
-        get<ReportingService>(),
-        platform: defaultTargetPlatform == TargetPlatform.iOS
-            ? DevicePlatform.ios
-            : DevicePlatform.android,
       ),
       dispose: (service) => service.dispose(),
     );

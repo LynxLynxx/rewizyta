@@ -9,7 +9,7 @@ abstract interface class DevicesService() {
   /// among them (it was soft-deleted for a month), its id stays tombstoned:
   /// the phone mints a new `sync_state.device_id`, so a new row id, and
   /// registers again. Another phone's row changes nothing. Never throws.
-  Future<void> purged(Iterable<String> ids);
+  Future<void> applyPurged(Iterable<String> ids);
 
   Future<void> dispose();
 }
