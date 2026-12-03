@@ -257,6 +257,17 @@ void main() {
     );
   });
 
+  test('signOut ends the session at once, before the server hears of it', () async {
+    when(() => api.currentSession).thenReturn(user);
+    when(api.signOut).thenAnswer((_) async {});
+    service.init();
+
+    await service.signOut();
+
+    verify(api.signOut).called(1);
+    expect(service.session, isNull);
+  });
+
   group('resetPassword', () {
     void stubReset(Future<void> Function() answer) {
       when(

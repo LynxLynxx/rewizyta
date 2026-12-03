@@ -91,6 +91,28 @@ void main() {
       await signIn;
     });
 
+    test('signOut signs out on this phone', () async {
+      when(() => auth.signOut()).thenAnswer((_) async {});
+
+      await api.signOut();
+
+      verify(() => auth.signOut()).called(1);
+    });
+
+    test('signOut offline still succeeds: the local session is already gone', () async {
+      when(() => auth.signOut()).thenThrow(AuthRetryableFetchException(message: 'offline'));
+
+      await expectLater(api.signOut(), completes);
+    });
+
+    testWidgets('a signOut with no answer gives up quietly', (tester) async {
+      when(() => auth.signOut()).thenAnswer((_) => Completer<void>().future);
+
+      final signOut = expectLater(api.signOut(), completes);
+      await tester.pump(SupabaseAuthApi.timeout + const Duration(seconds: 1));
+      await signOut;
+    });
+
     test('signIn maps wrong credentials', () async {
       when(() => auth.signInWithPassword(email: email, password: password)).thenThrow(
         const AuthApiException('Invalid login credentials', code: 'invalid_credentials'),

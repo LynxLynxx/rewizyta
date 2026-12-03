@@ -35,4 +35,8 @@ abstract interface class AuthApi() {
     required String code,
     required String newPassword,
   });
+
+  /// Ends the session on this phone, offline too: the local session goes
+  /// before the server hears of it. Never throws.
+  Future<void> signOut();
 }

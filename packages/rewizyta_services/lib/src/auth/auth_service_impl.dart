@@ -87,6 +87,12 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   }
 
   @override
+  Future<void> signOut() async {
+    await _api.signOut();
+    _observer.session = null;
+  }
+
+  @override
   Future<void> dispose() async {
     await _subscription?.cancel();
   }

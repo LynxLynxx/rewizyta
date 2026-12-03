@@ -51,12 +51,30 @@ final class SyncServiceImpl(
   /// The newest outbox id seen; null until the outbox first reports.
   int? _newestId;
 
+  /// The account whose user agreed to discard another account's unsent
+  /// changes ([wipeOtherAccount]); the next run of that account wipes them.
+  String? _discardFor;
+
   @override
-  void init() {
+  Future<void> init() async {
+    try {
+      final owner = await _syncState.read(SyncStateKey.userId);
+      final pulledAt = await _syncState.read(SyncStateKey.lastPulledAt);
+      _status.status = _status.status.copyWith(
+        restoredUserId: Optional(pulledAt == null ? null : owner),
+      );
+    } on Object catch (error, st) {
+      // Counts as not restored: the restore screen, never another account's
+      // data, and the app still starts.
+      unawaited(_reporting.recordError(error, st, reason: 'sync init'));
+    }
     _subscriptions
       ..add(
         _session.watchSession().listen((session) {
+          // A new session never starts from the previous one's failure.
+          _status.status = _status.status.copyWith(lastError: const Optional.empty());
           if (session == null) {
+            _discardFor = null;
             _cancelTimers();
           } else {
             unawaited(sync());
@@ -81,6 +99,19 @@ final class SyncServiceImpl(
 
   @override
   Stream<SyncStatus> watchStatus() => _status.watchStatus();
+
+  @override
+  bool get isRestored {
+    final userId = _session.session?.userId;
+    return userId != null && userId == _status.status.restoredUserId;
+  }
+
+  @override
+  Future<void> wipeOtherAccount() {
+    // Through a run, so the wipe never interleaves with one.
+    _discardFor = _session.session?.userId;
+    return sync();
+  }
 
   @override
   Future<void> sync() {
@@ -151,10 +182,10 @@ final class SyncServiceImpl(
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
     } on _OtherAccount {
-      // Only another sign-in changes this, and it starts a run itself.
+      // Only the user changes this (wipeOtherAccount, a sign-out); no retry.
       _status.status = _status.status.copyWith(
         isSyncing: false,
-        lastError: const Optional(SyncFailure.unauthorized),
+        lastError: const Optional(SyncFailure.otherAccount),
       );
     } on SyncFailedException catch (error) {
       _status.status = _status.status.copyWith(
@@ -171,15 +202,27 @@ final class SyncServiceImpl(
   }
 
   /// The local tables hold one account's rows. The first run records whose;
-  /// a session of another account never pushes them into its own.
+  /// a session of another account never pushes them into its own. Another
+  /// account's data is wiped first, in the same transaction as the new
+  /// owner: at once when all of it reached the server, after the user agreed
+  /// ([wipeOtherAccount]) when changes are unsent. A phone with no owner (a
+  /// fresh install) keeps its rows and pushes them.
   Future<void> _checkAccount(String userId) async {
-    final owner = await _syncState.read(SyncStateKey.userId);
-    if (owner == null) {
+    if (await _syncState.read(SyncStateKey.userId) == userId) return;
+    final discard = _discardFor == userId;
+    await _transaction.run(() async {
+      if (await _syncState.read(SyncStateKey.userId) != null) {
+        // Checked in the transaction, so a late write is never wiped unseen.
+        if (!discard && (await _repository.pending(limit: 1)).isNotEmpty) {
+          _reporting.log('sync refused: another account has unsent changes');
+          throw const _OtherAccount();
+        }
+        await _repository.wipe();
+      }
       await _syncState.write(SyncStateKey.userId, userId);
-    } else if (owner != userId) {
-      _reporting.log('sync refused: the local rows belong to another account');
-      throw const _OtherAccount();
-    }
+    });
+    if (discard) _discardFor = null;
+    _status.status = _status.status.copyWith(restoredUserId: const Optional.empty());
   }
 
   Future<void> _push(String userId) async {
@@ -238,6 +281,9 @@ final class SyncServiceImpl(
       );
       return skipped;
     });
+    // Committed: the phone holds this account's data, even when the push of
+    // this run failed. The gate leaves the restore screen.
+    _status.status = _status.status.copyWith(restoredUserId: Optional(userId));
     _report(skipped);
   }
 

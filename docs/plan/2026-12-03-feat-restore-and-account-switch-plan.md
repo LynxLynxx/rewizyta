@@ -156,7 +156,7 @@ lines, 2026-12-03).
 
 ### Phase 2: Services
 
-- **Status:** Not started
+- **Status:** Done
 - **Scope:** Sign-out through the auth API and service; `SyncService.init()` async, `isRestored`, the wipe in the account check, `wipeOtherAccount()`; bootstrap awaits init.
 - **Files touched:** `packages/rewizyta_services/lib/src/auth/*.dart`, `packages/rewizyta_services/lib/src/sync/sync_service.dart`, `packages/rewizyta_services/lib/src/sync/sync_service_impl.dart`, `packages/rewizyta_services/test/sync_service_impl_test.dart` (existing `init()` calls awaited), `packages/rewizyta_services/test/auth_service_impl_test.dart`, `apps/mobile/lib/app/integrations/supabase_auth_api.dart`, `apps/mobile/test/app/integrations/supabase_auth_api_test.dart`, `apps/mobile/lib/app/bootstrap.dart`
 - **Acceptance criteria:** Tests cover init loading the restored account and surviving a failed read; the pull setting it, also after a failed push; a silent wipe with an empty outbox; a stop with `otherAccount` otherwise; `wipeOtherAccount()` wiping then pulling; another account's agreement not applying, and a sign-out dropping it; a failed wipe changing nothing; no wipe with no owner; a session change clearing `lastError`; sign-out clearing the session offline.

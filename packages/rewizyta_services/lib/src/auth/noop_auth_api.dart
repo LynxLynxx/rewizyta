@@ -31,4 +31,7 @@ final class const NoopAuthApi() implements AuthApi {
     required String code,
     required String newPassword,
   }) async {}
+
+  @override
+  Future<void> signOut() async {}
 }
