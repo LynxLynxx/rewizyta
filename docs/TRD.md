@@ -605,8 +605,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      that was already running therefore makes the delete wait, and has
      committed by the time the purge reads. One that starts later fails on the
      deleted rows. An entry GoTrue writes without touching those rows could
-     still slip in during the scan; the nightly purge of entries older than 30
-     days (the purge slice) is the backstop.
+     still slip in during the scan. The backstop is the nightly purge of
+     entries older than 30 days, which the purge slice will add; until then
+     nothing removes such an entry.
    - The scan reads the whole table, which has no index on the payload.
    - **Time.** The RPC runs under the 8 s `statement_timeout` that
      `service_role` inherits from the `authenticator` session.
