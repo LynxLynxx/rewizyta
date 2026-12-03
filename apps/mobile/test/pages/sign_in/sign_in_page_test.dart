@@ -138,6 +138,31 @@ void main() {
     });
   });
 
+  testWidgets('while a call runs, every button waits', (tester) async {
+    await pumpView(
+      tester,
+      const SignInState(step: SignInStep.confirmSignUp, email: email, code: '123456', isBusy: true),
+    );
+
+    final buttons = [
+      ...tester.widgetList<ButtonStyleButton>(find.byWidgetPredicate((w) => w is ButtonStyleButton)),
+    ];
+    expect(buttons, hasLength(3));
+    expect(buttons.map((b) => b.onPressed), everyElement(isNull));
+  });
+
+  testWidgets("the code step's keyboard action submits", (tester) async {
+    await pumpView(
+      tester,
+      const SignInState(step: SignInStep.confirmSignUp, email: email, code: '123456'),
+    );
+
+    await tester.showKeyboard(find.byType(TextFormField));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+
+    verify(cubit.submit).called(1);
+  });
+
   testWidgets('system back on another step returns to sign in', (tester) async {
     await pumpView(tester, const SignInState(step: SignInStep.confirmSignUp, email: email));
 

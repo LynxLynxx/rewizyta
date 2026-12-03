@@ -43,6 +43,16 @@ void main() {
       expect(service.session, user);
     });
 
+    test('stops following after dispose', () async {
+      service.init();
+      await service.dispose();
+
+      sessions.add(user);
+      await pumpEventQueue();
+
+      expect(service.session, isNull);
+    });
+
     test('follows the server: a sign-in, then a sign-out', () async {
       service.init();
       final seen = <UserSession?>[];
@@ -203,6 +213,13 @@ void main() {
       verify(() => api.confirmSignUp(email: email, code: '123456')).called(1);
     });
 
+    test('rejects a malformed e-mail', () async {
+      await expectLater(
+        service.confirmSignUp(email: 'jan', code: '123456'),
+        failsWith(AuthFailure.invalidEmail),
+      );
+    });
+
     test('rejects a code of the wrong length without a call', () async {
       await expectLater(
         service.confirmSignUp(email: email, code: '12345'),
@@ -295,7 +312,11 @@ void main() {
       expect(service.session, isNull);
     });
 
-    test('rejects a short new password and a bad code without a call', () async {
+    test('rejects a short new password, a bad code and a bad e-mail without a call', () async {
+      await expectLater(
+        service.resetPassword(email: 'jan@', code: '123456', newPassword: password),
+        failsWith(AuthFailure.invalidEmail),
+      );
       await expectLater(
         service.resetPassword(email: email, code: '123456', newPassword: 'short'),
         failsWith(AuthFailure.weakPassword),

@@ -31,7 +31,7 @@ void main() {
   test('starts signed out without a session', () {
     when(() => authService.session).thenReturn(null);
 
-    expect(SessionCubit(authService).state, const SessionState());
+    expect(SessionCubit(authService).state, const SessionState(isSignedIn: false));
   });
 
   blocTest<SessionCubit, SessionState>(
@@ -44,6 +44,6 @@ void main() {
       await pumpEventQueue();
       sessions.add(null);
     },
-    expect: () => const [SessionState(isSignedIn: true), SessionState()],
+    expect: () => const [SessionState(isSignedIn: true), SessionState(isSignedIn: false)],
   );
 }

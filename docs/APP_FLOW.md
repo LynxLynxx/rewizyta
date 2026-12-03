@@ -25,7 +25,8 @@ the places where it disagrees with the other docs in `DESIGN_BRIEF.md`). Its
 copy is final; take strings from it.
 
 Status today (2026-12-03): with a backend configured, Logowanie stands in
-front of the app (sign in, create an account, reset the password); the tab bar has Dziś (the start screen: Dzień with
+front of the app (sign in, create an account, reset the password); the tab
+bar has Dziś (the start screen: Dzień with
 the strip, banner, next-stop card, rows, drag and "Ułóż trasę", and Tydzień;
 the route, leg and saved km show once the day's clients are located by the
 platform geocoder; no Dojazd yet), Terminy, Klienci and Więcej. Klient, Nowy klient

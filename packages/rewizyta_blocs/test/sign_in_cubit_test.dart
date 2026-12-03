@@ -128,11 +128,11 @@ void main() {
       build: build,
       seed: () => const SignInState(email: email, password: password),
       act: (cubit) => cubit.submit(),
-      skip: 2,
       expect: () => const [
+        SignInState(email: email, password: password, isBusy: true),
+        SignInState(email: email, password: password),
         SignInState(step: SignInStep.confirmSignUp, email: email, password: password),
       ],
-      errors: () => const <Object>[],
     );
 
     blocTest<SignInCubit, SignInState>(
@@ -145,14 +145,71 @@ void main() {
       act: (cubit) => cubit.submit(),
       expect: () => const [
         SignInState(step: SignInStep.signUp, email: email, password: password, isBusy: true),
-        SignInState(
-          step: SignInStep.confirmSignUp,
-          email: email,
-          password: password,
-          isBusy: true,
-        ),
         SignInState(step: SignInStep.confirmSignUp, email: email, password: password),
       ],
+    );
+
+    test('a taken e-mail stays on account creation with the error', () async {
+      when(
+        () => authService.signUp(email: email, password: password),
+      ).thenThrow(const AuthFailedException(AuthFailure.emailTaken));
+      final cubit = build()
+        ..update(email: email, password: password)
+        ..goTo(SignInStep.signUp);
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+
+      await cubit.submit();
+      await pumpEventQueue();
+
+      expect(
+        cubit.state,
+        const SignInState(step: SignInStep.signUp, email: email, password: password),
+      );
+      expect(errors, [const LocalizedAuthFailedException(AuthFailure.emailTaken)]);
+      await sub.cancel();
+      await cubit.close();
+    });
+
+    test('an unexpected error frees the form and is reported', () async {
+      when(
+        () => authService.signIn(email: email, password: password),
+      ).thenThrow(Exception('bug'));
+      // Before the cubit: it keeps the observer it was built with.
+      final reported = <Object>[];
+      final previous = Bloc.observer;
+      Bloc.observer = _ErrorObserver(reported);
+      addTearDown(() => Bloc.observer = previous);
+      final cubit = build()..update(email: email, password: password);
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+
+      await cubit.submit();
+      await pumpEventQueue();
+
+      expect(cubit.state.isBusy, isFalse);
+      expect(errors.single, isA<LocalizedUnknownException>());
+      expect(reported, hasLength(1));
+      await sub.cancel();
+      await cubit.close();
+    });
+
+    blocTest<SignInCubit, SignInState>(
+      'a busy form ignores submit, resend and step changes',
+      build: build,
+      seed: () => const SignInState(email: email, password: password, isBusy: true),
+      act: (cubit) async {
+        await cubit.submit();
+        await cubit.resendCode();
+        cubit.goTo(SignInStep.signUp);
+      },
+      expect: () => const <SignInState>[],
+      verify: (_) {
+        verifyNever(
+          () => authService.signIn(email: any(named: 'email'), password: any(named: 'password')),
+        );
+        verifyNever(() => authService.resendSignUpCode(any()));
+      },
     );
 
     blocTest<SignInCubit, SignInState>(
@@ -173,8 +230,10 @@ void main() {
       build: build,
       seed: () => const SignInState(step: SignInStep.requestReset, email: email),
       act: (cubit) => cubit.submit(),
-      skip: 2,
-      expect: () => const [SignInState(step: SignInStep.resetPassword, email: email)],
+      expect: () => const [
+        SignInState(step: SignInStep.requestReset, email: email, isBusy: true),
+        SignInState(step: SignInStep.resetPassword, email: email),
+      ],
     );
 
     blocTest<SignInCubit, SignInState>(
@@ -275,4 +334,13 @@ void main() {
       await cubit.close();
     });
   });
+}
+
+/// Collects what cubits report through `addError`.
+final class _ErrorObserver(final List<Object> _errors) extends BlocObserver {
+  @override
+  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) {
+    _errors.add(error);
+    super.onError(bloc, error, stackTrace);
+  }
 }

@@ -94,6 +94,8 @@ void main() {
       );
 
       await api.signUp(email: email, password: password);
+
+      verify(() => auth.signUp(email: email, password: password)).called(1);
     });
 
     test('signUp to a confirmed address answers a user without identities: e-mail taken', () async {
@@ -172,6 +174,16 @@ void main() {
       await reset();
 
       verifyNever(() => auth.signOut());
+    });
+
+    test('a password the server rejects also spends the code', () async {
+      when(() => auth.updateUser(any())).thenThrow(
+        AuthWeakPasswordException(message: 'weak', statusCode: '422', reasons: const []),
+      );
+      when(() => auth.signOut()).thenAnswer((_) async {});
+
+      await expectLater(reset(), failsWith(AuthFailure.resetIncomplete));
+      verify(() => auth.signOut()).called(1);
     });
 
     test('a password that is not saved signs out and asks for a new code', () async {

@@ -48,8 +48,9 @@ class _SignInViewState()
     final state = context.watch<SignInCubit>().state;
     final step = state.step;
     return PopScope(
-      // Back on any other step returns to sign in, not out of the app.
-      canPop: step == SignInStep.signIn,
+      // Back on any other step returns to sign in, not out of the app; while
+      // a call runs it does nothing.
+      canPop: step == SignInStep.signIn && !state.isBusy,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) context.read<SignInCubit>().goTo(SignInStep.signIn);
       },
@@ -104,13 +105,23 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
       ),
     };
     final mono = context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono);
+    // The keyboard's action key submits from the step's last field.
+    final emailIsLast = step == SignInStep.requestReset;
+    final codeIsLast = step == SignInStep.confirmSignUp;
+    // Links wait while a call runs, so its result never lands on a step left.
+    void Function()? unlessBusy(void Function() action) => state.isBusy ? null : action;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.appTitle, style: context.textTheme.titleMedium),
         const SizedBox(height: AppSpacing.lg),
-        Text(title, style: context.textTheme.headlineSmall),
+        // A heading, announced when a call moves the form to another step.
+        Semantics(
+          header: true,
+          liveRegion: true,
+          child: Text(title, style: context.textTheme.headlineSmall),
+        ),
         const SizedBox(height: AppSpacing.sm),
         Text(lead),
         const SizedBox(height: AppSpacing.lg),
@@ -122,7 +133,8 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
               onChanged: (value) => cubit().update(email: value),
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
-              textInputAction: TextInputAction.next,
+              textInputAction: emailIsLast ? TextInputAction.done : TextInputAction.next,
+              onFieldSubmitted: emailIsLast ? (_) => cubit().submit() : null,
               autofillHints: const [AutofillHints.email],
             ),
           ),
@@ -133,7 +145,8 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
               initialValue: state.code,
               onChanged: (value) => cubit().update(code: value),
               keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
+              textInputAction: codeIsLast ? TextInputAction.done : TextInputAction.next,
+              onFieldSubmitted: codeIsLast ? (_) => cubit().submit() : null,
               autofillHints: const [AutofillHints.oneTimeCode],
               style: mono,
             ),
@@ -165,37 +178,27 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
           child: Text(submit),
         ),
         const SizedBox(height: AppSpacing.md),
-        ...switch (step) {
-          SignInStep.signIn => [
-            TextButton(
-              onPressed: () => cubit().goTo(SignInStep.signUp),
-              child: Text(l10n.signInCreateAccount),
-            ),
-            TextButton(
-              onPressed: () => cubit().goTo(SignInStep.requestReset),
-              child: Text(l10n.signInForgotPassword),
-            ),
-          ],
-          SignInStep.confirmSignUp || SignInStep.resetPassword => [
-            TextButton(
-              onPressed: state.isBusy ? null : cubit().resendCode,
-              child: Text(l10n.signInResendCode),
-            ),
-            const _BackToSignIn(),
-          ],
-          SignInStep.signUp || SignInStep.requestReset => [const _BackToSignIn()],
-        },
+        if (step == SignInStep.signIn) ...[
+          TextButton(
+            onPressed: unlessBusy(() => cubit().goTo(SignInStep.signUp)),
+            child: Text(l10n.signInCreateAccount),
+          ),
+          TextButton(
+            onPressed: unlessBusy(() => cubit().goTo(SignInStep.requestReset)),
+            child: Text(l10n.signInForgotPassword),
+          ),
+        ],
+        if (step case SignInStep.confirmSignUp || SignInStep.resetPassword)
+          TextButton(
+            onPressed: unlessBusy(cubit().resendCode),
+            child: Text(l10n.signInResendCode),
+          ),
+        if (step != SignInStep.signIn)
+          TextButton(
+            onPressed: unlessBusy(() => cubit().goTo(SignInStep.signIn)),
+            child: Text(l10n.signInBackToSignIn),
+          ),
       ],
-    );
-  }
-}
-
-class const _BackToSignIn() extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: () => context.read<SignInCubit>().goTo(SignInStep.signIn),
-      child: Text(context.l10n.signInBackToSignIn),
     );
   }
 }
