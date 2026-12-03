@@ -118,15 +118,20 @@ final class CatalogServiceImpl(
 
   @override
   Future<void> ensureDefaults() async {
-    final existing = await _serviceTypes.watchAll().first;
-    if (existing.isEmpty) await copyDefaults(TradeTemplate.values);
+    // The first sync calls this again once the account's rows are here.
+    if (!await _mayCopyDefaults()) return;
+    if ((await _serviceTypes.watchAll().first).isNotEmpty) return;
+    // Deleted defaults are the user's choice: copying would bring them back
+    // with a newer updated_at, on every phone.
+    for (final template in ServiceTypeTemplate.values) {
+      if (await _serviceTypes.findByTemplate(template) != null) return;
+    }
+    await copyDefaults(TradeTemplate.values);
   }
 
   @override
   Future<void> copyDefaults(Iterable<TradeTemplate> trades) async {
-    if (_session.session != null && await _syncState.read(SyncStateKey.lastPulledAt) == null) {
-      return;
-    }
+    if (!await _mayCopyDefaults()) throw const CatalogNotSyncedException();
     final picked = trades.toSet();
     final now = _now();
     await _transaction.run(() async {
@@ -146,6 +151,11 @@ final class CatalogServiceImpl(
   /// first custom row (then the older row wins).
   static int _after(Iterable<int> sortOrders, int defaults) =>
       sortOrders.fold(defaults - 1, math.max) + 1;
+
+  /// Signed in, only after the first pull: a copy made earlier would carry a
+  /// newer `updated_at` than the account's own rows with the same ids.
+  Future<bool> _mayCopyDefaults() async =>
+      _session.session == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
 
   /// A copied default's id: UUID v5 of its `template_key` in the user's id,
   /// so two phones that seed one account make the same rows and converge

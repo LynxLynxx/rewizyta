@@ -436,6 +436,10 @@
   "@errorServiceTypeNotFound": {
     "description": "Snackbar message when a service type id is unknown."
   },
+  "errorCatalogNotSynced": "Twoje dane jeszcze się pobierają. Spróbuj za chwilę.",
+  "@errorCatalogNotSynced": {
+    "description": "Snackbar on Usługi i cykle: 'Przywróć domyślne' before the first sync of a signed-in account has finished."
+  },
   "validationNameEmpty": "Podaj nazwę klienta.",
   "@validationNameEmpty": {
     "description": "Inline validation: client name is empty."

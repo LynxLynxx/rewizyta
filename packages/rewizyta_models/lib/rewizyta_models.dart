@@ -7,6 +7,7 @@ export 'src/appointment/appointment_exceptions.dart';
 export 'src/auth/auth_exceptions.dart';
 export 'src/auth/auth_rules.dart';
 export 'src/auth/user_session.dart';
+export 'src/catalog/catalog_exceptions.dart';
 export 'src/catalog/default_catalog.dart';
 export 'src/catalog/service_type.dart';
 export 'src/catalog/service_type_exceptions.dart';

@@ -22,6 +22,8 @@ class MockSyncApi() extends Mock implements SyncApi;
 
 class MockReportingService() extends Mock implements ReportingService;
 
+class MockCatalogService() extends Mock implements CatalogService;
+
 /// Runs the action directly, counts the transactions and tells whether one
 /// is open.
 final class FakeTransactionRunner() implements TransactionRunner {

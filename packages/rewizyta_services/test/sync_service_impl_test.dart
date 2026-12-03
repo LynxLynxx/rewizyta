@@ -29,6 +29,7 @@ void main() {
   late MockVisitsRepository visits;
   late MockEquipmentRepository equipment;
   late MockServiceTypesRepository serviceTypes;
+  late MockCatalogService catalog;
   late UserSessionObserverImpl session;
   late SyncStatusObserverImpl status;
   late MockReportingService reporting;
@@ -69,6 +70,7 @@ void main() {
     visits,
     equipment,
     serviceTypes,
+    catalog,
     session,
     status,
     reporting,
@@ -85,6 +87,8 @@ void main() {
     visits = MockVisitsRepository();
     equipment = MockEquipmentRepository();
     serviceTypes = MockServiceTypesRepository();
+    catalog = MockCatalogService();
+    when(catalog.ensureDefaults).thenAnswer((_) async {});
     syncState = FakeSyncStateRepository(transaction: transaction);
     session = UserSessionObserverImpl();
     status = SyncStatusObserverImpl();
@@ -150,6 +154,35 @@ void main() {
       expect(syncState.values[SyncStateKey.lastPulledAt], '2026-12-03T10:00:00.000123Z');
       expect(syncState.values[SyncStateKey.userId], 'user-1');
       expect(service.status, SyncStatus(lastSyncedAt: now, restoredUserId: 'user-1'));
+    });
+
+    test("the first pull seeds a new account's catalogue once its rows are stored", () async {
+      session.session = user;
+      String? cursorWhenSeeding;
+      bool? seededInTransaction;
+      when(catalog.ensureDefaults).thenAnswer((_) async {
+        cursorWhenSeeding = syncState.values[SyncStateKey.lastPulledAt];
+        seededInTransaction = transaction.isRunning;
+      });
+
+      await service.sync();
+      await service.sync();
+
+      verify(catalog.ensureDefaults).called(1);
+      expect(cursorWhenSeeding, isNotNull);
+      expect(seededInTransaction, isFalse);
+    });
+
+    test('a sign-out during the first pull seeds nothing', () async {
+      session.session = user;
+      when(() => repository.applyPulled(any())).thenAnswer((_) async {
+        session.session = null;
+        return nothingApplied;
+      });
+
+      await service.sync();
+
+      verifyNever(catalog.ensureDefaults);
     });
 
     test('the next pull asks for what changed since the stored server time', () async {
@@ -297,43 +330,106 @@ void main() {
       });
     });
 
-    test("recomputes the due dates of the equipment the stored rows touch, in the pull's "
-        'transaction', () async {
-      session.session = user;
+    group('due dates of the equipment the stored rows touch', () {
       final lastVisit = DateTime.utc(2026, 11, 2);
-      final stale = Equipment(
-        id: 'e1',
-        clientId: 'c1',
-        serviceTypeId: 's1',
-        lastVisitAt: DateTime.utc(2025, 11, 2),
-        nextDueAt: DateTime.utc(2026, 11, 2),
-        createdAt: now,
-        updatedAt: now,
-      );
-      when(() => repository.applyPulled(any())).thenAnswer(
-        (_) async => const AppliedRows(skipped: [], equipmentIds: {'e1'}),
-      );
-      when(() => equipment.find('e1')).thenAnswer((_) async => stale);
-      when(() => serviceTypes.find('s1')).thenAnswer(
-        (_) async => ServiceType(
-          id: 's1',
-          name: 'Przegląd',
-          cycleMonths: 12,
-          createdAt: now,
-          updatedAt: now,
-        ),
-      );
-      when(() => visits.lastDoneAt('e1')).thenAnswer((_) async => lastVisit);
-      var savedInTransaction = false;
-      when(() => equipment.upsert(any())).thenAnswer((_) async {
-        savedInTransaction = transaction.isRunning;
+
+      /// Equipment e1 with a cache from before [lastVisit]; records whether
+      /// each save of the recomputed row ran inside the transaction.
+      List<bool> staleEquipment({DateTime? updatedAt}) {
+        final savedInTransaction = <bool>[];
+        when(() => equipment.find('e1')).thenAnswer(
+          (_) async => Equipment(
+            id: 'e1',
+            clientId: 'c1',
+            serviceTypeId: 's1',
+            lastVisitAt: DateTime.utc(2025, 11, 2),
+            nextDueAt: DateTime.utc(2026, 11, 2),
+            createdAt: now,
+            updatedAt: updatedAt ?? now.subtract(const Duration(days: 1)),
+          ),
+        );
+        when(() => serviceTypes.find('s1')).thenAnswer(
+          (_) async => ServiceType(
+            id: 's1',
+            name: 'Przegląd',
+            cycleMonths: 12,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        when(() => visits.lastDoneAt('e1')).thenAnswer((_) async => lastVisit);
+        when(() => equipment.upsert(any())).thenAnswer((_) async {
+          savedInTransaction.add(transaction.isRunning);
+        });
+        return savedInTransaction;
+      }
+
+      Equipment saved() =>
+          verify(() => equipment.upsert(captureAny())).captured.single as Equipment;
+
+      test("are recomputed after a pull, in the pull's transaction", () async {
+        session.session = user;
+        final savedInTransaction = staleEquipment();
+        when(() => repository.applyPulled(any())).thenAnswer(
+          (_) async => const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+        );
+
+        await service.sync();
+
+        final row = saved();
+        expect((row.lastVisitAt, row.nextDueAt), (lastVisit, DateTime.utc(2027, 11, 2)));
+        expect(savedInTransaction, [true]);
       });
 
-      await service.sync();
+      test("are recomputed after stale rows, in the push's transaction", () async {
+        session.session = user;
+        outboxPages([
+          [entry(1, 'equipment', 'e1')],
+        ]);
+        final savedInTransaction = staleEquipment();
+        when(() => repository.applyStale(any())).thenAnswer(
+          (_) async => const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+        );
 
-      final saved = verify(() => equipment.upsert(captureAny())).captured.single as Equipment;
-      expect((saved.lastVisitAt, saved.nextDueAt), (lastVisit, DateTime.utc(2027, 11, 2)));
-      expect(savedInTransaction, isTrue);
+        await service.sync();
+
+        expect(saved().nextDueAt, DateTime.utc(2027, 11, 2));
+        expect(savedInTransaction, [true]);
+      });
+
+      test(
+        'are never recomputed for equipment whose history a pull skipped, then or later',
+        () async {
+          session.session = user;
+          staleEquipment();
+          var pulls = 0;
+          when(() => repository.applyPulled(any())).thenAnswer(
+            (_) async => pulls++ == 0
+                ? const AppliedRows(skipped: [], equipmentIds: {}, incompleteEquipmentIds: {'e1'})
+                // A later pull writes the equipment row alone (a label edit).
+                : const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+          );
+
+          await service.sync();
+          await service.sync();
+
+          verifyNever(() => equipment.upsert(any()));
+          expect(syncState.values[SyncStateKey.incompleteEquipment], '["e1"]');
+        },
+      );
+
+      test('a row stamped ahead of this clock is stamped just after it, never behind', () async {
+        session.session = user;
+        final ahead = now.add(const Duration(minutes: 3));
+        staleEquipment(updatedAt: ahead);
+        when(() => repository.applyPulled(any())).thenAnswer(
+          (_) async => const AppliedRows(skipped: [], equipmentIds: {'e1'}),
+        );
+
+        await service.sync();
+
+        expect(saved().updatedAt, ahead.add(const Duration(microseconds: 1)));
+      });
     });
 
     test('reports skipped rows: a line each and one error', () async {
@@ -416,6 +512,9 @@ void main() {
         verifyNever(() => api.pull(any()));
         expect(service.status.lastError, SyncFailure.otherAccount);
         expect(syncState.values[SyncStateKey.userId], 'user-0');
+        // No retry waits: only the user's choice or another sign-in starts a run.
+        expect(async.pendingTimers, isEmpty);
+        verify(() => reporting.log(any(that: contains('another account')))).called(1);
       });
     });
 
@@ -512,6 +611,7 @@ void main() {
         visits,
         equipment,
         serviceTypes,
+        catalog,
         session,
         status,
         reporting,

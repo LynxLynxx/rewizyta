@@ -19,7 +19,13 @@ final class const DueDateUpdater(
     if (lastVisitAt == equipment.lastVisitAt && nextDueAt == equipment.nextDueAt) {
       return equipment;
     }
-    return equipment.withDue(lastVisitAt: lastVisitAt, nextDueAt: nextDueAt, updatedAt: now);
+    // Never behind the row it read: a row another phone stamped ahead of this
+    // clock would otherwise win last-write-wins back, and the sync would send
+    // the recompute and get the stale row in turn, run after run.
+    final updatedAt = now.isBefore(equipment.updatedAt)
+        ? equipment.updatedAt.add(const Duration(microseconds: 1))
+        : now;
+    return equipment.withDue(lastVisitAt: lastVisitAt, nextDueAt: nextDueAt, updatedAt: updatedAt);
   }
 
   /// Recomputes the live equipment with these ids (after a visit or its items

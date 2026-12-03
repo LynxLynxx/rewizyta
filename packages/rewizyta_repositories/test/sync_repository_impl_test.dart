@@ -209,6 +209,79 @@ void main() {
       expect(applied.equipmentIds, {'e1', 'e2', 'e4'});
     });
 
+    test('names the equipment of a newer visit item', () async {
+      await clients.upsert(client());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType());
+      await EquipmentRepositoryImpl(db).upsert(equipment());
+      await EquipmentRepositoryImpl(db).upsert(equipment(id: 'e2'));
+      await VisitsRepositoryImpl(db).upsert(visit());
+      await VisitItemsRepositoryImpl(db).upsert(visitItem());
+
+      final applied = await sync.applyPulled({
+        'visit_items': [
+          pulled(
+            VisitItemDto.fromDomain(visitItem(id: 'i2', equipmentId: 'e2')).toJson(),
+            updatedAt: '2026-09-29T10:00:00Z',
+          ),
+        ],
+      });
+
+      expect(applied.equipmentIds, {'e2'});
+    });
+
+    test('leaves out the equipment of a skipped visit: its cache stays as pulled', () async {
+      await clients.upsert(client());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType());
+      await EquipmentRepositoryImpl(db).upsert(equipment());
+      await VisitsRepositoryImpl(db).upsert(visit());
+      await VisitItemsRepositoryImpl(db).upsert(visitItem());
+      const later = '2026-09-29T10:00:00Z';
+      // A newer build booked the visit's appointment with a status this one
+      // does not know: the appointment is skipped and the visit with it.
+      final appointmentJson = pulled(
+        AppointmentDto.fromDomain(appointment()).toJson()..['status'] = 'rescheduled',
+      );
+
+      final applied = await sync.applyPulled({
+        'appointments': [appointmentJson],
+        'visits': [
+          pulled(VisitDto.fromDomain(visit(appointmentId: 'a1')).toJson(), updatedAt: later),
+        ],
+        'equipment': [pulled(EquipmentDto.fromDomain(equipment()).toJson(), updatedAt: later)],
+      });
+
+      expect(
+        applied.skipped.map((row) => (row.table, row.id)),
+        unorderedEquals([('appointments', 'a1'), ('visits', 'v1')]),
+      );
+      expect(
+        (await db.select(db.equipmentTable).getSingle()).updatedAt,
+        DateTime.utc(2026, 9, 29, 10),
+      );
+      expect(applied.equipmentIds, isEmpty);
+      expect(applied.incompleteEquipmentIds, {'e1'});
+    });
+
+    test('leaves out the equipment of a skipped visit item', () async {
+      await clients.upsert(client());
+      await ServiceTypesRepositoryImpl(db).upsert(serviceType());
+      await EquipmentRepositoryImpl(db).upsert(equipment());
+      await VisitsRepositoryImpl(db).upsert(visit());
+
+      final applied = await sync.applyPulled({
+        'visit_items': [
+          pulled(VisitItemDto.fromDomain(visitItem()).toJson())..remove('created_at'),
+        ],
+        'equipment': [
+          pulled(EquipmentDto.fromDomain(equipment()).toJson(), updatedAt: '2026-09-29T10:00:00Z'),
+        ],
+      });
+
+      expect(applied.skipped.single.id, 'i1');
+      expect(applied.equipmentIds, isEmpty);
+      expect(applied.incompleteEquipmentIds, {'e1'});
+    });
+
     test('compares every row past the 500-key lookup chunk', () async {
       final ids = [for (var i = 0; i < 501; i++) 'c$i'];
       await sync.applyPulled({

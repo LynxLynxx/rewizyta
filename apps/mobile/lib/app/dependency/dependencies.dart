@@ -135,6 +135,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsRepository>(),
         get<EquipmentRepository>(),
         get<ServiceTypesRepository>(),
+        get<CatalogService>(),
         get<UserSessionObserver>(),
         get<SyncStatusObserver>(),
         get<ReportingService>(),

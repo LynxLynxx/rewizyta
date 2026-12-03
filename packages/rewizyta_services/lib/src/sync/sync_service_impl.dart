@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
 import 'package:rewizyta_services/src/sync/sync_api.dart';
@@ -21,6 +23,7 @@ final class SyncServiceImpl(
   VisitsRepository visits,
   EquipmentRepository equipment,
   ServiceTypesRepository serviceTypes,
+  final CatalogService _catalog,
   final UserSessionObserver _session,
   final SyncStatusObserver _status,
   final ReportingService _reporting, {
@@ -239,8 +242,9 @@ final class SyncServiceImpl(
       }
       final SyncPushResponse response;
       try {
-        // No await between this check and the call: rows go out only under
-        // the session they belong to.
+        // Narrows the window for a session switch; the HTTP client still
+        // awaits the token at send time, so the real gate is the server,
+        // which writes every row under the caller's `auth.uid()`.
         _ensureSignedIn(userId);
         response = await _api.push(changes);
       } on SyncFailedException catch (error) {
@@ -287,13 +291,30 @@ final class SyncServiceImpl(
     // this run failed. The gate leaves the restore screen.
     _status.status = _status.status.copyWith(restoredUserId: Optional(userId));
     _report(skipped);
+    // A new account's catalogue: copying it waits for the first pull (a copy
+    // made earlier would overwrite the account's own rows), so it is made
+    // now, if the pull brought none.
+    if (since == null) {
+      _ensureSignedIn(userId);
+      await _catalog.ensureDefaults();
+    }
   }
 
   /// Recomputes the due-date caches the stored rows can move, in the same
   /// transaction (a visit pulled from another phone moves its equipment's
   /// next due date), and returns the skipped rows. Saves only what changed.
+  /// Equipment whose history a pull skipped is never recomputed here, this
+  /// pull or a later one (`SyncStateKey.incompleteEquipment`).
   Future<List<SkippedRow>> _stored(AppliedRows applied) async {
-    await _due.updateEquipment(applied.equipmentIds, _now());
+    final stored = await _syncState.read(SyncStateKey.incompleteEquipment);
+    final incomplete = {
+      if (stored != null) ...(jsonDecode(stored) as List<Object?>).cast<String>(),
+    };
+    if (!incomplete.containsAll(applied.incompleteEquipmentIds)) {
+      incomplete.addAll(applied.incompleteEquipmentIds);
+      await _syncState.write(SyncStateKey.incompleteEquipment, jsonEncode(incomplete.toList()));
+    }
+    await _due.updateEquipment(applied.equipmentIds.difference(incomplete), _now());
     return applied.skipped;
   }
 
