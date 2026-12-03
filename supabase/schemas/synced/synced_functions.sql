@@ -267,10 +267,6 @@ begin
           into v_cols
           from unnest(case v_write when 'INSERT' then v_insertable else v_updatable end) c
           where v_row ? c;
-          if v_cols is null then
-            raise exception 'sync_push: nothing in this % row may be written', v_table
-              using errcode = '42501';
-          end if;
 
           if v_write = 'INSERT' then
             execute format(
