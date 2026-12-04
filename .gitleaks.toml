@@ -57,6 +57,8 @@ paths = [
   '''^tool/check_secrets\.sh$''',
   '''(^|/)\.dart_tool/''',
   '''(^|/)build/''',
+  # Git-ignored; `supabase start` writes the local stack's keys there.
+  '''^supabase/\.temp/''',
 ]
 regexes = [
   # Local Supabase stack: URL and the well-known demo JWTs every `supabase start` prints.
