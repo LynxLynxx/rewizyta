@@ -925,7 +925,8 @@ void main() {
 
   test('12 a purged appointment clears a pending visit link', () async {
     await scenario('12', () async {
-      final p = (await a.appointmentsRepo.findByClient(c3)).firstWhere((x) => !x.isDeleted);
+      // Booked here: scenario 11's booking is out until #42.
+      final p = await a.appointments.book(clientId: c3, startsAt: DateTime.utc(2027, 3, 1, 10));
       final visit = await a.visits.saveVisit(
         clientId: c3,
         doneAt: DateTime.utc(2026, 12),
