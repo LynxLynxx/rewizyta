@@ -389,7 +389,7 @@ void main() {
   late _Phone a;
   late _Phone b;
   late _Phone w; // V's phone
-  late _Phone c; // U's third phone, D-20 convergence
+  late _Phone c; // U's third phone, for the recreated service type's convergence
 
   // Shared between the ordered scenarios.
   late String clientId;
@@ -398,7 +398,7 @@ void main() {
   late String visitId;
   late String reminderId;
   late String c2; // B's client, deleted on B, seen deleted on A
-  late String c3; // a live client of U's for D-20 and isolation
+  late String c3; // a live client of U's for the recreated service type and isolation
   final results = <String, String>{};
   var started = false;
 
@@ -702,7 +702,7 @@ void main() {
       expect(await b.settle(), isEmpty);
       await b.clients.deleteClient(c2);
       expect(await b.settle(), isEmpty);
-      // A live client for D-20 and isolation.
+      // A live client for the recreated service type and isolation.
       final third = await a.clients.saveClient(name: 'Piotr Zieliński', town: 'Kraków');
       c3 = third.id;
       final inspection =
@@ -777,7 +777,7 @@ void main() {
     });
   });
 
-  test('6 D-20: equipment created offline on a purged service type', () async {
+  test('6 equipment created offline on a purged service type', () async {
     await scenario('6', () async {
       expect(await b.settle(), isEmpty); // B holds C3
       final t = (await a.rows('service_types')).firstWhere(
@@ -816,9 +816,9 @@ void main() {
       final before = b.http.exchanges.length;
       await b.sync.sync();
       for (final e in b.http.exchanges.skip(before)) {
-        log('D-20 first run: $e');
+        log('recreate, first run: $e');
       }
-      expect(await b.settle(), isEmpty, reason: 'B outbox after D-20');
+      expect(await b.settle(), isEmpty, reason: 'B outbox after the recreate');
       expect(b.sync.status.lastError, isNull);
       final copyId = await v5(tId, 'recreated');
       final copy = await b.row('service_types', copyId);
@@ -859,7 +859,7 @@ void main() {
       await c.sync.sync();
       await c.drain();
       for (final e in c.http.exchanges.skip(cBefore)) {
-        log('D-20 C: $e');
+        log('recreate, C: $e');
       }
       expect(c.sync.status.lastError, isNull);
       expect((await c.row('equipment', ec.id))?['service_type_id'], copyId);
