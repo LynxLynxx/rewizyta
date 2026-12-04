@@ -300,8 +300,9 @@ curl -si -X POST https://api.example.com/functions/v1/export-account \
 
 `EMAIL_PROVIDER=console` prints each mail to the functions log
 (`docker compose logs -f functions`), so you can start without a mail vendor.
-There is no `SMS_PROVIDER` or `PUSH_PROVIDER` yet; they come with the reminder
-functions. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
+`SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`) is read
+by the reminder functions, which do not exist yet; there is no `PUSH_PROVIDER`
+yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
 volume keeps it), so the server needs outbound internet.
 
 **The app**
