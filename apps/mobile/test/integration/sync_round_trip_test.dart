@@ -187,6 +187,7 @@ final class _Phone(
 
   late final transaction = TransactionRunnerImpl(db);
   late final appointmentsRepo = AppointmentsRepositoryImpl(db);
+  late final profilesRepo = ProfilesRepositoryImpl(db);
   late final clientsRepo = ClientsRepositoryImpl(db);
   late final devicesRepo = DevicesRepositoryImpl(db);
   late final tradesRepo = TradesRepositoryImpl(db);
@@ -252,7 +253,11 @@ final class _Phone(
     appointmentsRepo,
     transaction,
   );
-  late final appointments = AppointmentsServiceImpl(appointmentsRepo, transaction);
+  late final appointments = AppointmentsServiceImpl(
+    appointmentsRepo,
+    profilesRepo,
+    transaction,
+  );
   late final clients = ClientsServiceImpl(
     clientsRepo,
     equipment,
