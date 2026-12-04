@@ -693,8 +693,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    transaction (`BACKEND_SCHEMA.md`, "`account_deletions`"). It:
    - cancels every `pending` reminder, so nothing goes out after the account
      is gone;
-   - drops the per-user data key from Vault, crypto-shredding the ciphertext
-     left in backups;
+   - drops the per-user data key from Vault, so no ciphertext of the user's
+     left in the live database can be decrypted (backups: step 9);
    - deletes the `auth.users` row. That ends every session, and the
      `on delete cascade` on every `user_id` hard-deletes the user's rows in
      every synced table (the second exception to "nothing is physically
@@ -777,10 +777,13 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    - Their access tokens stay valid until they expire (1 hour), but nothing is
      left to reach: `sync_push` fails per row, and `sync_pull` and the export
      return empty tables.
-9. Backups: the rows vanish from platform backups when those roll off (7
-   days on Pro); with the per-user key gone they are unreadable before that.
-   The privacy policy states "deleted immediately, gone from backups within
-   30 days".
+9. Backups: dropping the key does not reach them. Vault keeps the per-user
+   key in the same database, so a backup or dump taken before the deletion
+   holds both the key and the ciphertext, and restoring it (with the Vault
+   root key) brings the account's data back. Deleted data is gone from
+   backups only when those roll off: 7 days on Pro, the self-hoster's own dump
+   retention when self-hosted; the free tier keeps no backups. The privacy
+   policy states "deleted immediately, gone from backups within 30 days".
 
 There is no grace period: the export step is the safety net, and a paused
 account would still be holding third-party personal data.
@@ -1123,7 +1126,7 @@ that the portal shows a card on the technician's instruction.
 | 2026-09-28 | Own mailing list with double opt-in and one-click unsubscribe; promo code per sign-up | GDPR consent trail without a marketing vendor owning the list. |
 | 2026-09-28 | Trades and service types per user, seeded from a Dart default catalogue | Works offline on first run, fully editable per user, self-hoster edits one file. |
 | 2026-09-28 | Day planning from user settings (slots, hours, speed, home), haversine distances, fixed vs flexible stops | Configurable without a routing API; still nearest-neighbour on the phone. |
-| 2026-09-28 | No end-to-end encryption; per-user data key in Supabase Vault + column encryption (MVP since 2026-12-02, first planned for V1), 30-day purge with tombstones, hard delete on account deletion | Server-sent SMS needs plaintext at send time; per-user keys plus crypto-shredding is the strongest measure that keeps the promise. |
+| 2026-09-28 | No end-to-end encryption; per-user data key in Supabase Vault + column encryption (MVP since 2026-12-02, first planned for V1), 30-day purge with tombstones, hard delete on account deletion | Server-sent SMS needs plaintext at send time; per-user keys are the strongest measure that keeps the promise. |
 | 2026-09-28 | MIT licence | Simplest for adoption and contributions. |
 | 2026-09-28 | Free app; "Przypomnienia" sold in-app through Google Play Billing as one-time passes (12 months, 1 month) plus 200-SMS top-ups, 300 SMS/month fair use, verified by `verify-purchase` | Charges only for what costs money and matches the market's flat-with-SMS norm. Play's 15% buys one-tap purchase, restore, refunds, Google as merchant of record (no customer invoices) and the iOS path; a 0% web checkout would force the app to stay silent about buying. One-time products because BLIK on Play is one-time only and there is no subscription lifecycle to handle. Self-hosted is the same app with billing off. RevenueCat deferred until an App Store path exists. |
 | 2026-09-28 | Waitlist collects e-mail and an optional trade | One tap sizes the segments and picks which default catalogue to polish first. |

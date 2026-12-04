@@ -248,7 +248,13 @@ format → analyze matters; `melos run check` does it right.
   origin and input checks, plus a rate limit wherever a call can send mail or
   cost money (`waitlist-signup`). Token-only endpoints (`waitlist-confirm`,
   `waitlist-unsubscribe`) have none: the tokens are unguessable, and an
-  opt-out from a mail provider must never be throttled. Gateways (SMS, e-mail, push) are behind small adapter
+  opt-out from a mail provider must never be throttled. Functions a user calls
+  with their own session (`export-account`, `delete-account`) keep
+  `verify_jwt = true` and still verify the caller themselves with
+  `signedInUser` from `_shared/auth.ts` (`getClaims`, then role, `sub` and
+  `is_anonymous`), taking the user id only from that token: the gateway also
+  lets the legacy anon and service-role keys through, and a self-hosted stack
+  with `FUNCTIONS_VERIFY_JWT=false` checks nothing. Gateways (SMS, e-mail, push) are behind small adapter
   interfaces selected by `SMS_PROVIDER` / `EMAIL_PROVIDER` / `PUSH_PROVIDER`
   secrets, each with a console stub and a shared contract test. Interfaces
   expose only what every vendor offers, so switching to a cheaper vendor is
