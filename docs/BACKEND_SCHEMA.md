@@ -602,8 +602,14 @@ only through the `portal_*` functions described under `client_links`.
 exists only so the scheduled workflow can keep a free-tier project awake.
 The API roles never get `bypassrls`, table ownership or superuser.
 `tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
-RLS or has a policy that is `true`; CI's backend job and `melos run db:test`
-run it (`supabase db query --local -f tool/check_rls.sql`).
+RLS or has a policy that is `true`, if `anon` or `authenticated` may execute
+a function in `public` (triggers aside) that is not on its allowlist (by role
+and signature: `keepalive()` for both; `sync_push`, `sync_pull`,
+`sync_decrypt`, `sync_watermark`, `pii_encrypt` and `pii_decrypt` for
+`authenticated`), or if a `security definer` function in `public` does not set
+`search_path`. A new function callable through the Data API goes on the list
+on purpose. CI's backend job and `melos run db:test` run it (`supabase db
+query --local -f tool/check_rls.sql`).
 
 ### `tombstones` – ids that were purged
 

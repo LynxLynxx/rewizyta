@@ -115,7 +115,7 @@ melos:
       description: Edge functions - deno fmt, lint, type check and tests (needs Deno 2).
       run: cd supabase && deno task check
     db:test:
-      description: pgTAP tests in supabase/tests, then the forced-RLS check (tool/check_rls.sql), against the local database (needs `supabase start` or `supabase db start`).
+      description: pgTAP tests in supabase/tests, then the RLS and function-grant check (tool/check_rls.sql), against the local database (needs `supabase start` or `supabase db start`).
       run: supabase test db && supabase db query --local -f tool/check_rls.sql
     secrets:
       description: gitleaks + greps for credentials, hosted hostnames and personal data in the tree.
