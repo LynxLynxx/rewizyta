@@ -34,9 +34,13 @@ final class const EquipmentRepositoryImpl(final AppDatabase _db) implements Equi
   }
 
   @override
-  Future<List<Equipment>> findByServiceType(String serviceTypeId) async {
+  Future<List<Equipment>> findByServiceType(
+    String serviceTypeId, {
+    bool includeDeleted = false,
+  }) async {
     final query = _db.select(_db.equipmentTable)
-      ..where((e) => e.serviceTypeId.equals(serviceTypeId) & e.deletedAt.isNull());
+      ..where((e) => e.serviceTypeId.equals(serviceTypeId));
+    if (!includeDeleted) query.where((e) => e.deletedAt.isNull());
     final rows = await query.get();
     return rows.map((row) => row.toDomain()).toList();
   }

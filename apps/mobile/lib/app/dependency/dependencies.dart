@@ -1,6 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
@@ -8,10 +9,12 @@ import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The single DI container. Manual registration, strictly bottom-up: a tier
@@ -129,26 +132,6 @@ final class Dependencies._() extends DependencyProvider {
       () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
       dispose: (service) => service.dispose(),
     );
-    registerLazySingleton<SyncService>(
-      () => SyncServiceImpl(
-        get<SyncApi>(),
-        get<SyncRepository>(),
-        get<SyncStateRepository>(),
-        get<TransactionRunner>(),
-        get<VisitsRepository>(),
-        get<EquipmentRepository>(),
-        get<ServiceTypesRepository>(),
-        get<CatalogService>(),
-        get<UserSessionObserver>(),
-        get<SyncStatusObserver>(),
-        get<ReportingService>(),
-        // Without a backend nothing listens.
-        online: get<AppConfig>().hasSupabase
-            ? isOnline(Connectivity().onConnectivityChanged)
-            : const Stream.empty(),
-      ),
-      dispose: (service) => service.dispose(),
-    );
     registerLazySingleton<DevicesService>(
       () => DevicesServiceImpl(
         get<PushNotificationsService>(),
@@ -160,6 +143,27 @@ final class Dependencies._() extends DependencyProvider {
         platform: defaultTargetPlatform == TargetPlatform.iOS
             ? DevicePlatform.ios
             : DevicePlatform.android,
+      ),
+      dispose: (service) => service.dispose(),
+    );
+    registerLazySingleton<SyncService>(
+      () => SyncServiceImpl(
+        get<SyncApi>(),
+        get<SyncRepository>(),
+        get<SyncStateRepository>(),
+        get<TransactionRunner>(),
+        get<VisitsRepository>(),
+        get<EquipmentRepository>(),
+        get<ServiceTypesRepository>(),
+        get<CatalogService>(),
+        get<DevicesService>(),
+        get<UserSessionObserver>(),
+        get<SyncStatusObserver>(),
+        get<ReportingService>(),
+        // Without a backend nothing listens.
+        online: get<AppConfig>().hasSupabase
+            ? isOnline(Connectivity().onConnectivityChanged)
+            : const Stream.empty(),
       ),
       dispose: (service) => service.dispose(),
     );
@@ -181,6 +185,10 @@ final class Dependencies._() extends DependencyProvider {
         get<TransactionRunner>(),
         get<UserSessionObserver>(),
         get<SyncStateRepository>(),
+        // A recreated service type takes the catalogue's name in the product
+        // language, the one rows are written in.
+        serviceTypeName: (template) =>
+            template.localizedName(lookupAppLocalizations(const Locale('pl'))),
       ),
     );
     registerLazySingleton<EquipmentService>(

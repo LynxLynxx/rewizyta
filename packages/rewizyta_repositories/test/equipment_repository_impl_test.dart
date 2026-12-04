@@ -52,13 +52,15 @@ void main() {
     expect(all.map((e) => e.id), ['e1', 'gone', 'e2']);
   });
 
-  test('findByServiceType returns the live equipment of that type', () async {
+  test('findByServiceType returns the live equipment of that type, or all of it', () async {
     await repository.upsert(equipment());
     await repository.upsert(equipment(id: 'e2', serviceTypeId: 's2'));
     await repository.upsert(equipment(id: 'gone', deletedAt: t0));
 
     final list = await repository.findByServiceType('s1');
     expect(list.map((e) => e.id), ['e1']);
+    final all = await repository.findByServiceType('s1', includeDeleted: true);
+    expect(all.map((e) => e.id), unorderedEquals(['e1', 'gone']));
   });
 
   test('count must be positive', () {

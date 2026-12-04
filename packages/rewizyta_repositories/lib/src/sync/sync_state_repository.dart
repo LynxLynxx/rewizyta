@@ -18,6 +18,13 @@ enum SyncStateKey() {
   /// skipped rows, so the sync never recomputes these caches: from part of
   /// the history it would push an older due date over the full one.
   incompleteEquipment,
+
+  /// Default-catalogue ids the server purged, as a JSON list. Their v5 ids
+  /// stay tombstoned, so a default copied again takes a v4 id.
+  purgedDefaultIds,
+
+  /// When the phone last ran its own 30-day purge (ISO-8601 UTC).
+  localPurgedAt,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.

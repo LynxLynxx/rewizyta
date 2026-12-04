@@ -16,8 +16,10 @@ abstract interface class EquipmentRepository() {
   /// Any equipment by id, soft-deleted included.
   Future<Equipment?> find(String id);
 
-  /// Live equipment of one service type, whose due dates follow its cycle.
-  Future<List<Equipment>> findByServiceType(String serviceTypeId);
+  /// Live equipment of one service type, whose due dates follow its cycle;
+  /// with [includeDeleted], the soft-deleted rows too, which still point at
+  /// it.
+  Future<List<Equipment>> findByServiceType(String serviceTypeId, {bool includeDeleted = false});
 
   /// Upserts the row and queues it for the push in one transaction.
   Future<void> upsert(Equipment equipment);

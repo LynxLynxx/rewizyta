@@ -25,6 +25,7 @@ final class const RejectedRow({
 final class const SyncPushResponse({
   final SyncChanges stale = const {},
   final Map<String, List<RejectedRow>> rejected = const {},
+  final SyncPurged purged = const {},
 }) {
   /// A missing key reads as empty and unknown keys are ignored, so a later
   /// server can add some; a malformed shape is a server failure.
@@ -44,6 +45,7 @@ final class const SyncPushResponse({
                 throw _malformed,
           ],
       },
+      purged: _purged(body['purged']),
     );
   }
 }
@@ -51,6 +53,7 @@ final class const SyncPushResponse({
 final class const SyncPullResponse({
   required final DateTime serverNow,
   final SyncChanges changes = const {},
+  final SyncPurged purged = const {},
 }) {
   /// Unknown keys are ignored; a missing or unreadable `server_now` is a
   /// server failure.
@@ -61,7 +64,11 @@ final class const SyncPullResponse({
       _ => null,
     };
     if (serverNow == null) throw _malformed;
-    return SyncPullResponse(serverNow: serverNow, changes: _changes(body['changes']));
+    return SyncPullResponse(
+      serverNow: serverNow,
+      changes: _changes(body['changes']),
+      purged: _purged(body['purged']),
+    );
   }
 }
 
@@ -75,6 +82,19 @@ SyncChanges _changes(Object? json) => {
     json ?? const <String, dynamic>{},
   ).entries)
     table: _rows(rows),
+};
+
+/// Ids by table; a missing key reads as none.
+SyncPurged _purged(Object? json) => {
+  for (final MapEntry(key: table, value: ids) in _object(
+    json ?? const <String, dynamic>{},
+  ).entries)
+    table: ids is List<Object?>
+        ? [
+            for (final id in ids)
+              if (id is String) id else throw _malformed,
+          ]
+        : throw _malformed,
 };
 
 List<Map<String, dynamic>> _rows(Object? json) => json is List<Object?>

@@ -20,10 +20,17 @@ void main() {
             {'id': 't1', 'code': '23505', 'message': 'duplicate key'},
           ],
         },
-        'purged': {'clients': <Object?>[]},
+        'purged': {
+          'clients': ['c2'],
+          'equipment': <Object?>[],
+        },
       });
 
       expect(response.stale['clients']?.single['name'], 'Jan');
+      expect(response.purged, {
+        'clients': ['c2'],
+        'equipment': <String>[],
+      });
       final rejected = response.rejected['trades']!.single;
       expect((rejected.id, rejected.code, rejected.message), ('t1', '23505', 'duplicate key'));
     });
@@ -33,6 +40,7 @@ void main() {
 
       expect(response.stale, isEmpty);
       expect(response.rejected, isEmpty);
+      expect(response.purged, isEmpty);
     });
 
     test('a malformed body is a server failure', () {
@@ -56,6 +64,21 @@ void main() {
         }),
         failsAsServer,
       );
+      expect(() => SyncPushResponse.fromJson({'purged': <Object?>[]}), failsAsServer);
+      expect(
+        () => SyncPushResponse.fromJson({
+          'purged': {'clients': 'c1'},
+        }),
+        failsAsServer,
+      );
+      expect(
+        () => SyncPushResponse.fromJson({
+          'purged': {
+            'clients': [1],
+          },
+        }),
+        failsAsServer,
+      );
     });
   });
 
@@ -74,8 +97,24 @@ void main() {
       expect(response.changes['profiles']?.single['user_id'], 'u1');
     });
 
-    test('no changes is an empty map', () {
-      expect(SyncPullResponse.fromJson({'server_now': '2026-12-03T10:00:00Z'}).changes, isEmpty);
+    test('reads the purged ids by table', () {
+      final response = SyncPullResponse.fromJson({
+        'server_now': '2026-12-03T10:00:00Z',
+        'purged': {
+          'service_types': ['s1', 's2'],
+        },
+      });
+
+      expect(response.purged, {
+        'service_types': ['s1', 's2'],
+      });
+    });
+
+    test('no changes and no purged key are empty maps', () {
+      final response = SyncPullResponse.fromJson({'server_now': '2026-12-03T10:00:00Z'});
+
+      expect(response.changes, isEmpty);
+      expect(response.purged, isEmpty);
     });
 
     test('a missing or unreadable server_now is a server failure', () {

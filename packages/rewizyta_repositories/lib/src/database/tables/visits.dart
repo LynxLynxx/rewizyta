@@ -21,6 +21,7 @@ class Visits() extends Table with SyncedColumns {
   TextColumn get appointmentId => text().nullable().references(
     Appointments,
     #id,
+    // A purge rewrites the pending entry: SyncRepositoryImpl._settleOutbox.
     onDelete: KeyAction.setNull,
     initiallyDeferred: true,
   )();

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -12,15 +13,19 @@ import 'package:uuid/uuid.dart';
 final class CatalogServiceImpl(
   final TradesRepository _trades,
   final ServiceTypesRepository _serviceTypes,
-  EquipmentRepository equipment,
+  final EquipmentRepository _equipment,
   VisitsRepository visits,
   final TransactionRunner _transaction,
   final UserSessionObserver _session,
   final SyncStateRepository _syncState, {
+  required String Function(ServiceTypeTemplate template) serviceTypeName,
   DateTime Function()? now,
   Uuid? uuid,
 }) implements CatalogService {
-  final DueDateUpdater _due = DueDateUpdater(visits, equipment, _serviceTypes);
+  final DueDateUpdater _due = DueDateUpdater(visits, _equipment, _serviceTypes);
+
+  /// The catalogue's name in the product language, from the app's l10n.
+  final String Function(ServiceTypeTemplate template) _serviceTypeName = serviceTypeName;
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
 
@@ -126,6 +131,8 @@ final class CatalogServiceImpl(
     for (final template in ServiceTypeTemplate.values) {
       if (await _serviceTypes.findByTemplate(template) != null) return;
     }
+    // Purged defaults were deleted ones too, a month ago.
+    if ((await _purgedDefaults()).isNotEmpty) return;
     await copyDefaults(TradeTemplate.values);
   }
 
@@ -140,6 +147,61 @@ final class CatalogServiceImpl(
         final trade = await _copyTrade(template, now);
         for (final typeTemplate in template.serviceTypes) {
           await _copyServiceType(typeTemplate, trade.id, now);
+        }
+      }
+    });
+  }
+
+  @override
+  Future<void> recordPurged(Iterable<String> ids) async {
+    final userId = _session.session?.userId;
+    if (userId == null) return;
+    final defaults = {
+      for (final template in <Enum>[...TradeTemplate.values, ...ServiceTypeTemplate.values])
+        _uuid.v5(userId, enumToSql(template)),
+    };
+    final purged = await _purgedDefaults();
+    final added = ids.where(defaults.contains).toSet().difference(purged);
+    if (added.isEmpty) return;
+    await _syncState.write(SyncStateKey.purgedDefaultIds, jsonEncode([...purged, ...added]));
+  }
+
+  @override
+  Future<void> recreateServiceTypes(Iterable<String> ids) {
+    final now = _now();
+    return _transaction.run(() async {
+      for (final id in ids) {
+        final type = await _serviceTypes.find(id);
+        if (type == null) continue;
+        final copyId = _uuid.v5(id, 'recreated');
+        final existing = await _serviceTypes.find(copyId);
+        if (existing == null) {
+          await _serviceTypes.upsert(
+            ServiceType(
+              id: copyId,
+              // A null template needs a name (a check on both sides).
+              name: type.name ?? _serviceTypeName(type.template!),
+              cycleMonths: type.cycleMonths,
+              tradeId: type.tradeId,
+              defaultPriceGrosze: type.defaultPriceGrosze,
+              sortOrder: type.sortOrder,
+              isArchived: type.isArchived,
+              createdAt: type.createdAt,
+              updatedAt: now,
+            ),
+          );
+        } else if (existing.isDeleted) {
+          await _serviceTypes.upsert(
+            existing.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
+          );
+        }
+        final moved = await _equipment.findByServiceType(id, includeDeleted: true);
+        for (final equipment in moved) {
+          await _equipment.upsert(equipment.copyWith(serviceTypeId: copyId, updatedAt: now));
+        }
+        // Only a reused copy with another cycle moves the due dates.
+        if (existing != null && existing.cycleMonths != type.cycleMonths) {
+          await _due.updateEquipment(moved.map((equipment) => equipment.id), now);
         }
       }
     });
@@ -160,11 +222,19 @@ final class CatalogServiceImpl(
   /// A copied default's id: UUID v5 of its `template_key` in the user's id,
   /// so two phones that seed one account make the same rows and converge
   /// under last-write-wins (docs/BACKEND_SCHEMA.md, "Ids of default-catalogue
-  /// rows"). Random without a session: a build with no backend.
-  String _defaultId(Enum template) => switch (_session.session) {
-    final session? => _uuid.v5(session.userId, enumToSql(template)),
-    null => _uuid.v4(),
-  };
+  /// rows"). Random without a session (a build with no backend), and for a
+  /// default the server purged: its v5 id stays tombstoned.
+  Future<String> _defaultId(Enum template) async {
+    final session = _session.session;
+    if (session == null) return _uuid.v4();
+    final id = _uuid.v5(session.userId, enumToSql(template));
+    return (await _purgedDefaults()).contains(id) ? _uuid.v4() : id;
+  }
+
+  Future<Set<String>> _purgedDefaults() async {
+    final stored = await _syncState.read(SyncStateKey.purgedDefaultIds);
+    return {if (stored != null) ...(jsonDecode(stored) as List<Object?>).cast<String>()};
+  }
 
   Future<Trade> _copyTrade(TradeTemplate template, DateTime now) async {
     final existing = await _trades.findByTemplate(template);
@@ -174,7 +244,7 @@ final class CatalogServiceImpl(
     final trade =
         existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
         Trade(
-          id: _defaultId(template),
+          id: await _defaultId(template),
           template: template,
           sortOrder: template.index,
           createdAt: now,
@@ -193,7 +263,7 @@ final class CatalogServiceImpl(
     if (existing == null) {
       await _serviceTypes.upsert(
         ServiceType(
-          id: _defaultId(template),
+          id: await _defaultId(template),
           tradeId: tradeId,
           cycleMonths: template.cycleMonths,
           template: template,

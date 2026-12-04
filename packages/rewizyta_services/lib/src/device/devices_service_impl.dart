@@ -53,6 +53,25 @@ final class DevicesServiceImpl(
     await _queue;
   }
 
+  @override
+  Future<void> applyPurged(Iterable<String> ids) {
+    final purged = ids.toSet();
+    return _queue = _queue.then((_) async {
+      try {
+        final userId = _session.session?.userId;
+        final deviceId = await _syncState.read(SyncStateKey.deviceId);
+        if (userId == null || deviceId == null) return;
+        if (!purged.contains(_uuid.v5(userId, deviceId))) return;
+        // Minted now, token or not: the old id must never be written again.
+        await _syncState.write(SyncStateKey.deviceId, _uuid.v4());
+      } on Object catch (error, st) {
+        unawaited(_reporting.recordError(error, st, reason: 'devices'));
+        return;
+      }
+      await _register();
+    });
+  }
+
   void _enqueue() => _queue = _queue.then((_) => _register());
 
   /// Writes the signed-in account's row when it is missing, deleted or holds

@@ -6,6 +6,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
+import 'package:rewizyta_services/src/device/devices_service.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
 import 'package:rewizyta_services/src/sync/sync_api.dart';
@@ -24,6 +25,7 @@ final class SyncServiceImpl(
   EquipmentRepository equipment,
   ServiceTypesRepository serviceTypes,
   final CatalogService _catalog,
+  final DevicesService _devices,
   final UserSessionObserver _session,
   final SyncStatusObserver _status,
   final ReportingService _reporting, {
@@ -184,6 +186,7 @@ final class SyncServiceImpl(
         lastSyncedAt: Optional(_now()),
         lastError: const Optional.empty(),
       );
+      await _purgeLocally();
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
     } on _OtherAccount {
@@ -271,9 +274,19 @@ final class SyncServiceImpl(
         ]);
         // After the acknowledgement, so only a write made during the push
         // keeps its row from the server's version.
-        return await _stored(await _repository.applyStale(response.stale));
+        final skipped = await _stored(await _repository.applyStale(response.stale));
+        await _applyPurged(response.purged);
+        return skipped;
       });
+      _applyDevicesPurged(response.purged);
       _report(skipped);
+      if (response.purged.values.any((ids) => ids.isNotEmpty)) {
+        // The purge may have queued rows (a recreated service type, its
+        // equipment, rewritten links) before `after`: the next run sends
+        // them from the start, parents first.
+        _runAgain = true;
+        return;
+      }
     }
   }
 
@@ -284,6 +297,8 @@ final class SyncServiceImpl(
     _ensureSignedIn(userId);
     final skipped = await _transaction.run(() async {
       final skipped = await _stored(await _repository.applyPulled(response.changes));
+      // After the changes and before the cursor, as the contract says.
+      await _applyPurged(response.purged);
       // With the rows, so the cursor never moves past rows not stored.
       await _syncState.write(
         SyncStateKey.lastPulledAt,
@@ -294,6 +309,7 @@ final class SyncServiceImpl(
     // Committed: the phone holds this account's data, even when the push of
     // this run failed. The gate leaves the restore screen.
     _status.status = _status.status.copyWith(restoredUserId: Optional(userId));
+    _applyDevicesPurged(response.purged);
     _report(skipped);
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
@@ -320,6 +336,52 @@ final class SyncServiceImpl(
     }
     await _due.updateEquipment(applied.equipmentIds.difference(incomplete), _now());
     return applied.skipped;
+  }
+
+  /// Deletes the rows the server purged, in the caller's transaction
+  /// (docs/BACKEND_SCHEMA.md, "What the phone does with `purged`"). A
+  /// purged service type that local equipment still points at is recreated
+  /// first (the owner's decision, 2026-12-03): the repository leaves it, the
+  /// catalogue copies it and moves the equipment, then it goes.
+  Future<void> _applyPurged(SyncPurged purged) async {
+    if (purged.values.every((ids) => ids.isEmpty)) return;
+    await _catalog.recordPurged([...?purged['trades'], ...?purged['service_types']]);
+    final applied = await _repository.applyPurged(purged);
+    final kept = applied.keptServiceTypes;
+    if (kept.isNotEmpty) {
+      await _catalog.recreateServiceTypes(kept);
+      await _repository.applyPurged({'service_types': kept.toList()});
+    }
+    // A purged visit the phone still counted moves its equipment's due date.
+    await _stored(AppliedRows(skipped: const [], equipmentIds: applied.equipmentIds));
+  }
+
+  /// After the commit: this phone's own `devices` row may be among them.
+  void _applyDevicesPurged(SyncPurged purged) {
+    final ids = purged['devices'];
+    if (ids != null && ids.isNotEmpty) unawaited(_devices.applyPurged(ids));
+  }
+
+  /// The phone's own 30-day purge of soft-deleted rows (docs/TRD.md), at most
+  /// once a day, after a run that synced: the outbox has just drained, and the
+  /// purge skips while it holds anything. Retried after the next run when it
+  /// skipped or failed. A failure is reported and never fails the sync,
+  /// which has committed.
+  Future<void> _purgeLocally() async {
+    try {
+      final now = _now();
+      final stored = await _syncState.read(SyncStateKey.localPurgedAt);
+      final last = stored == null ? null : DateTime.tryParse(stored);
+      // A time ahead of the clock (the clock moved back) counts as due.
+      if (last != null && !last.isAfter(now) && now.difference(last) < const Duration(days: 1)) {
+        return;
+      }
+      if (await _repository.purgeDeleted(now.subtract(const Duration(days: 30)))) {
+        await _syncState.write(SyncStateKey.localPurgedAt, now.toUtc().toIso8601String());
+      }
+    } on Object catch (error, st) {
+      unawaited(_reporting.recordError(error, st, reason: 'local purge'));
+    }
   }
 
   /// Drops a response that arrives after a sign-out or an account change.
