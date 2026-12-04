@@ -818,11 +818,12 @@ Request: `{"<table>": [<row>, ...], ...}`. Only the tables that have changes are
   at sign-up), and it is applied as an UPDATE of the settings columns only, under the same LWW
   rule. The server-owned columns (`paid_until`, `sms_balance`, `sms_sender_name`, `deleted_at`)
   are never taken from the phone.
-- `reminders` follow the phone-write rules of slice 1 (`reminders_check_phone_write`): a refused
-  change is filtered out before the trigger would raise, and it comes back as `stale`.
-- Each row is handled on its own: one bad row never fails the call. FKs are deferred to commit,
-  so the rows of one call may arrive in any order, but every parent must be on the server or in
-  the same call.
+- `reminders` follow the phone-write rules under "`reminders`" (`reminders_check_phone_write`): a
+  refused change is filtered out before the trigger would raise, and it comes back as `stale`.
+- Each row is handled on its own: one bad row never fails the call. FKs are checked row by row
+  (`set constraints all immediate`) and the tables are applied parents first, so the rows of one
+  call may arrive in any order, but every parent must be on the server or in the same call. A
+  row whose parent is in neither is `rejected` 23503 on its own.
 
 Response:
 
@@ -1030,8 +1031,8 @@ returned it, where a cursor at the first pull's own time returned nothing.
 `statement_timeout`: a first push of 12,000 rows (1,500 clients with their
 equipment, visits, visit items, appointments and reminders; 3.4 MB) took
 2.5 to 3 s, and the pull of the same account 1.1 s (4.6 MB). A push of up to 2,000
-rows stays well inside the timeout on a slower hosted CPU, so the phone sends a
-larger outbox in batches of that size. Each written row is a savepoint, and past
+rows stays well inside the timeout on a slower hosted CPU; the phone sends its
+outbox in batches of 500 (`TRD.md`, "Push"). Each written row is a savepoint, and past
 64 in one transaction Postgres spills subtransaction ids to `pg_subtrans`,
 which slows other sessions' snapshots while the push runs; lower the batch if
 many accounts push at once.
