@@ -80,7 +80,8 @@ jobs:
       - run: supabase db lint --level warning --fail-on error
       # pgTAP tests under supabase/tests/ (RLS, grants, the SQL functions).
       - run: supabase test db
-      # Every public table has RLS enabled and forced, and no policy is `using (true)`.
+      # In public: every table has RLS enabled and forced, no policy is `using (true)`, the
+      # API roles execute only the allowlisted functions, every security definer sets search_path.
       - run: supabase db query --local -f tool/check_rls.sql
       # supabase/schemas/ must describe what migrations/ builds. The sync writes a
       # migration for any difference, so a new file there is drift.

@@ -368,7 +368,10 @@ Automatic reminders are created by the server, manual ones by the app; both
 sync like any other row, so the app can show the full message history.
 
 The server owns delivery. The phone may create `manual` reminders and change a
-reminder only while it is `pending` (edit a manual message, or cancel); it
+reminder only while it is `pending`: a manual one to edit or cancel it, an
+automatic one (`due`, `appointment`) only to cancel it or set `deleted_at`,
+every other column keeping its value, so the daily job's duplicate guard
+(`equipment_id`, `due_on`, `offset_days`) and the message stay the server's. It
 never writes `provider_message_id`, `sent_at` or `error`, and never moves
 `status` anywhere but `pending` → `cancelled`. `sync_push` enforces this rather
 than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
@@ -379,9 +382,12 @@ out of `authenticated`'s column grants, and the trigger
 `reminders_check_phone_write()` refuses (SQLSTATE 42501) a new row from
 `authenticated` that is not `manual` or not `pending` / `cancelled` (a message
 cancelled offline arrives already cancelled), and an update of a row that is no
-longer `pending`, to a status other than `pending` or `cancelled`, or of
-`kind`. An upsert of an existing row is judged as the update it becomes. The
-server's roles pass.
+longer `pending`, to a status other than `pending` or `cancelled`, of `kind`,
+or of an automatic reminder's value in any column but `status`, `updated_at`
+and `deleted_at`. It compares values, not which columns were set, because
+`sync_push` writes every column the phone's row carries; `phone` and `body`
+are compared decrypted, because `sync_push` encrypts them again. An upsert of
+an existing row is judged as the update it becomes. The server's roles pass.
 
 ### `client_links` – a client's portal sign-in
 
@@ -596,8 +602,14 @@ only through the `portal_*` functions described under `client_links`.
 exists only so the scheduled workflow can keep a free-tier project awake.
 The API roles never get `bypassrls`, table ownership or superuser.
 `tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
-RLS or has a policy that is `true`; CI's backend job and `melos run db:test`
-run it (`supabase db query --local -f tool/check_rls.sql`).
+RLS or has a policy that is `true`, if `anon` or `authenticated` may execute
+a function in `public` (triggers aside) that is not on its allowlist (by role
+and signature: `keepalive()` for both; `sync_push`, `sync_pull`,
+`sync_decrypt`, `sync_watermark`, `pii_encrypt` and `pii_decrypt` for
+`authenticated`), or if a `security definer` function in `public` does not set
+`search_path`. A new function callable through the Data API goes on the list
+on purpose. CI's backend job and `melos run db:test` run it (`supabase db
+query --local -f tool/check_rls.sql`).
 
 ### `tombstones` – ids that were purged
 
@@ -667,7 +679,7 @@ an appointment, a visit, a visit item, an equipment row and a reminder each,
 | `user_id_hash` | `text` PK | Hex `sha256` of the id's text; the id itself is gone. |
 | `requested_at` | `timestamptz` not null | When the deletion was asked for: the call, or the day an e-mail request arrived. |
 | `completed_at` | `timestamptz` not null | When the deletion ran, the auth user included. |
-| `reason` | `text`, at most 200 characters | Optional, from the form. The form should send a fixed choice, because free text could carry personal data. |
+| `reason` | `text` | Optional, a code and never free text, because free text could carry personal data: the app's choices `no_longer_needed`, `missing_feature`, `too_expensive`, `switched_app`, `other` (checked by `delete-account` too), and `email_request` for the operator's path. A check constraint holds the list; a new code goes there before the app sends it. |
 
 Service role only: RLS enabled and forced, no policy, no grant to `anon` or
 `authenticated`. Built in `supabase/schemas/account/` (M5, 2026-12-03),
@@ -705,7 +717,7 @@ times and the ceiling are in `TRD.md`, "Account export and deletion".
 operator's path for a request by e-mail (`supabase/README.md`, "Deleting an
 account on request"). It finds the user by address, ignoring case and
 surrounding spaces, and raises P0002 when no account matches. Then it runs
-`delete_account`.
+`delete_account`, with the reason `email_request` unless told otherwise.
 
 Storage holds no objects yet, so nothing is deleted there.
 
@@ -819,7 +831,7 @@ Request: `{"<table>": [<row>, ...], ...}`. Only the tables that have changes are
   rule. The server-owned columns (`paid_until`, `sms_balance`, `sms_sender_name`, `deleted_at`)
   are never taken from the phone.
 - `reminders` follow the phone-write rules under "`reminders`" (`reminders_check_phone_write`): a
-  refused change is filtered out before the trigger would raise, and it comes back as `stale`.
+  change the trigger refuses comes back as `stale`.
 - Each row is handled on its own: one bad row never fails the call. FKs are checked row by row
   (`set constraints all immediate`) and the tables are applied parents first, so the rows of one
   call may arrive in any order, but every parent must be on the server or in the same call. A
@@ -947,11 +959,12 @@ own `begin … exception` block (a savepoint):
      reads as new: nothing is told.
    - A row without `updated_at` is then rejected (23502).
 3. Not found: insert. Found and the pushed row is newer: update. Equal: nothing.
-   Older, or a reminder change `reminders_check_phone_write()` would refuse
-   (the server's copy is no longer `pending`, the new status is not `pending`
-   or `cancelled`, or `kind` changes): the server's row goes to `stale`. A new
-   reminder the phone may not create has no server row, so it is `rejected`
-   (42501).
+   Older, or a reminder update that `reminders_check_phone_write()` refuses
+   (42501: the server's copy is no longer `pending`, the new status is not
+   `pending` or `cancelled`, `kind` changes, or an automatic reminder changes
+   in anything but `status`, `updated_at` and `deleted_at`): the server's row
+   goes to `stale`. A new reminder the phone may not create has no server row,
+   so it is `rejected` (42501).
 4. A written row is first encrypted: every `bytea` column of a synced table
    holds `pii_encrypt` ciphertext, so the value of each one present goes
    through `pii_encrypt`; `lat`, `lng`, `home_lat` and `home_lng` are checked

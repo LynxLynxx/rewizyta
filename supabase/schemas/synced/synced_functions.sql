@@ -14,15 +14,21 @@ $$;
 
 -- The phone's limits on reminders (docs/BACKEND_SCHEMA.md, "reminders"): it
 -- creates only manual ones (pending, or already cancelled offline) and changes
--- a reminder only while it is pending, to edit it or cancel it. The server owns
--- delivery. Enforced here rather than in sync_push alone, because sync_push runs
--- as the caller and the caller holds the same grants through the Data API. The
--- server's own roles (service_role, postgres) pass.
+-- a reminder only while it is pending: a manual one to edit it or cancel it, an
+-- automatic one only to cancel or (soft-)delete it. The server owns delivery and
+-- its own messages. Enforced here rather than in sync_push alone, because
+-- sync_push runs as the caller and the caller holds the same grants through the
+-- Data API; sync_push hands a refused change back as stale. The server's own
+-- roles (service_role, postgres) pass.
 create function public.reminders_check_phone_write()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  -- What the phone may change on an automatic reminder, plus the trigger's
+  -- column and the two compared separately below.
+  v_free constant text[] := array['status', 'updated_at', 'deleted_at', 'server_updated_at', 'phone', 'body'];
 begin
   if current_user <> 'authenticated' then
     return new;
@@ -43,6 +49,20 @@ begin
     or new.kind <> old.kind then
     raise exception 'reminders: the phone changes only a pending reminder, and only to pending or cancelled'
       using errcode = '42501';
+  elsif old.kind <> 'manual' then
+    -- Every column but these must keep its value. Values, not which columns
+    -- were set: sync_push writes every column the row carries. phone and body
+    -- are compared as text, and only when their bytes differ, because sync_push
+    -- encrypts them again and pgp ciphertext is salted (case fixes the order;
+    -- the parentheses keep its then from ending the if).
+    if to_jsonb(new) - v_free is distinct from to_jsonb(old) - v_free
+      or (case when new.phone is distinct from old.phone
+        then public.pii_decrypt(new.phone) is distinct from public.pii_decrypt(old.phone) else false end)
+      or (case when new.body is distinct from old.body
+        then public.pii_decrypt(new.body) is distinct from public.pii_decrypt(old.body) else false end) then
+      raise exception 'reminders: the phone only cancels or deletes an automatic reminder'
+        using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
@@ -225,6 +245,8 @@ begin
       and a.attname <> 'server_updated_at';
 
     for v_in in select jsonb_array_elements(changes -> v_table) loop
+      -- Before the block: its handler reads it, so it must be this row's.
+      v_write := null;
       begin
         v_row := v_in || jsonb_build_object('user_id', v_uid);
         v_id := case v_table when 'profiles' then v_uid else (v_row ->> 'id')::uuid end;
@@ -250,20 +272,12 @@ begin
           raise exception 'sync_push: updated_at is required' using errcode = '23502';
         end if;
 
-        v_write := null;
         if v_old is null then
           v_write := 'INSERT';
-        elsif v_updated_at > (v_old ->> 'updated_at')::timestamptz
-          -- reminders_check_phone_write() would refuse these; the phone gets
-          -- the server's row instead. A key the row leaves out keeps its value.
-          and not (v_table = 'reminders' and (
-            v_old ->> 'status' <> 'pending'
-            or coalesce(v_row ->> 'status', v_old ->> 'status') not in ('pending', 'cancelled')
-            or coalesce(v_row ->> 'kind', v_old ->> 'kind') <> v_old ->> 'kind'))
-        then
+        elsif v_updated_at > (v_old ->> 'updated_at')::timestamptz then
           v_write := 'UPDATE';
         elsif v_updated_at <> (v_old ->> 'updated_at')::timestamptz then
-          -- Older, or a refused reminder change. (Equal: the same write, done.)
+          -- Older. (Equal: the same write, done.)
           v_stale := v_stale || jsonb_build_object(v_table,
             coalesce(v_stale -> v_table, '[]') || jsonb_build_array(public.sync_decrypt(v_table, v_old)));
         end if;
@@ -299,13 +313,21 @@ begin
           end if;
         end if;
       exception when others then
-        -- SQLERRM, never DETAIL, which can quote a stored row. (A cast error
-        -- quotes the caller's own input.)
-        v_rejected := v_rejected || jsonb_build_object(v_table,
-          coalesce(v_rejected -> v_table, '[]') || jsonb_build_array(jsonb_build_object(
-            'id', case v_table when 'profiles' then to_jsonb(v_uid) else v_in -> 'id' end,
-            'code', sqlstate,
-            'message', sqlerrm)));
+        if v_write = 'UPDATE' and v_table = 'reminders' and sqlstate = '42501' then
+          -- reminders_check_phone_write() refused the change (the grants
+          -- cannot: v_cols holds granted columns only). The phone gets the
+          -- server's row instead, as for an older one.
+          v_stale := v_stale || jsonb_build_object(v_table,
+            coalesce(v_stale -> v_table, '[]') || jsonb_build_array(public.sync_decrypt(v_table, v_old)));
+        else
+          -- SQLERRM, never DETAIL, which can quote a stored row. (A cast error
+          -- quotes the caller's own input.)
+          v_rejected := v_rejected || jsonb_build_object(v_table,
+            coalesce(v_rejected -> v_table, '[]') || jsonb_build_array(jsonb_build_object(
+              'id', case v_table when 'profiles' then to_jsonb(v_uid) else v_in -> 'id' end,
+              'code', sqlstate,
+              'message', sqlerrm)));
+        end if;
       end;
     end loop;
   end loop;

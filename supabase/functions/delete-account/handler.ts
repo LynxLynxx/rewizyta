@@ -13,8 +13,22 @@ export interface DeleteDeps {
 export const reauthenticationSeconds = 5 * 60;
 
 /**
+ * The app's answers to "why are you leaving". Codes, never free text, which
+ * could carry personal data into `account_deletions`, kept for good. Its check
+ * constraint (supabase/schemas/account/account_tables.sql) holds the same list
+ * plus the operator's `email_request`; a code goes there first.
+ */
+export const deletionReasons: readonly string[] = [
+  'no_longer_needed',
+  'missing_feature',
+  'too_expensive',
+  'switched_app',
+  'other',
+];
+
+/**
  * `POST` with the access token of a password sign-in from the last five
- * minutes, and optionally `{"reason": "<at most 200 characters>"}` (docs/TRD.md,
+ * minutes, and optionally `{"reason": "<one of deletionReasons>"}` (docs/TRD.md,
  * "Account export and deletion"). Deletes the account, the auth user included,
  * in the one transaction of `delete_account` (supabase/schemas/account/).
  * Answers `{status: 'deleted'}` only after it commits. It is safe to repeat,
@@ -33,7 +47,7 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
 
       const body = await readOptionalJsonObject(request);
       const reason = body?.reason ?? null;
-      if (body === null || (reason !== null && (typeof reason !== 'string' || reason.length > 200))) {
+      if (body === null || (reason !== null && (typeof reason !== 'string' || !deletionReasons.includes(reason)))) {
         return json({ error: 'invalid_request' }, 400);
       }
 

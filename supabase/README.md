@@ -192,14 +192,18 @@ and use this section for what is specific to Rewizyta.
    | `otp_expiry = 3600` (seconds) | `GOTRUE_MAILER_OTP_EXP=3600` |
    | `[auth.email.template.confirmation]` `subject` | `GOTRUE_MAILER_SUBJECTS_CONFIRMATION=Rewizyta: kod do potwierdzenia konta` |
    | `[auth.email.template.recovery]` `subject` | `GOTRUE_MAILER_SUBJECTS_RECOVERY=Rewizyta: kod do nowego hasła` |
-   | `content_path` of each | `GOTRUE_MAILER_TEMPLATES_CONFIRMATION` / `_RECOVERY`: a **URL**, below |
+   | `secure_password_change = true` | `GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_REAUTHENTICATION=true` |
+   | `[auth.email.notification.password_changed]` `enabled` | `GOTRUE_MAILER_NOTIFICATIONS_PASSWORD_CHANGED_ENABLED=true` |
+   | `[auth.email.notification.password_changed]` `subject` | `GOTRUE_MAILER_SUBJECTS_PASSWORD_CHANGED_NOTIFICATION=Rewizyta: hasło zostało zmienione` |
+   | `content_path` of each | `GOTRUE_MAILER_TEMPLATES_CONFIRMATION` / `_RECOVERY` / `_PASSWORD_CHANGED_NOTIFICATION`: a **URL**, below |
 
    The app confirms a new account with the six-digit code in the mail
    (`enable_confirmations = true`), so leave `ENABLE_EMAIL_AUTOCONFIRM=false`, its
    default. Copy the subjects from `config.toml` if they have changed.
 
    GoTrue fetches a template from a URL; the docs describe no file path. Serve
-   `supabase/templates/confirmation.html` and `recovery.html` from a small static
+   `supabase/templates/confirmation.html`, `recovery.html` and
+   `password_changed_notification.html` from a small static
    container on the stack's network, so the `auth` container reaches them without
    leaving the host. This service is ours, not part of Supabase's compose file:
 
@@ -210,11 +214,12 @@ and use this section for what is specific to Rewizyta.
        - ./volumes/templates:/usr/share/nginx/html:ro
    ```
 
-   Copy the two files to `volumes/templates/` and set
-   `GOTRUE_MAILER_TEMPLATES_CONFIRMATION=http://templates/confirmation.html` and
-   `GOTRUE_MAILER_TEMPLATES_RECOVERY=http://templates/recovery.html`. GoTrue's
+   Copy the three files to `volumes/templates/` and set
+   `GOTRUE_MAILER_TEMPLATES_CONFIRMATION=http://templates/confirmation.html`,
+   `GOTRUE_MAILER_TEMPLATES_RECOVERY=http://templates/recovery.html` and
+   `GOTRUE_MAILER_TEMPLATES_PASSWORD_CHANGED_NOTIFICATION=http://templates/password_changed_notification.html`. GoTrue's
    `template_reloading_enabled` defaults to false, so run `sh run.sh recreate auth`
-   after a template changes. The templates show the code (`{{ .Token }}`), never a
+   after a template changes. The two code templates show the code (`{{ .Token }}`), never a
    link.
 
 4. `sh run.sh start`. `curl -I https://api.example.com/auth/v1/` should answer 401.
