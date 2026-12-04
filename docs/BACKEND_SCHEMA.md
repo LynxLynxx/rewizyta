@@ -679,8 +679,10 @@ delete and the `auth` schema need the owner, and only `service_role` may
 execute it. The `delete-account` edge function calls it.
 
 1. It sets every `pending` reminder of the user to `cancelled`.
-2. It deletes the Vault secret `pii_key:<user id>`, which crypto-shreds the
-   ciphertext left in backups.
+2. It deletes the Vault secret `pii_key:<user id>`, so no ciphertext of the
+   user's left in the live database can be decrypted. A backup taken before
+   still holds the key; only its roll-off removes the data (`TRD.md`,
+   "Account export and deletion").
 3. It deletes the `auth.users` row. That ends every session, and the
    `on delete cascade` on every `user_id` hard-deletes the user's rows in the
    ten synced tables and in GoTrue's own tables.
@@ -727,7 +729,7 @@ a person.
 |---|---|---|
 | Transport | TLS everywhere; the app pins nothing extra. | always |
 | At rest, platform | Supabase encrypts disks and backups (AES-256). | always |
-| At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. The reminder job (M6) and `portal_overview()` (the client portal) decrypt without a user session, so each needs a service-role path that names the user, added with it. Studio, dumps and logical backups then contain ciphertext, and deleting the key is a crypto-shred of every backup copy. Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key is dropped by `delete_account` (account deletion, 2026-12-03) |
+| At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. The reminder job (M6) and `portal_overview()` (the client portal) decrypt without a user session, so each needs a service-role path that names the user, added with it. Studio then shows ciphertext. A dump or logical backup holds the ciphertext and, in Vault, the keys, so it is readable wherever the Vault root key is. Dropping a user's key makes their data undecryptable in the live database only: a backup taken before keeps it until the backup rolls off (see "Retention and purge"). Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key is dropped by `delete_account` (account deletion, 2026-12-03) |
 | On the phone | SQLite in the app sandbox; optional SQLCipher (`sqlcipher_flutter_libs` with drift) behind a setting for technicians who want it, key in the platform keystore. | MVP (M1), optional |
 
 **What we do not do: end-to-end encryption.** The server has to read a phone
@@ -763,7 +765,10 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
   claimed link goes with the card (the 30-day purge) or with the portal
   account (its deletion removes the `auth.users` row and the links, nothing
   else, because a portal account owns nothing else).
-- Platform backups roll off after 7 days (Pro) – stated in the privacy policy.
+- Backups roll off after 7 days on Pro; the free tier keeps none, and a
+  self-hoster sets their own dump retention. A backup still holds what was
+  deleted after it was taken, a deleted account's Vault key included, until
+  it rolls off. The privacy policy promises "gone from backups within 30 days".
 
 **A client of the technician asks to be forgotten.** The technician deletes the
 client in the app; the soft delete syncs, pending reminders for that client are
