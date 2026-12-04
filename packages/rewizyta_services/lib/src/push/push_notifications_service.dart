@@ -20,7 +20,7 @@ abstract interface class PushNotificationsService() {
   /// Current registration token, null until the vendor SDK issues one.
   Future<String?> getToken();
 
-  /// Emits whenever the token rotates; the sync layer uploads it.
+  /// Emits whenever the token rotates; `DevicesService` uploads it.
   Stream<String> get onTokenRefresh;
 
   /// Foreground messages. Background taps come through [onMessageOpened].

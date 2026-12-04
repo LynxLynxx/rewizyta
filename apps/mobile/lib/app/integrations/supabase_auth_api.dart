@@ -81,6 +81,17 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
     }
   }
 
+  @override
+  Future<void> signOut() async {
+    try {
+      // The default scope: this phone only.
+      await _auth.signOut().timeout(timeout);
+    } on Exception {
+      // gotrue drops the local session and reports the sign-out before it
+      // calls the server, so offline or on a server error it is done anyway.
+    }
+  }
+
   Future<T> _call<T>(Future<T> Function() request) async {
     try {
       return await request().timeout(timeout);

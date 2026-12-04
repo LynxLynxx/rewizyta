@@ -94,7 +94,9 @@ final class VisitsServiceImpl(
       for (final equipmentId in equipmentIds.difference(itemized)) {
         await _visitItems.upsert(
           VisitItem(
-            id: _uuid.v4(),
+            // One id per (visit, equipment) on every phone, so two phones
+            // that tick the same item write one row, not a unique-key clash.
+            id: _uuid.v5(visit.id, equipmentId),
             visitId: visit.id,
             equipmentId: equipmentId,
             createdAt: now,

@@ -19,6 +19,7 @@
 - [Local-only tables (drift)](#local-only-tables-drift)
   - [`outbox`](#outbox)
   - [`sync_state`](#sync_state)
+  - [`profiles` on the phone](#profiles-on-the-phone)
   - [`app_settings`](#app_settings)
 - [Remote-only tables](#remote-only-tables)
   - [`purchases` – store receipts](#purchases--store-receipts)
@@ -218,9 +219,10 @@ localized name (`catalogTrade…` / `catalogServiceType…` in `app_pl.arb`, thr
 `localizedName(context.l10n)` in `rewizyta_view_models`) until the user renames
 it; clearing the name brings the default back. Onboarding lets the user tick
 trades; `CatalogService.copyDefaults` then inserts the user's own `trades` and
-`service_types` rows. After that every value is the user's: rename, change the
-cycle or price, archive, add types, add a custom trade. Anything that renders
-outside the app (the SMS `{usluga}` placeholder, e-mails, the client portal)
+`service_types` rows, with UUID v5 ids from the user id and the
+`template_key` while signed in (see "Sync support in Postgres"). After that
+every value is the user's: rename, change the cycle or price, archive, add
+types, add a custom trade. Anything that renders outside the app (the SMS `{usluga}` placeholder, e-mails, the client portal)
 needs a name for a null `name` too; how the server gets it is an open decision
 (`IMPLEMENTATION_PLAN.md`, M6). "Restore defaults" re-inserts
 only the templates whose `template_key` is missing and restores soft-deleted
@@ -273,7 +275,10 @@ Index: `(client_id, done_at desc)`.
 | `equipment_id` | `uuid` → `equipment` not null | |
 
 Unique `(visit_id, equipment_id)`. Saving or deleting rows here recomputes the
-equipment caches.
+equipment caches. The id is `UUID v5(namespace = visit_id, name =
+equipment_id)` (`VisitsService.saveVisit`), so two phones that tick the same
+item write one row instead of a permanent unique violation, and re-ticking a
+soft-deleted item restores that row.
 
 ### `appointments`
 
@@ -309,12 +314,31 @@ Travel distance and time between stops are computed on read from
 
 | Column | Type | Notes |
 |---|---|---|
-| (std) | | `id` is a UUID minted on the phone on first run (`sync_state.device_id`). |
+| (std) | | `id` is `UUID v5(namespace = user_id, name = sync_state.device_id)`, see below. |
 | `platform` | `text` not null | `android`, `ios`. |
 | `push_token` | `text` | From `PushNotificationsService.getToken()`; rotated on refresh. |
-| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. |
-| `app_version` | `text` | |
-| `last_seen_at` | `timestamptz` | Updated on every sync. |
+| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. Not written yet: the FCM adapter (M7) sets it. |
+| `app_version` | `text` | Not written yet. |
+| `last_seen_at` | `timestamptz` | Not written yet. |
+
+One row per phone and account. `sync_state.device_id` is a UUID v4 the phone
+mints on first use; the row id is its UUID v5 in the user's id
+(`DevicesService`), so it stays the same across restarts, and another account
+gets another id instead of a primary-key clash. While signed in, the phone
+writes the row when it has no live row with the current token: at sign-in, on
+a token refresh, never on a start with nothing new. Nothing is written for a
+session of another account than `sync_state.user_id` (the sync refuses that
+session too), so a second account gets its row only once the phone belongs to
+it (after a wipe; see the wipe-or-refuse task), at its next session event,
+token refresh or start. A wipe should keep `device_id`, or a returning
+account gets a second row while the first stays live.
+
+Sign-out writes nothing. A soft delete could not reach the server: the sync
+needs a session of the same account, and that account's return restores the
+row first. A local wipe does not reach it either. Until the sign-out slice
+deletes the token at the vendor (`deleteToken()`, so pushes to it fail) or
+pushes a soft delete of the row before the session ends, the server keeps
+pushing to the phone while it is signed out or used by another account.
 
 Only edge functions read tokens; the app never addresses another device.
 
@@ -418,12 +442,30 @@ row, so only the latest one has to reach the server.
 ### `sync_state`
 
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
-`last_push_at`, `device_id`.
+`last_push_at`, `device_id`, `user_id` (the account whose rows the phone
+syncs, stored by the first sync), `incomplete_equipment` (equipment whose
+history a pull skipped, whose cache the sync never recomputes). A sign-in by
+another account wipes the whole table with the previous account's rows
+(`SyncRepository.wipe()`), the device id included: it named the previous
+account's `devices` row, so the devices upload must mint a new one when the
+key is absent.
+
+### `profiles` on the phone
+
+Not local-only: the phone's copy of the synced `profiles`, the account's row
+as the last pull left it, keyed by `user_id` like the
+server, with every column the pull sends, the server-owned ones too (an
+incremental pull sends the row again only when it changes).
+`reminder_offsets_days` is JSON text; `work_start` and `work_end` keep the
+`time` text as pulled. Only the pull writes it until the settings editor
+(M7).
 
 ### `app_settings`
 
 Key/value for device-only preferences: `onboarding_done`, `theme_mode`,
-`contacts_import_done`. Nothing here is synced.
+`contacts_import_done`. Nothing here is synced. A sign-in by another account
+deletes the account's progress (`onboarding_done`, `contacts_import_done`)
+with its rows and keeps the device's preferences (`theme_mode`).
 
 ## Remote-only tables
 

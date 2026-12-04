@@ -130,6 +130,33 @@ Reminder reminder({
   deletedAt: deletedAt,
 );
 
+/// A profile as `sync_pull` sends it: `user_id`, no `id`, `time` text, an
+/// integer array and a key the phone does not know.
+Map<String, dynamic> profileJson({String updatedAt = '2026-09-28T10:00:00Z'}) => {
+  'user_id': 'u1',
+  'business_name': 'Kominiarstwo Nowak',
+  'owner_name': 'Jan Nowak',
+  'phone': '+48601234567',
+  'sms_sender_name': null,
+  'sms_template': 'Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}.',
+  'reminder_offsets_days': [30, 7],
+  'sms_balance': 0,
+  'timezone': 'Europe/Warsaw',
+  'home_lat': 52.23,
+  'home_lng': 21.01,
+  'work_start': '08:00:00',
+  'work_end': '16:00:00',
+  'slots_per_day': 8,
+  'slot_minutes': 60,
+  'travel_speed_kmh': 40,
+  'route_mode': 'nearest_neighbour',
+  'paid_until': '2027-01-31',
+  'created_at': '2026-09-28T10:00:00Z',
+  'updated_at': updatedAt,
+  'deleted_at': null,
+  'server_updated_at': '2026-09-28T10:00:01.123456+00:00',
+};
+
 Device device({String id = 'd1'}) => Device(
   id: id,
   platform: DevicePlatform.android,

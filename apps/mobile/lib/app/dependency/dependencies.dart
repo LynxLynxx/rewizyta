@@ -1,9 +1,14 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rewizyta/app/config/app_config.dart';
+import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
+import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -61,7 +66,10 @@ final class Dependencies._() extends DependencyProvider {
       UserSessionObserverImpl.new,
       dispose: (observer) => observer.dispose(),
     );
-    // M5: SyncStatusObserver.
+    registerLazySingleton<SyncStatusObserver>(
+      SyncStatusObserverImpl.new,
+      dispose: (observer) => observer.dispose(),
+    );
   }
 
   /// Tier 3 - the Supabase client and the sync RPC surface. The only mock
@@ -73,7 +81,11 @@ final class Dependencies._() extends DependencyProvider {
           ? SupabaseAuthApi(Supabase.instance.client.auth)
           : const NoopAuthApi(),
     );
-    // M5: registerLazySingleton<SyncApi>(() => config.hasSupabase ? SupabaseSyncApi(...) : NoopSyncApi()).
+    registerLazySingleton<SyncApi>(
+      () => get<AppConfig>().hasSupabase
+          ? SupabaseSyncApi(Supabase.instance.client.rest)
+          : const NoopSyncApi(),
+    );
   }
 
   /// Tier 4 - repositories over the database. No caching, no orchestration.
@@ -83,6 +95,7 @@ final class Dependencies._() extends DependencyProvider {
       () => AppointmentsRepositoryImpl(get<AppDatabase>()),
     );
     registerLazySingleton<ClientsRepository>(() => ClientsRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<DevicesRepository>(() => DevicesRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<TradesRepository>(() => TradesRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<ServiceTypesRepository>(
       () => ServiceTypesRepositoryImpl(get<AppDatabase>()),
@@ -90,12 +103,13 @@ final class Dependencies._() extends DependencyProvider {
     registerLazySingleton<EquipmentRepository>(() => EquipmentRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<VisitsRepository>(() => VisitsRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<VisitItemsRepository>(() => VisitItemsRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<SyncRepository>(() => SyncRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<SyncStateRepository>(() => SyncStateRepositoryImpl(get<AppDatabase>()));
   }
 
-  /// Tier 5 - the outbox pusher and puller (SyncService's helpers).
-  void _registerSyncManagers() {
-    // M5.
-  }
+  /// Tier 5 - sync managers. Empty: SyncService (tier 7) pushes and pulls
+  /// itself, and it reports skipped rows through ReportingService (tier 6).
+  void _registerSyncManagers() {}
 
   /// Tier 6 - analytics, crash reporting, push, contacts, geocoding. Vendor
   /// adapters are chosen here and nowhere else; an empty key in AppConfig
@@ -115,6 +129,40 @@ final class Dependencies._() extends DependencyProvider {
       () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
       dispose: (service) => service.dispose(),
     );
+    registerLazySingleton<SyncService>(
+      () => SyncServiceImpl(
+        get<SyncApi>(),
+        get<SyncRepository>(),
+        get<SyncStateRepository>(),
+        get<TransactionRunner>(),
+        get<VisitsRepository>(),
+        get<EquipmentRepository>(),
+        get<ServiceTypesRepository>(),
+        get<CatalogService>(),
+        get<UserSessionObserver>(),
+        get<SyncStatusObserver>(),
+        get<ReportingService>(),
+        // Without a backend nothing listens.
+        online: get<AppConfig>().hasSupabase
+            ? isOnline(Connectivity().onConnectivityChanged)
+            : const Stream.empty(),
+      ),
+      dispose: (service) => service.dispose(),
+    );
+    registerLazySingleton<DevicesService>(
+      () => DevicesServiceImpl(
+        get<PushNotificationsService>(),
+        get<DevicesRepository>(),
+        get<SyncStateRepository>(),
+        get<TransactionRunner>(),
+        get<UserSessionObserver>(),
+        get<ReportingService>(),
+        platform: defaultTargetPlatform == TargetPlatform.iOS
+            ? DevicePlatform.ios
+            : DevicePlatform.android,
+      ),
+      dispose: (service) => service.dispose(),
+    );
     registerLazySingleton<ClientsService>(
       () => ClientsServiceImpl(
         get<ClientsRepository>(),
@@ -131,6 +179,8 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentRepository>(),
         get<VisitsRepository>(),
         get<TransactionRunner>(),
+        get<UserSessionObserver>(),
+        get<SyncStateRepository>(),
       ),
     );
     registerLazySingleton<EquipmentService>(
@@ -163,10 +213,11 @@ final class Dependencies._() extends DependencyProvider {
   /// closes them); app-wide ones are lazy singletons with a dispose hook.
   void _registerBlocs() {
     registerLazySingleton<SessionCubit>(
-      () => SessionCubit(get<AuthService>())..init(),
+      () => SessionCubit(get<AuthService>(), get<SyncService>())..init(),
       dispose: (cubit) => cubit.close(),
     );
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
+    registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
     registerFactory<ClientsCubit>(

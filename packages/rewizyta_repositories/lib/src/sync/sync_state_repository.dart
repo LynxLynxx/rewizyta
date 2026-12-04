@@ -4,8 +4,20 @@ enum SyncStateKey() {
   lastPulledAt,
   lastPushAt,
 
-  /// This phone's id, minted on first run; also the `devices` row id.
+  /// This phone's id, minted by `DevicesService` on first use; the `devices`
+  /// row id is UUID v5 of it in the user's id.
   deviceId,
+
+  /// The account whose rows this phone syncs, stored by the first run. The
+  /// local tables are not keyed by user, so another account's sign-in wipes
+  /// them first (`SyncRepository.wipe`).
+  userId,
+
+  /// Equipment whose history a pull skipped (an older build met a value it
+  /// cannot decode), as a JSON list of ids. The cursor has moved past the
+  /// skipped rows, so the sync never recomputes these caches: from part of
+  /// the history it would push an older due date over the full one.
+  incompleteEquipment,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.

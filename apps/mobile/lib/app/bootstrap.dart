@@ -34,6 +34,10 @@ Future<void> bootstrap(AppConfig config) async {
     reporting = Dependencies.instance.get<ReportingService>();
     await reporting!.init();
     await Dependencies.instance.get<AnalyticsService>().init();
+    // After reporting, because a run starts at once with a session and may
+    // report what it skips. Awaited: the restore gate reads what it loads.
+    await Dependencies.instance.get<SyncService>().init();
+    Dependencies.instance.get<DevicesService>().init();
 
     FlutterError.onError = (details) {
       unawaited(

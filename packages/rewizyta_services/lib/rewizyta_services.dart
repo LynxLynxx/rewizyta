@@ -8,6 +8,10 @@
 /// from AppConfig.
 library;
 
+// The wire shape SyncApi takes, for the app's implementation, which may not
+// import the repositories.
+export 'package:rewizyta_repositories/rewizyta_repositories.dart' show SyncChanges;
+
 export 'src/analytics/analytics_service.dart';
 export 'src/analytics/noop_analytics_service.dart';
 export 'src/appointment/appointments_service.dart';
@@ -24,6 +28,8 @@ export 'src/client/clients_service.dart';
 export 'src/client/clients_service_impl.dart';
 export 'src/contacts/contacts_service.dart';
 export 'src/contacts/noop_contacts_service.dart';
+export 'src/device/devices_service.dart';
+export 'src/device/devices_service_impl.dart';
 export 'src/equipment/equipment_service.dart';
 export 'src/equipment/equipment_service_impl.dart';
 export 'src/geocoding/geocoding_service.dart';
@@ -34,5 +40,11 @@ export 'src/push/noop_push_notifications_service.dart';
 export 'src/push/push_notifications_service.dart';
 export 'src/reporting/noop_reporting_service.dart';
 export 'src/reporting/reporting_service.dart';
+export 'src/sync/noop_sync_api.dart';
+export 'src/sync/sync_api.dart';
+export 'src/sync/sync_service.dart';
+export 'src/sync/sync_service_impl.dart';
+export 'src/sync/sync_status_observer.dart';
+export 'src/sync/sync_status_observer_impl.dart';
 export 'src/visit/visits_service.dart';
 export 'src/visit/visits_service_impl.dart';

@@ -436,6 +436,10 @@
   "@errorServiceTypeNotFound": {
     "description": "Snackbar message when a service type id is unknown."
   },
+  "errorCatalogNotSynced": "Twoje dane jeszcze się pobierają. Spróbuj za chwilę.",
+  "@errorCatalogNotSynced": {
+    "description": "Snackbar on Usługi i cykle: 'Przywróć domyślne' before the first sync of a signed-in account has finished."
+  },
   "validationNameEmpty": "Podaj nazwę klienta.",
   "@validationNameEmpty": {
     "description": "Inline validation: client name is empty."
@@ -824,6 +828,59 @@
   "errorOffline": "Wymaga internetu.",
   "@errorOffline": {
     "description": "Snackbar: the action needs the server and there is no connection."
+  },
+  "restoreTitle": "Pobieramy Twoje dane",
+  "@restoreTitle": {
+    "description": "Przywracanie: title while the account's data comes back from the server after a sign-in on a new phone."
+  },
+  "restoreLead": "Klienci, urządzenia i wizyty wracają z kopii na Twoim koncie. Możesz w tym czasie wyjść z aplikacji – dokończymy, gdy do niej wrócisz.",
+  "@restoreLead": {
+    "description": "Przywracanie: line under the title while the first pull runs."
+  },
+  "restoreFailedTitle": "Dane jeszcze nie wróciły",
+  "@restoreFailedTitle": {
+    "description": "Przywracanie: title when the last attempt failed; the reason follows."
+  },
+  "restoreRetry": "Spróbuj ponownie",
+  "@restoreRetry": {
+    "description": "Przywracanie: button that tries the download again at once."
+  },
+  "restoreSignOut": "Wyloguj",
+  "@restoreSignOut": {
+    "description": "Przywracanie: button that signs out instead of waiting or deleting."
+  },
+  "restoreOtherAccountTitle": "Na telefonie są dane innego konta",
+  "@restoreOtherAccountTitle": {
+    "description": "Przywracanie: title when the phone holds another account's changes that never reached the server."
+  },
+  "restoreWipe": "Usuń i kontynuuj",
+  "@restoreWipe": {
+    "description": "Przywracanie: destructive button that deletes the other account's data, unsent changes included, and continues."
+  },
+  "syncFailureOffline": "Brak internetu. Spróbujemy ponownie, gdy wróci zasięg.",
+  "@syncFailureOffline": {
+    "description": "Sync failure: no connection to the server."
+  },
+  "syncFailureUnauthorized": "Serwer nie przyjął logowania. Spróbujemy ponownie za chwilę.",
+  "@syncFailureUnauthorized": {
+    "description": "Sync failure: the server refused the session."
+  },
+  "syncFailureServer": "Serwer nie odpowiada jak trzeba. Spróbujemy ponownie za chwilę.",
+  "@syncFailureServer": {
+    "description": "Sync failure: the server answered with an error."
+  },
+  "syncFailureLocal": "Nie udało się zapisać danych w telefonie. Spróbujemy ponownie za chwilę.",
+  "@syncFailureLocal": {
+    "description": "Sync failure: a fault on the phone (its database); the sync retries on its own."
+  },
+  "restoreOtherAccountLead": "{count, plural, one{1 zmiana z tamtego konta nie trafiła na serwer.} few{{count} zmiany z tamtego konta nie trafiły na serwer.} many{{count} zmian z tamtego konta nie trafiło na serwer.} other{{count} zmiany z tamtego konta nie trafiły na serwer.}} Usunięcie ich jest nieodwracalne. Żeby je zachować, wyloguj się i zaloguj na tamto konto, gdy będzie internet.",
+  "@restoreOtherAccountLead": {
+    "description": "Przywracanie: the other account's unsent changes, {count} of them, and what deleting them means.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "todayLeg": "~{km} km, ~{minutes} min",
   "@todayLeg": {

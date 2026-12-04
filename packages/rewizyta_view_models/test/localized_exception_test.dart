@@ -12,6 +12,13 @@ void main() {
     );
   });
 
+  test('create maps a catalogue that has not synced yet', () {
+    expect(
+      LocalizedException.create(const CatalogNotSyncedException()),
+      const LocalizedCatalogNotSyncedException(),
+    );
+  });
+
   testWidgets('every auth failure has its own message; offline needs the internet', (
     tester,
   ) async {

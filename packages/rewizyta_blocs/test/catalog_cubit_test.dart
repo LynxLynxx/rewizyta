@@ -166,6 +166,26 @@ void main() {
     await cubit.close();
   });
 
+  test('restoring before the first sync has finished says so and does not signal', () async {
+    when(
+      () => catalogService.copyDefaults(TradeTemplate.values),
+    ).thenThrow(const CatalogNotSyncedException());
+    final cubit = build();
+    final errors = <Object>[];
+    final signals = <CatalogSignal>[];
+    final errorSub = cubit.errorStream.listen(errors.add);
+    final signalSub = cubit.signalStream.listen(signals.add);
+
+    await cubit.restoreDefaults();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(errors.single, isA<LocalizedCatalogNotSyncedException>());
+    expect(signals, isEmpty);
+    await errorSub.cancel();
+    await signalSub.cancel();
+    await cubit.close();
+  });
+
   test('close cancels the subscriptions', () async {
     final cubit = build()..init();
     await cubit.close();

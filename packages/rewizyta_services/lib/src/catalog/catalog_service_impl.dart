@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
@@ -13,7 +14,9 @@ final class CatalogServiceImpl(
   final ServiceTypesRepository _serviceTypes,
   EquipmentRepository equipment,
   VisitsRepository visits,
-  final TransactionRunner _transaction, {
+  final TransactionRunner _transaction,
+  final UserSessionObserver _session,
+  final SyncStateRepository _syncState, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements CatalogService {
@@ -115,15 +118,23 @@ final class CatalogServiceImpl(
 
   @override
   Future<void> ensureDefaults() async {
-    final existing = await _serviceTypes.watchAll().first;
-    if (existing.isEmpty) await copyDefaults(TradeTemplate.values);
+    // The first sync calls this again once the account's rows are here.
+    if (!await _mayCopyDefaults()) return;
+    if ((await _serviceTypes.watchAll().first).isNotEmpty) return;
+    // Deleted defaults are the user's choice: copying would bring them back
+    // with a newer updated_at, on every phone.
+    for (final template in ServiceTypeTemplate.values) {
+      if (await _serviceTypes.findByTemplate(template) != null) return;
+    }
+    await copyDefaults(TradeTemplate.values);
   }
 
   @override
-  Future<void> copyDefaults(Iterable<TradeTemplate> trades) {
+  Future<void> copyDefaults(Iterable<TradeTemplate> trades) async {
+    if (!await _mayCopyDefaults()) throw const CatalogNotSyncedException();
     final picked = trades.toSet();
     final now = _now();
-    return _transaction.run(() async {
+    await _transaction.run(() async {
       // Catalogue order, not pick order, so sort_order is stable.
       for (final template in TradeTemplate.values.where(picked.contains)) {
         final trade = await _copyTrade(template, now);
@@ -141,6 +152,20 @@ final class CatalogServiceImpl(
   static int _after(Iterable<int> sortOrders, int defaults) =>
       sortOrders.fold(defaults - 1, math.max) + 1;
 
+  /// Signed in, only after the first pull: a copy made earlier would carry a
+  /// newer `updated_at` than the account's own rows with the same ids.
+  Future<bool> _mayCopyDefaults() async =>
+      _session.session == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
+
+  /// A copied default's id: UUID v5 of its `template_key` in the user's id,
+  /// so two phones that seed one account make the same rows and converge
+  /// under last-write-wins (docs/BACKEND_SCHEMA.md, "Ids of default-catalogue
+  /// rows"). Random without a session: a build with no backend.
+  String _defaultId(Enum template) => switch (_session.session) {
+    final session? => _uuid.v5(session.userId, enumToSql(template)),
+    null => _uuid.v4(),
+  };
+
   Future<Trade> _copyTrade(TradeTemplate template, DateTime now) async {
     final existing = await _trades.findByTemplate(template);
     if (existing != null && !existing.isDeleted) {
@@ -149,7 +174,7 @@ final class CatalogServiceImpl(
     final trade =
         existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
         Trade(
-          id: _uuid.v4(),
+          id: _defaultId(template),
           template: template,
           sortOrder: template.index,
           createdAt: now,
@@ -168,7 +193,7 @@ final class CatalogServiceImpl(
     if (existing == null) {
       await _serviceTypes.upsert(
         ServiceType(
-          id: _uuid.v4(),
+          id: _defaultId(template),
           tradeId: tradeId,
           cycleMonths: template.cycleMonths,
           template: template,
