@@ -223,11 +223,26 @@ trades; `CatalogService.copyDefaults` then inserts the user's own `trades` and
 `template_key` while signed in (see "Sync support in Postgres"). After that
 every value is the user's: rename, change the cycle or price, archive, add
 types, add a custom trade. Anything that renders outside the app (the SMS `{usluga}` placeholder, e-mails, the client portal)
-needs a name for a null `name` too; how the server gets it is an open decision
-(`IMPLEMENTATION_PLAN.md`, M6). "Restore defaults" re-inserts
+needs a name for a null `name` too. The server keeps its own copy of the default
+names, generated from the app's (decided 2026-12-04): `deno task catalog:names`
+(from `supabase/`) reads the `ServiceTypeTemplate` values in
+`default_catalog.dart` and their `catalogServiceType…` strings in `app_pl.arb`
+and writes `functions/_shared/catalog/default_names.ts`, keyed by
+`template_key`; a test in `deno task check` (CI's edge-functions job) fails
+while the committed file is stale, and the generator fails for a template with
+no name. Renderers call `serviceTypeName(row)` (`_shared/catalog/`): `name`,
+else the default's name, else a neutral `przegląd` with a warning for a key the
+deployed functions do not know yet. The rejected options: writing the
+localized name into `name` on copy (it would end "null means the default",
+and a fixed ARB string would never reach copied rows) and having the phone
+push a rendered name (`due` reminders are made by the server while the phone
+may be offline). Trades get the same treatment the day something outside the
+app names one. Polish only for now; a second language makes the map per
+locale and adds a language to `profiles`. "Restore defaults" re-inserts
 only the templates whose `template_key` is missing and restores soft-deleted
 ones. Two users can therefore have different cycles for the same template, and
-a self-hoster changes the defaults in `default_catalog.dart` and the ARB file.
+a self-hoster changes the defaults in `default_catalog.dart` and the ARB file,
+then runs `deno task catalog:names`.
 Initial catalogue:
 
 | Trade | Service type | Cycle |

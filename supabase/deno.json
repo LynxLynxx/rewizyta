@@ -12,6 +12,7 @@
     "include": ["functions/"]
   },
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno check functions/ && deno test"
+    "check": "deno fmt --check && deno lint && deno check functions/ && deno test --allow-read=../packages,functions",
+    "catalog:names": "deno run --allow-read=../packages --allow-write=functions/_shared/catalog/default_names.ts functions/_shared/catalog/generate_names.ts"
   }
 }
