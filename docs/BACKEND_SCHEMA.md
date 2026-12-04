@@ -326,12 +326,14 @@ mints on first use; the row id is its UUID v5 in the user's id
 (`DevicesService`), so it stays the same across restarts, and another account
 gets another id instead of a primary-key clash. While signed in, the phone
 writes the row when it has no live row with the current token: at sign-in, on
-a token refresh, never on a start with nothing new. Nothing is written for a
-session of another account than `sync_state.user_id` (the sync refuses that
-session too), so a second account gets its row only once the phone belongs to
-it (after a wipe; see the wipe-or-refuse task), at its next session event,
-token refresh or start. A wipe should keep `device_id`, or a returning
-account gets a second row while the first stays live.
+a token refresh, never on a start with nothing new. It writes only once the
+session's account has completed its first pull on the phone
+(`SyncStatus.restoredUserId`, the restore gate's test), so nothing is written
+for another account than the one whose data the phone holds. When another
+account signs in, the sync wipes the previous account's data and pulls the
+new one's; the row is written as that pull lands. The wipe keeps
+`device_id`, so an account that comes back gets its own row again (same id)
+instead of a second live row with the same token.
 
 Sign-out writes nothing. A soft delete could not reach the server: the sync
 needs a session of the same account, and that account's return restores the
@@ -442,15 +444,14 @@ row, so only the latest one has to reach the server.
 ### `sync_state`
 
 Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
-`last_push_at`, `device_id`, `user_id` (the account whose rows the phone
+`device_id`, `user_id` (the account whose rows the phone
 syncs, stored by the first sync), `incomplete_equipment` (equipment whose
 history a pull skipped, whose cache the sync never recomputes),
 `purged_default_ids` (default-catalogue ids the server purged, so a default
 copied again takes a v4 id). A sign-in by
-another account wipes the whole table with the previous account's rows
-(`SyncRepository.wipe()`), the device id included: it named the previous
-account's `devices` row, so the devices upload must mint a new one when the
-key is absent.
+another account wipes every key but `device_id` with the previous account's
+rows (`SyncRepository.wipe()`). The device id stays: the `devices` row id is
+its UUID v5 in the user's id, so it is per account anyway (see "devices").
 
 ### `profiles` on the phone
 

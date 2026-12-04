@@ -88,8 +88,8 @@ launch
 - Another account (settled 2026-12-03: wipe, not refuse). When the session's
   account is not the one whose data the phone holds, the previous account's
   local data is deleted before the restore, in one transaction: every synced
-  table, the outbox, `sync_state` and that account's progress in
-  `app_settings` (the theme stays). When all of it reached the server this
+  table, the outbox, `sync_state` (the phone's device id stays) and that
+  account's progress in `app_settings` (the theme stays). When all of it reached the server this
   happens without asking. When changes are unsent, Przywracanie asks first,
   naming their count: "Usuń i kontynuuj" deletes them and restores, "Wyloguj"
   signs out and keeps them, so the previous account can sign in again and

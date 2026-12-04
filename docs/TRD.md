@@ -428,9 +428,9 @@ a run asks for one more. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
 `sync_state.user_id`: the local tables are not keyed by user. When another
 account signs in, the run wipes the previous account's local data first
-(`SyncRepository.wipe()`: every synced table, the outbox, `sync_state` and
-the account's progress keys in `app_settings`), in one transaction with the
-new `user_id`. It does so at once when the outbox is empty, checked inside
+(`SyncRepository.wipe()`: every synced table, the outbox, `sync_state` but
+the device id, and the account's progress keys in `app_settings`), in one
+transaction with the new `user_id`. It does so at once when the outbox is empty, checked inside
 that transaction; with unsent changes the run stops with
 `SyncFailure.otherAccount` and no retry until the user agrees on the
 restore screen (`SyncService.wipeOtherAccount()`, which wipes through the
