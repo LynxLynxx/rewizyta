@@ -150,6 +150,47 @@ void main() {
     });
   });
 
+  group('field errors', () {
+    testWidgets('an e-mail in the wrong shape is named on its field', (tester) async {
+      await pumpView(tester, const SignInState(email: 'jan@', password: 'abc'));
+
+      expect(find.text('Wpisz e-mail jak jan@example.pl.'), findsOneWidget);
+      // A screen reader reads it with the field it belongs to.
+      final field = tester.getSemantics(find.byType(TextFormField).first).getSemanticsData();
+      expect(
+        field.label,
+        allOf(startsWith('E-mail'), contains('Wpisz e-mail jak jan@example.pl.')),
+      );
+      expect(submitButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('a code with the wrong digit count is named on its field', (tester) async {
+      await pumpView(
+        tester,
+        const SignInState(step: SignInStep.confirmSignUp, email: email, code: '123'),
+      );
+
+      expect(find.text('Wpisz 6-cyfrowy kod.'), findsOneWidget);
+      expect(submitButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('empty fields show no error', (tester) async {
+      await pumpView(tester, const SignInState());
+
+      expect(find.textContaining('Wpisz'), findsNothing);
+    });
+
+    testWidgets('a right code shows no error', (tester) async {
+      await pumpView(
+        tester,
+        const SignInState(step: SignInStep.resetPassword, email: email, code: '123 456'),
+      );
+
+      expect(find.text('Kod z e-maila'), findsOneWidget);
+      expect(find.text('Wpisz 6-cyfrowy kod.'), findsNothing);
+    });
+  });
+
   testWidgets('while a call runs, every button waits', (tester) async {
     await pumpView(
       tester,

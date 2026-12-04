@@ -138,6 +138,7 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
               textInputAction: emailIsLast ? TextInputAction.done : TextInputAction.next,
               onFieldSubmitted: emailIsLast ? (_) => cubit().submit() : null,
               autofillHints: const [AutofillHints.email],
+              decoration: InputDecoration(errorText: state.emailError?.localizedMessage(l10n)),
             ),
           ),
         if (step case SignInStep.confirmSignUp || SignInStep.resetPassword)
@@ -151,6 +152,7 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
               onFieldSubmitted: codeIsLast ? (_) => cubit().submit() : null,
               autofillHints: const [AutofillHints.oneTimeCode],
               style: mono,
+              decoration: InputDecoration(errorText: state.codeError?.localizedMessage(l10n)),
             ),
           ),
         if (step != SignInStep.confirmSignUp && step != SignInStep.requestReset)
