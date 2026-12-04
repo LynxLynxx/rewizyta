@@ -179,7 +179,18 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
         const SizedBox(height: AppSpacing.sm),
         FilledButton(
           onPressed: state.canSubmit ? cubit().submit : null,
-          child: Text(submit),
+          // Any call, a resent code too, shows here and is read aloud; the
+          // button keeps its place, so screen-reader focus stays on it.
+          child: state.isBusy
+              ? Semantics(
+                  liveRegion: true,
+                  label: l10n.signInBusy,
+                  child: const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Text(submit),
         ),
         const SizedBox(height: AppSpacing.md),
         if (step == SignInStep.signIn) ...[

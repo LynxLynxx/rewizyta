@@ -206,6 +206,29 @@ void main() {
     expect(buttons.map((b) => b.onPressed), everyElement(isNull));
   });
 
+  testWidgets('while a call runs, the submit button shows and announces it', (tester) async {
+    await pumpView(tester, const SignInState(email: email, password: 'abc', isBusy: true));
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byType(CircularProgressIndicator)),
+      isSemantics(
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        isLiveRegion: true,
+        label: 'Łączymy się z serwerem',
+      ),
+    );
+  });
+
+  testWidgets('an idle form shows no progress', (tester) async {
+    await pumpView(tester, const SignInState(email: email, password: 'abc'));
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Zaloguj się'), findsOneWidget);
+  });
+
   testWidgets("the code step's keyboard action submits", (tester) async {
     await pumpView(
       tester,
