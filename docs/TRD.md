@@ -379,9 +379,8 @@ applies the pull.
 soft-deleted more than 30 days ago in every synced table but `profiles`,
 reminders whose `send_at` is more than 12 months past, and Supabase Auth's
 audit entries older than 30 days, and leaves a tombstone for every synced row
-it removes, cascaded children included. Account deletion leaves none. The
-phone runs its own 30-day purge of local soft-deleted rows. Details in
-`BACKEND_SCHEMA.md`, "`tombstones`".
+it removes, cascaded children included. Account deletion leaves none. Details
+in `BACKEND_SCHEMA.md`, "`tombstones`".
 
 On the phone, `SyncService` applies the `purged` of either RPC in the
 transaction of that call: for a pull after the changes and before
@@ -410,22 +409,17 @@ entry, so rows the purge queued go out parents first.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
-The phone's own purge (`SyncRepository.purgeDeleted`) runs after a run that
-synced, at most once a day (`sync_state.local_purged_at`). It hard-deletes
-the rows soft-deleted more than 30 days ago, in the same order, a service type
-only once no equipment points at it, and writes no outbox entry. It skips the
-whole run while the outbox holds any entry, so an unsent change, or a row a
-cascade would take with it, is never lost; a skipped run tries again after the
-next sync. Reminders past 12 months are left to the server's `purged`.
+The phone runs no purge of its own (dropped on 2026-12-04, after review): it
+deletes a row only when `purged` names it. A purge on its own clock would
+remove only what the nightly job removes anyway, at most a day earlier, and
+running before the server's it could bring back a row the server had just
+purged, or leave a client another phone restored in between without the
+children this phone's cascade removed. A build without a backend keeps its
+soft-deleted rows.
 
-Not yet: a build without a backend never purges (no session, so no sync, and
-its outbox never drains); a row the server keeps rejecting holds the local
-purge back (the server's `purged` still removes the same rows); a phone
-restored with a null `since` learns of a purged default only when a re-add of
-it comes back `purged`, so that one re-add disappears once and the next takes
-a v4 id; the local purge can run before the server's, and a parent another
-phone restores in between comes back without the children this phone's
-cascade removed, until they change on the server again.
+Not yet: a phone restored with a null `since` learns of a purged default only
+when a re-add of it comes back `purged`, so that one re-add disappears once
+and the next takes a v4 id.
 
 ### Triggers
 

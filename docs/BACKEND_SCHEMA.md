@@ -446,8 +446,7 @@ Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 syncs, stored by the first sync), `incomplete_equipment` (equipment whose
 history a pull skipped, whose cache the sync never recomputes),
 `purged_default_ids` (default-catalogue ids the server purged, so a default
-copied again takes a v4 id), `local_purged_at` (the phone's last 30-day
-purge, `TRD.md`, "Purge"). A sign-in by
+copied again takes a v4 id). A sign-in by
 another account wipes the whole table with the previous account's rows
 (`SyncRepository.wipe()`), the device id included: it named the previous
 account's `devices` row, so the devices upload must mint a new one when the
@@ -744,9 +743,9 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 - Soft-deleted rows (`deleted_at` set) are kept for **30 days** so every device
   learns about the deletion, then hard-deleted by the nightly `purge_deleted()`
   (job `purge-deleted`, 03:00 UTC); the id goes to `tombstones`. The phone
-  purges its own copies the same way (the app's sync slice). This and account
-  deletion are the exceptions to "nothing is physically deleted". `profiles`
-  goes only with the account.
+  deletes its copies when the sync's `purged` names them and runs no purge of
+  its own (`TRD.md`, "Purge"). This and account deletion are the exceptions
+  to "nothing is physically deleted". `profiles` goes only with the account.
 - `reminders` whose `send_at` is more than **12 months** past are purged by the
   same job, with tombstones (the visit history stays; the message body was
   personal data).

@@ -241,20 +241,6 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
     );
   });
 
-  @override
-  Future<bool> purgeDeleted(DateTime before) => _db.transaction(() async {
-    if ((await pending(limit: 1)).isNotEmpty) return false;
-    for (final table in _purgeOrder) {
-      await _db.customUpdate(
-        'DELETE FROM $table WHERE deleted_at < ?${_unused(table)}',
-        variables: [Variable(before)],
-        updates: _syncedTables,
-        updateKind: UpdateKind.delete,
-      );
-    }
-    return true;
-  });
-
   /// The server's order in `purge_deleted()`: each table sees the cascades of
   /// the ones before, so a service type whose last equipment goes with a
   /// client is free by the time its turn comes.

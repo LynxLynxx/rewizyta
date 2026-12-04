@@ -186,7 +186,6 @@ final class SyncServiceImpl(
         lastSyncedAt: Optional(_now()),
         lastError: const Optional.empty(),
       );
-      await _purgeLocally();
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
     } on _OtherAccount {
@@ -360,28 +359,6 @@ final class SyncServiceImpl(
   void _applyDevicesPurged(SyncPurged purged) {
     final ids = purged['devices'];
     if (ids != null && ids.isNotEmpty) unawaited(_devices.applyPurged(ids));
-  }
-
-  /// The phone's own 30-day purge of soft-deleted rows (docs/TRD.md), at most
-  /// once a day, after a run that synced: the outbox has just drained, and the
-  /// purge skips while it holds anything. Retried after the next run when it
-  /// skipped or failed. A failure is reported and never fails the sync,
-  /// which has committed.
-  Future<void> _purgeLocally() async {
-    try {
-      final now = _now();
-      final stored = await _syncState.read(SyncStateKey.localPurgedAt);
-      final last = stored == null ? null : DateTime.tryParse(stored);
-      // A time ahead of the clock (the clock moved back) counts as due.
-      if (last != null && !last.isAfter(now) && now.difference(last) < const Duration(days: 1)) {
-        return;
-      }
-      if (await _repository.purgeDeleted(now.subtract(const Duration(days: 30)))) {
-        await _syncState.write(SyncStateKey.localPurgedAt, now.toUtc().toIso8601String());
-      }
-    } on Object catch (error, st) {
-      unawaited(_reporting.recordError(error, st, reason: 'local purge'));
-    }
   }
 
   /// Drops a response that arrives after a sign-out or an account change.

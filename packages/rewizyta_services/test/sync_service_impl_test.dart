@@ -110,7 +110,6 @@ void main() {
     when(() => repository.applyStale(any())).thenAnswer((_) async => nothingApplied);
     when(() => repository.applyPulled(any())).thenAnswer((_) async => nothingApplied);
     when(() => repository.applyPurged(any())).thenAnswer((_) async => const PurgedRows());
-    when(() => repository.purgeDeleted(any())).thenAnswer((_) async => true);
     wipedInTransaction = null;
     when(() => repository.wipe()).thenAnswer((_) async {
       wipedInTransaction = transaction.isRunning;
@@ -824,71 +823,6 @@ void main() {
       verify(() => devices.applyPurged(['d1'])).called(1);
       verify(() => devices.applyPurged(['d2'])).called(1);
       expect(inTransaction, [false, false]);
-    });
-  });
-
-  group('local purge', () {
-    final cutoff = now.subtract(const Duration(days: 30));
-
-    test('runs after a run that synced, with a 30-day cutoff, and records when', () async {
-      session.session = user;
-
-      await service.sync();
-
-      verify(() => repository.purgeDeleted(cutoff)).called(1);
-      expect(syncState.values[SyncStateKey.localPurgedAt], '2026-12-03T11:00:00.000Z');
-    });
-
-    test('at most once a day', () async {
-      session.session = user;
-      syncState.values[SyncStateKey.localPurgedAt] = '2026-12-02T11:00:00.001Z';
-
-      await service.sync();
-      verifyNever(() => repository.purgeDeleted(any()));
-
-      syncState.values[SyncStateKey.localPurgedAt] = '2026-12-02T11:00:00.000Z';
-      await service.sync();
-      verify(() => repository.purgeDeleted(cutoff)).called(1);
-    });
-
-    test('a purge skipped for pending changes tries again after the next run', () async {
-      session.session = user;
-      when(() => repository.purgeDeleted(any())).thenAnswer((_) async => false);
-
-      await service.sync();
-      await service.sync();
-
-      verify(() => repository.purgeDeleted(any())).called(2);
-      expect(syncState.values, isNot(contains(SyncStateKey.localPurgedAt)));
-    });
-
-    test('a failing local purge is reported and the sync still succeeds', () async {
-      session.session = user;
-      when(() => repository.purgeDeleted(any())).thenThrow(StateError('disk'));
-
-      await service.sync();
-
-      expect(service.status.lastError, isNull);
-      expect(service.status.lastSyncedAt, now);
-      verify(() => reporting.recordError(any(), any(), reason: 'local purge')).called(1);
-    });
-
-    test('a time ahead of the clock counts as due', () async {
-      session.session = user;
-      syncState.values[SyncStateKey.localPurgedAt] = '2026-12-05T11:00:00.000Z';
-
-      await service.sync();
-
-      verify(() => repository.purgeDeleted(cutoff)).called(1);
-    });
-
-    test('not after a failed run', () async {
-      session.session = user;
-      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
-
-      await service.sync();
-
-      verifyNever(() => repository.purgeDeleted(any()));
     });
   });
 
