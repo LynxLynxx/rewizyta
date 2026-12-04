@@ -45,6 +45,13 @@ void main() {
       expect(reset.copyWith(password: password).canSubmit, isTrue);
     });
 
+    test('an empty e-mail or code is not an error yet', () {
+      const state = SignInState(step: SignInStep.confirmSignUp, email: '  ', code: ' ');
+
+      expect(state.emailError, isNull);
+      expect(state.codeError, isNull);
+    });
+
     test('toString leaves out the password, the code and the e-mail', () {
       final text = const SignInState(email: email, password: password, code: '123456').toString();
 
@@ -77,6 +84,23 @@ void main() {
       expect: () => const [
         SignInState(email: email),
         SignInState(email: email, password: password),
+      ],
+    );
+
+    blocTest<SignInCubit, SignInState>(
+      'update names an e-mail or a code in the wrong shape until it is right',
+      build: build,
+      seed: () => const SignInState(step: SignInStep.confirmSignUp),
+      act: (cubit) => cubit
+        ..update(email: 'jan@')
+        ..update(email: email)
+        ..update(code: '12345')
+        ..update(code: '123 456'),
+      expect: () => [
+        isA<SignInState>().having((s) => s.emailError, 'emailError', SignInFieldError.emailInvalid),
+        isA<SignInState>().having((s) => s.emailError, 'emailError', isNull),
+        isA<SignInState>().having((s) => s.codeError, 'codeError', SignInFieldError.codeInvalid),
+        isA<SignInState>().having((s) => s.codeError, 'codeError', isNull),
       ],
     );
   });

@@ -22,6 +22,7 @@ export 'src/formatters/date_formatter.dart';
 export 'src/formatters/km_formatter.dart';
 export 'src/formatters/money_formatter.dart';
 export 'src/formatters/phone_formatter.dart';
+export 'src/sign_in/sign_in_field_error.dart';
 export 'src/sync/sync_failure_x.dart';
 export 'src/today/today_day_view_model.dart';
 export 'src/today/today_stop_view_model.dart';

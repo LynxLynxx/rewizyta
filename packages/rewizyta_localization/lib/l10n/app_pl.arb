@@ -740,6 +740,19 @@
   "@signInCodeSent": {
     "description": "Logowanie: snackbar after a new code was mailed."
   },
+  "signInEmailInvalid": "Wpisz e-mail jak jan@example.pl.",
+  "@signInEmailInvalid": {
+    "description": "Logowanie: inline error while a typed e-mail is not an address; blocks submit."
+  },
+  "signInCodeInvalid": "Wpisz {count}-cyfrowy kod.",
+  "@signInCodeInvalid": {
+    "description": "Logowanie: inline error while a typed code has the wrong number of digits; {count} digits; blocks submit.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "confirmSignUpTitle": "Potwierdź e-mail",
   "@confirmSignUpTitle": {
     "description": "Logowanie: title of the step that takes the sign-up code."
