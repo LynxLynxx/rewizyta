@@ -11,6 +11,7 @@ void main() {
   // 12 November 2026, 10:00 local.
   final now = DateTime(2026, 11, 12, 10).toUtc();
   late MockAppointmentsRepository appointments;
+  late MockProfilesRepository profiles;
   late FakeTransactionRunner transaction;
   late AppointmentsServiceImpl service;
 
@@ -38,12 +39,14 @@ void main() {
 
   setUp(() {
     appointments = MockAppointmentsRepository();
+    profiles = MockProfilesRepository();
     transaction = FakeTransactionRunner();
     when(() => appointments.upsert(any())).thenAnswer((_) async {});
+    when(() => profiles.watch()).thenAnswer((_) => Stream.value(profile(slotMinutes: 90)));
     service = AppointmentsServiceImpl(
       appointments,
+      profiles,
       transaction,
-      settings: const PlannerSettings(slotMinutes: 90),
       now: () => now,
       uuid: const Uuid(),
     );
@@ -119,6 +122,28 @@ void main() {
       verify(() => appointments.upsert(booking)).called(1);
     });
 
+    test('reads the profile before the transaction opens', () async {
+      when(() => appointments.findByClient('c')).thenAnswer((_) async => []);
+      bool? inTransaction;
+      when(() => profiles.watch()).thenAnswer((_) {
+        inTransaction = transaction.isRunning;
+        return Stream.value(profile(slotMinutes: 90));
+      });
+
+      await service.book(clientId: 'c', startsAt: slot);
+
+      expect(inTransaction, isFalse);
+    });
+
+    test('creates a booking of the default slot length before the first pull', () async {
+      when(() => appointments.findByClient('c')).thenAnswer((_) async => []);
+      when(() => profiles.watch()).thenAnswer((_) => Stream.value(null));
+
+      final booking = await service.book(clientId: 'c', startsAt: slot);
+
+      expect(booking.durationMinutes, 60);
+    });
+
     test('moves the open booking instead of adding a second one', () async {
       final open = appointment(isTimeFixed: true, routePosition: 3);
       when(() => appointments.findByClient('c')).thenAnswer(
@@ -131,13 +156,15 @@ void main() {
       expect(booking.startsAt, slot);
       expect(booking.isTimeFixed, isFalse);
       expect(booking.routePosition, isNull);
+      // A booked visit keeps its length when the slot length changes.
+      expect(booking.durationMinutes, 60);
       expect(booking.updatedAt, now);
       verify(() => appointments.upsert(booking)).called(1);
     });
 
-    test('rejects an hour that has passed', () {
-      expect(
-        () => service.book(clientId: 'c', startsAt: now),
+    test('rejects an hour that has passed', () async {
+      await expectLater(
+        service.book(clientId: 'c', startsAt: now),
         throwsA(
           isA<AppointmentValidationException>().having(
             (e) => e.error,

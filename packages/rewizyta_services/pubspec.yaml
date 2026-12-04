@@ -16,6 +16,7 @@ dependencies:
     path: ../rewizyta_repositories
   rewizyta_shared:
     path: ../rewizyta_shared
+  stream_transform: ^2.1.2
   uuid: ^4.6.0
 
 dev_dependencies:
