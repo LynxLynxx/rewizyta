@@ -481,7 +481,8 @@ void main() {
 
   group('wipe', () {
     test(
-      "deletes the account's rows, its unsent changes and sync_state; keeps the theme",
+      "deletes the account's rows, its unsent changes and sync_state; keeps the device id "
+      'and the theme',
       () async {
         await sync.applyPulled({
           'profiles': [profileJson()],
@@ -505,7 +506,7 @@ void main() {
         final lastId = (await sync.watchOutbox().first).lastId!;
         Future<int> count(String table) async =>
             (await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle()).read<int>('n');
-        final tables = [...SyncRepository.tables, 'outbox', 'sync_state'];
+        final tables = [...SyncRepository.tables, 'outbox'];
         for (final table in tables) {
           expect(await count(table), greaterThan(0), reason: '$table seeded');
         }
@@ -515,6 +516,10 @@ void main() {
         for (final table in tables) {
           expect(await count(table), 0, reason: table);
         }
+        expect(await syncState.read(SyncStateKey.userId), isNull);
+        // The devices row id is v5 of it in the user's id: per account anyway.
+        expect(await syncState.read(SyncStateKey.deviceId), 'd1');
+        expect(await count('sync_state'), 1);
         expect(await settings.read(AppSettingKey.themeMode), 'x');
         expect(await settings.read(AppSettingKey.onboardingDone), isNull);
         expect(await settings.read(AppSettingKey.contactsImportDone), isNull);

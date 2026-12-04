@@ -23,6 +23,7 @@ import 'package:rewizyta_repositories/src/reminder/dto/reminder_dto.dart';
 import 'package:rewizyta_repositories/src/reminder/reminder_row_mapping.dart';
 import 'package:rewizyta_repositories/src/settings/app_settings_repository.dart';
 import 'package:rewizyta_repositories/src/sync/sync_repository.dart';
+import 'package:rewizyta_repositories/src/sync/sync_state_repository.dart';
 import 'package:rewizyta_repositories/src/visit/dto/visit_dto.dart';
 import 'package:rewizyta_repositories/src/visit/dto/visit_item_dto.dart';
 import 'package:rewizyta_repositories/src/visit/visit_item_row_mapping.dart';
@@ -193,7 +194,12 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
     // DELETE keeps sqlite_sequence, so new outbox ids stay above the ones
     // SyncService has seen and a write still starts a run.
     await _db.delete(_db.outbox).go();
-    await _db.delete(_db.syncState).go();
+    // The device id stays: the `devices` row id is v5 of it in the user's id,
+    // so it is per account anyway, and an account that returns gets its own
+    // row back instead of a second one with the same token.
+    await (_db.delete(
+      _db.syncState,
+    )..where((s) => s.key.isNotValue(enumToSql(SyncStateKey.deviceId)))).go();
     await (_db.delete(_db.appSettings)..where(
           (s) => s.key.isIn([for (final key in AppSettingKey.accountScoped) enumToSql(key)]),
         ))

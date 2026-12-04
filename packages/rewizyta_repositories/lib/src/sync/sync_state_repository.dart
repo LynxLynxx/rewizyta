@@ -2,10 +2,9 @@
 enum SyncStateKey() {
   /// Server time returned by the last successful pull.
   lastPulledAt,
-  lastPushAt,
 
   /// This phone's id, minted by `DevicesService` on first use; the `devices`
-  /// row id is UUID v5 of it in the user's id.
+  /// row id is UUID v5 of it in the user's id. A wipe keeps it.
   deviceId,
 
   /// The account whose rows this phone syncs, stored by the first run. The
