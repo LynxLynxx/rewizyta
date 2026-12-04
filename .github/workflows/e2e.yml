@@ -96,4 +96,5 @@ jobs:
         with:
           name: maestro-debug
           path: e2e-debug
+          include-hidden-files: true
           retention-days: 7

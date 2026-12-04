@@ -61,7 +61,9 @@ name: Today - a booking for tomorrow on the strip, the day and the week
 - assertVisible: "Otwórz w mapach"
 - assertVisible: "ul. Polna 3, Lancut"
 - tapOn: "Kopiuj adres"
-- assertVisible: "Skopiowano adres."
+# Not the "Skopiowano adres." snackbar: on Android 13+ the system clipboard
+# preview slows the tap down past the snackbar's 4 s. Widget tests cover its text.
+- assertNotVisible: "Kopiuj adres"
 - back
 - assertVisible: "(?s).*Jan Kowalski.*"
 
