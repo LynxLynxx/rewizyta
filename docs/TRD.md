@@ -696,8 +696,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    - A missing or malformed `amr` fails.
    - A stolen access token could otherwise get past this check by setting a
      new password (`PUT /auth/v1/user`) and signing in with it. Secure
-     password change (`secure_password_change` in `config.toml`, on by hand on
-     the hosted projects) makes that change ask for a reauthentication code
+     password change (`secure_password_change` in `config.toml`; the hosted
+     projects need it set by hand, an open item in `IMPLEMENTATION_PLAN.md`,
+     M5) makes that change ask for a reauthentication code
      sent to the account's address, but only when the session is more than
      24 hours old: GoTrue's "or have logged in recently" is a session created
      in the last 24 hours. A token from a younger session still changes the
