@@ -8,35 +8,6 @@ import 'package:test/test.dart';
 
 import 'helpers/mocks.dart';
 
-/// A push adapter whose token the test sets and rotates; with [pending],
-/// `getToken()` waits for the test to complete it.
-final class FakePushNotificationsService() implements PushNotificationsService {
-  String? token;
-  Completer<String?>? pending;
-  final refreshes = StreamController<String>.broadcast();
-
-  @override
-  Future<String?> getToken() => pending?.future ?? Future.value(token);
-
-  @override
-  Stream<String> get onTokenRefresh => refreshes.stream;
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<bool> requestPermission() async => false;
-
-  @override
-  Stream<PushMessage> get onMessage => const Stream.empty();
-
-  @override
-  Stream<PushMessage> get onMessageOpened => const Stream.empty();
-
-  @override
-  Future<void> deleteToken() async {}
-}
-
 /// `devices` in memory; [upserts] records every write and [inTransaction]
 /// whether it ran inside [transaction].
 final class FakeDevicesRepository(final FakeTransactionRunner transaction)

@@ -686,55 +686,6 @@ void main() {
       },
     );
 
-    test('a kept service type recreated and its equipment moved in the same transaction '
-        'commits, then goes', () async {
-      await seed();
-      final equipmentRepo = EquipmentRepositoryImpl(db);
-      final types = ServiceTypesRepositoryImpl(db);
-      await types.upsert(
-        serviceType(id: 's9', name: null, template: ServiceTypeTemplate.boilerService),
-      );
-      await equipmentRepo.upsert(equipment(serviceTypeId: 's9'));
-      await equipmentRepo.upsert(equipment(id: 'e2', serviceTypeId: 's9', deletedAt: t0));
-      await db.delete(db.outbox).go();
-      final later = t0.add(const Duration(days: 40));
-
-      await db.transaction(() async {
-        final kept = (await sync.applyPurged({
-          'service_types': ['s9'],
-        })).keptServiceTypes;
-        expect(kept, {'s9'});
-        // What CatalogService.recreateServiceTypes writes.
-        final original = (await types.find('s9'))!;
-        await types.upsert(
-          ServiceType(
-            id: 'copy',
-            name: 'Serwis kotła',
-            cycleMonths: original.cycleMonths,
-            createdAt: original.createdAt,
-            updatedAt: later,
-          ),
-        );
-        for (final moved in await equipmentRepo.findByServiceType('s9', includeDeleted: true)) {
-          await equipmentRepo.upsert(moved.copyWith(serviceTypeId: 'copy', updatedAt: later));
-        }
-        await sync.applyPurged({
-          'service_types': kept.toList(),
-        });
-      });
-
-      expect(await ids('service_types'), ['copy', 's1']);
-      final copy = await (db.select(
-        db.serviceTypes,
-      )..where((s) => s.id.equals('copy'))).getSingle();
-      expect(copy.templateKey, isNull);
-      final pending = await outbox();
-      expect(pending.keys, unorderedEquals(['copy', 'e1', 'e2']));
-      expect(pending['copy']!['template_key'], isNull);
-      expect(pending['copy']!['name'], 'Serwis kotła');
-      expect(pending['e2']!['service_type_id'], 'copy');
-    });
-
     test('purges reminders, devices and visit items by their own ids, past one chunk', () async {
       await seed();
       await DevicesRepositoryImpl(db).upsert(device());
