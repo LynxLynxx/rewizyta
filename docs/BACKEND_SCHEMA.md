@@ -368,7 +368,10 @@ Automatic reminders are created by the server, manual ones by the app; both
 sync like any other row, so the app can show the full message history.
 
 The server owns delivery. The phone may create `manual` reminders and change a
-reminder only while it is `pending` (edit a manual message, or cancel); it
+reminder only while it is `pending`: a manual one to edit or cancel it, an
+automatic one (`due`, `appointment`) only to cancel it or set `deleted_at`,
+every other column keeping its value, so the daily job's duplicate guard
+(`equipment_id`, `due_on`, `offset_days`) and the message stay the server's. It
 never writes `provider_message_id`, `sent_at` or `error`, and never moves
 `status` anywhere but `pending` → `cancelled`. `sync_push` enforces this rather
 than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
@@ -379,9 +382,12 @@ out of `authenticated`'s column grants, and the trigger
 `reminders_check_phone_write()` refuses (SQLSTATE 42501) a new row from
 `authenticated` that is not `manual` or not `pending` / `cancelled` (a message
 cancelled offline arrives already cancelled), and an update of a row that is no
-longer `pending`, to a status other than `pending` or `cancelled`, or of
-`kind`. An upsert of an existing row is judged as the update it becomes. The
-server's roles pass.
+longer `pending`, to a status other than `pending` or `cancelled`, of `kind`,
+or of an automatic reminder's value in any column but `status`, `updated_at`
+and `deleted_at`. It compares values, not which columns were set, because
+`sync_push` writes every column the phone's row carries; `phone` and `body`
+are compared decrypted, because `sync_push` encrypts them again. An upsert of
+an existing row is judged as the update it becomes. The server's roles pass.
 
 ### `client_links` – a client's portal sign-in
 
@@ -813,8 +819,8 @@ Request: `{"<table>": [<row>, ...], ...}`. Only the tables that have changes are
   at sign-up), and it is applied as an UPDATE of the settings columns only, under the same LWW
   rule. The server-owned columns (`paid_until`, `sms_balance`, `sms_sender_name`, `deleted_at`)
   are never taken from the phone.
-- `reminders` follow the phone-write rules of slice 1 (`reminders_check_phone_write`): a refused
-  change is filtered out before the trigger would raise, and it comes back as `stale`.
+- `reminders` follow the phone-write rules of slice 1 (`reminders_check_phone_write`): a change
+  the trigger refuses comes back as `stale`.
 - Each row is handled on its own: one bad row never fails the call. FKs are deferred to commit,
   so the rows of one call may arrive in any order, but every parent must be on the server or in
   the same call.
@@ -941,11 +947,12 @@ own `begin … exception` block (a savepoint):
      reads as new: nothing is told.
    - A row without `updated_at` is then rejected (23502).
 3. Not found: insert. Found and the pushed row is newer: update. Equal: nothing.
-   Older, or a reminder change `reminders_check_phone_write()` would refuse
-   (the server's copy is no longer `pending`, the new status is not `pending`
-   or `cancelled`, or `kind` changes): the server's row goes to `stale`. A new
-   reminder the phone may not create has no server row, so it is `rejected`
-   (42501).
+   Older, or a reminder update that `reminders_check_phone_write()` refuses
+   (42501: the server's copy is no longer `pending`, the new status is not
+   `pending` or `cancelled`, `kind` changes, or an automatic reminder changes
+   in anything but `status`, `updated_at` and `deleted_at`): the server's row
+   goes to `stale`. A new reminder the phone may not create has no server row,
+   so it is `rejected` (42501).
 4. A written row is first encrypted: every `bytea` column of a synced table
    holds `pii_encrypt` ciphertext, so the value of each one present goes
    through `pii_encrypt`; `lat`, `lng`, `home_lat` and `home_lng` are checked

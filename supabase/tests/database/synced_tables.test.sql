@@ -7,7 +7,7 @@
 -- 6 visits, 7 visit_items, 8 devices, 9 reminders), the last the account.
 begin;
 
-select plan(143);
+select plan(144);
 
 select set_config('test.tables',
   'profiles,clients,trades,service_types,equipment,appointments,visits,visit_items,devices,reminders', true);
@@ -166,9 +166,11 @@ select throws_ok(
      'manual', now(), '\x00', '\x00')$$)
 ) v(t, sql);
 
--- A's own rows cannot be handed to B either.
+-- A's own rows cannot be handed to B either. (The server's reminder is left
+-- out: reminders_check_phone_write() refuses any change to it before RLS does.)
 select throws_ok(
-  format($$update public.%I set user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$, t),
+  format($$update public.%I set user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and id <> '91000000-0000-4000-8000-00000000000a'$$, t),
   '42501', format('new row violates row-level security policy for table "%s"', t),
   format('A cannot move its %s to B', t)
 ) from unnest(array['clients', 'trades', 'service_types', 'equipment', 'appointments', 'visits', 'visit_items', 'devices', 'reminders']) t;
@@ -242,6 +244,14 @@ select throws_ok(
   $$update public.reminders set status = 'sent' where id = '90000000-0000-4000-8000-00000000000a'$$,
   '42501', 'reminders: the phone changes only a pending reminder, and only to pending or cancelled',
   'A cannot mark its reminder sent'
+);
+-- An automatic reminder is the server's message: the phone only cancels or
+-- deletes it. Its key for the daily job (equipment, due date, offset) stays.
+select throws_ok(
+  $$update public.reminders set offset_days = 7, updated_at = now()
+    where id = '91000000-0000-4000-8000-00000000000a'$$,
+  '42501', 'reminders: the phone only cancels or deletes an automatic reminder',
+  'A cannot move the server''s pending reminder'
 );
 
 -- sync_push upserts: cancelling an existing pending reminder, automatic or

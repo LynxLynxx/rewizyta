@@ -9,7 +9,7 @@
 -- 7 visit_items, 8 devices, 9 reminders).
 begin;
 
-select plan(78);
+select plan(86);
 
 -- Not UTC, so the tests show the functions' own time zone at work.
 set local timezone = 'Europe/Warsaw';
@@ -388,14 +388,60 @@ values ('91000000-0000-4000-8000-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaa
   '10000000-0000-4000-8000-000000000001', 'due', '40000000-0000-4000-8000-000000000001', '2027-01-15', 30,
   '2026-12-16T09:00:00Z', public.pii_encrypt('+48601234567'), public.pii_encrypt('Przegląd za 30 dni'),
   '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z');
+-- And one stamped now(), to the microsecond, as the daily job will stamp them.
+insert into public.reminders (id, user_id, client_id, kind, equipment_id, due_on, offset_days, send_at,
+  phone, body)
+values ('91000000-0000-4000-8000-000000000002', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  '10000000-0000-4000-8000-000000000001', 'due', '40000000-0000-4000-8000-000000000001', '2027-01-15', 7,
+  now() + interval '34 days', public.pii_encrypt('+48601234567'), public.pii_encrypt('Przegląd za 7 dni'));
 
 set local role authenticated;
+
+-- An automatic reminder is the server's message: a change to anything but its
+-- status, updated_at and deleted_at is refused, and the server's row comes back.
+select is(
+  public.sync_push(jsonb_build_object('reminders', jsonb_build_array(jsonb_build_object(
+    'id', '91000000-0000-4000-8000-000000000001', 'status', 'cancelled',
+    'updated_at', '2026-12-02T10:00:00+00:00') || change))) #>> '{stale,reminders,0,status}',
+  'pending',
+  format('changing %s of the server''s reminder returns its row as stale', key)
+) from (values
+  ('offset_days', '{"offset_days": 7}'::jsonb),
+  ('due_on', '{"due_on": "2027-02-15"}'),
+  ('send_at', '{"send_at": "2026-12-20T09:00:00Z"}'),
+  ('equipment_id', '{"equipment_id": null}'),
+  ('body', '{"body": "Inna treść"}')
+) v(key, change);
+select results_eq(
+  $$select offset_days, due_on, send_at, equipment_id, public.pii_decrypt(body), status from public.reminders
+    where id = '91000000-0000-4000-8000-000000000001'$$,
+  $$values (30, '2027-01-15'::date, '2026-12-16T09:00:00Z'::timestamptz,
+    '40000000-0000-4000-8000-000000000001'::uuid, 'Przegląd za 30 dni', 'pending')$$,
+  '... and the row is as the server wrote it'
+);
 
 select is(
   public.sync_push($j${"reminders": [{"id": "91000000-0000-4000-8000-000000000001", "kind": "due",
     "status": "cancelled", "updated_at": "2026-12-02T10:00:00+00:00"}]}$j$),
   '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'the phone cancels the server''s pending reminder'
+);
+-- What the phone sends: the whole pulled row, its timestamps in Dart's form
+-- (Z, not +00:00), phone and body encrypted again by sync_push.
+select is(
+  public.sync_push(jsonb_build_object('reminders', jsonb_build_array(
+    replace((select r from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'reminders') r
+      where r ->> 'id' = '91000000-0000-4000-8000-000000000002')::text, '+00:00"', 'Z"')::jsonb
+    || jsonb_build_object('status', 'cancelled', 'deleted_at', now() + interval '1 minute',
+      'updated_at', now() + interval '1 minute')))),
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'the phone cancels and deletes the server''s reminder with its whole pulled row'
+);
+select results_eq(
+  $$select status, deleted_at is not null, offset_days, public.pii_decrypt(phone) from public.reminders
+    where id = '91000000-0000-4000-8000-000000000002'$$,
+  $$values ('cancelled', true, 7, '+48601234567')$$,
+  '... which is cancelled and deleted, and otherwise as it was'
 );
 select is(
   public.sync_push($j${"reminders": [{"id": "90000000-0000-4000-8000-000000000001", "kind": "manual",
@@ -407,7 +453,8 @@ select is(
 reset role;
 select results_eq(
   $$select status, provider_message_id, sent_at, error from public.reminders order by id$$,
-  $$values ('pending', null::text, null::timestamptz, null::text), ('cancelled', null, null, null)$$,
+  $$values ('pending', null::text, null::timestamptz, null::text), ('cancelled', null, null, null),
+    ('cancelled', null, null, null)$$,
   '... and never writes the delivery columns'
 );
 
