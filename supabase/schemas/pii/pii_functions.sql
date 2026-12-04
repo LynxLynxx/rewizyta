@@ -2,9 +2,11 @@
 -- data, encryption and retention"). Each account has its own random data key
 -- in Supabase Vault, named 'pii_key:<user id>', created at sign-up. The
 -- personal-data columns of the synced tables hold pgp ciphertext under that
--- key, so Studio, dumps and backups see ciphertext, and deleting the key
--- crypto-shreds every copy. The key never leaves Postgres, and a session only
--- ever reaches its own: the lookup is by auth.uid().
+-- key, so Studio and the column values in a dump read as ciphertext. The key
+-- sits in the same database, so a backup or dump holds both and restores both:
+-- deleting the key does not shred older copies, which are gone only once the
+-- backups that hold them roll off. The key never leaves Postgres, and a session
+-- only ever reaches its own: the lookup is by auth.uid().
 
 -- The caller's data key. Raises when there is none (no session, or a user
 -- without a key), because pgp_sym_encrypt with a null key returns null and

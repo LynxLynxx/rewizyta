@@ -1,8 +1,9 @@
 -- Deletes an account in one transaction (docs/TRD.md, "Account export and
 -- deletion"):
 --   1. every pending reminder is cancelled;
---   2. the user's Vault key is dropped, which crypto-shreds the ciphertext left
---      in backups;
+--   2. the user's Vault key is dropped (a backup from before still holds the
+--      key and the ciphertext, so the data is gone from backups only once
+--      they roll off);
 --   3. the auth user is deleted, which ends every session and, by cascade,
 --      hard-deletes every row of the user's in the synced tables (the one
 --      physical delete besides the 30-day purge);
