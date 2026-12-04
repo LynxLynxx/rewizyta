@@ -237,7 +237,11 @@ double_confirm_changes = true
 # On: the app confirms a new account with the 6-digit code from the mail.
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# On: a stolen access token cannot set a new password and then pass delete-account's
+# re-auth with it. "Recently" is a session created in the last 24 hours, which the
+# reset by code (verifyOTP recovery, then updateUser) always is (docs/TRD.md,
+# "Account export and deletion").
+secure_password_change = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
@@ -271,11 +275,12 @@ content_path = "./supabase/templates/recovery.html"
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
-# Uncomment to customize notification email template
-# [auth.email.notification.password_changed]
-# enabled = true
-# subject = "Your password has been changed"
-# content_path = "./supabase/templates/password_changed_notification.html"
+# Tells the owner when the password changes, so a change they did not make
+# does not go unnoticed.
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Rewizyta: hasło zostało zmienione"
+content_path = "./supabase/templates/password_changed_notification.html"
 
 [auth.sms]
 # Allow/disallow new user signups via SMS to your project.

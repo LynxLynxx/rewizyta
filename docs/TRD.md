@@ -557,15 +557,20 @@ show the 6-digit `{{ .Token }}` and no `{{ .ConfirmationURL }}`: the user types
 the code on Logowanie and the app calls `verifyOTP` (type `email` for the
 sign-up, `recovery` for the reset, then `updateUser` with the new password).
 No deep links, so no app links to verify and nothing for a mail client to
-pre-fetch. Locally `config.toml` wires the templates, turns confirmations on
-and sets the minimum password length to 8 (`minPasswordLength` in
-`rewizyta_models`); the mails land in the mail catcher on port 54324. The
-hosted projects take the same settings by hand in the dashboard (Auth → SMTP:
-Brevo's SMTP host, port and SMTP key, a sender on the authenticated domain
-`rewizyta.rsapps.org`; Auth → Email templates: the two subjects
-and bodies; Auth → Providers → Email: confirm e-mail on, OTP length 6, OTP
-expiry 3600 s; Auth → Policies: minimum password length 8, no extra character
-rules), because `config.toml` is not pushed to hosted projects.
+pre-fetch. A third template, `password_changed_notification.html`, tells the
+owner the password changed; it carries neither a code nor a link. Locally
+`config.toml` wires the templates, turns confirmations on, sets the minimum
+password length to 8 (`minPasswordLength` in `rewizyta_models`), turns secure
+password change on (see "Account export and deletion", re-authentication) and
+the password-changed notification; the mails land in the mail catcher on port
+54324. The hosted projects take the same settings by hand in the dashboard
+(Auth → SMTP: Brevo's SMTP host, port and SMTP key, a sender on the
+authenticated domain `rewizyta.rsapps.org`; Auth → Email templates: the two
+subjects and bodies, and the "password changed" notification on, with its
+subject and body; Auth → Providers → Email: confirm e-mail on, secure password
+change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
+length 8, no extra character rules), because `config.toml` is not pushed to
+hosted projects.
 
 We keep the mailing list ourselves so no vendor owns it:
 
@@ -685,6 +690,18 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      each method's original timestamp. Checked locally: only `amr` tells a
      password typed just now from a session kept alive for weeks.
    - A missing or malformed `amr` fails.
+   - A stolen access token could otherwise get past this check by setting a
+     new password (`PUT /auth/v1/user`) and signing in with it. Secure
+     password change (`secure_password_change` in `config.toml`, on by hand on
+     the hosted projects) makes that change ask for a reauthentication code
+     sent to the account's address, but only when the session is more than
+     24 hours old: GoTrue's "or have logged in recently" is a session created
+     in the last 24 hours. A token from a younger session still changes the
+     password without one; the "password changed" mail to the owner is then
+     the only signal. The reset by code is unaffected, because `verifyOTP`
+     (type `recovery`) starts a new session and `updateUser` follows at once
+     (checked against the local GoTrue on 2026-12-04, with a session aged to
+     two days refused).
 3. The function then runs `delete_account` with the service role, in one
    transaction (`BACKEND_SCHEMA.md`, "`account_deletions`"). It:
    - cancels every `pending` reminder, so nothing goes out after the account
