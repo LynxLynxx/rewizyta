@@ -14,4 +14,6 @@ Deno.test('createSmsGateway refuses to guess', () => {
   assertThrows(() => createSmsGateway(env({})), Error, 'SMS_PROVIDER');
   assertThrows(() => createSmsGateway(env({ SMS_PROVIDER: 'serwersms' })), Error, 'serwersms');
   assertThrows(() => createSmsGateway(env({ SMS_PROVIDER: 'smsapi' })), Error, 'SMSAPI_TOKEN');
+  // Trimmed, so a token set from a file loses its newline and a blank one counts as unset.
+  assertThrows(() => createSmsGateway(env({ SMS_PROVIDER: 'smsapi', SMSAPI_TOKEN: ' \n' })), Error, 'SMSAPI_TOKEN');
 });

@@ -498,7 +498,10 @@ already carries the timestamps that would need.
 The gateway adapter is a TypeScript interface (`send({to, body, from?}) →
 providerMessageId`, `functions/_shared/sms/`) with an SMSAPI implementation and
 a `console` stub used locally and in tests; a failure says whether a retry may
-succeed (network, rate limit, the vendor's own fault). Sender name registration (e.g. `KOMINIARZ`) is a manual, per-gateway
+succeed (network, rate limit, the vendor's own fault, or our account at the
+vendor: token, credit), so an empty balance leaves reminders pending rather than
+failed. A timeout or an accepted reply without a readable id is final, because
+the message may have gone out and a retry would send it twice. Sender name registration (e.g. `KOMINIARZ`) is a manual, per-gateway
 step documented in `supabase/README.md` once done.
 
 ## Billing

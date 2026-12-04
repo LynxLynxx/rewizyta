@@ -16,10 +16,10 @@ export interface SmsMessage {
   body: string;
   /**
    * The registered alphanumeric sender (`profiles.sms_sender_name`, e.g.
-   * `KOMINIARZ`). Unset until the vendor approves one; the vendor's default
-   * sender is used then.
+   * `KOMINIARZ`). Null, empty or unset until the vendor approves one; the
+   * vendor's default sender is used then.
    */
-  from?: string;
+  from?: string | null;
 }
 
 export interface SentSms {

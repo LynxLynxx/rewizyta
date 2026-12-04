@@ -46,4 +46,12 @@ export function smsGatewayContract(name: string, harness: () => GatewayHarness):
     await h.gateway.send({ ...message, from: 'KOMINIARZ' });
     assertEquals(h.lastDelivered().from, 'KOMINIARZ');
   });
+
+  Deno.test(`${name} (contract): a null or empty sender, as an unapproved profile has, is no sender`, async () => {
+    const h = harness();
+    for (const from of [null, '']) {
+      await h.gateway.send({ ...message, from });
+      assertEquals(h.lastDelivered().from, undefined, `from ${JSON.stringify(from)}`);
+    }
+  });
 }
