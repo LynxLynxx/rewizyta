@@ -1148,6 +1148,40 @@ void main() {
       });
     });
 
+    test("a failure of the previous session's run is not the new session's", () {
+      fakeAsync((async) {
+        final firstPull = Completer<SyncPullResponse>();
+        var pulls = 0;
+        when(() => api.pull(any())).thenAnswer((_) {
+          pulls++;
+          return pulls == 1
+              ? firstPull.future
+              : Future.error(const SyncFailedException(SyncFailure.offline));
+        });
+        final errors = <SyncFailure?>[];
+        final subscription = service.watchStatus().listen((s) => errors.add(s.lastError));
+        session.session = user;
+        unawaited(service.init());
+        async.flushMicrotasks();
+
+        // user-1's pull is still out when user-2 signs in; it then fails.
+        session.session = const UserSession(userId: 'user-2');
+        async.flushMicrotasks();
+        firstPull.completeError(const SyncFailedException(SyncFailure.server));
+        async.flushMicrotasks();
+
+        // user-2's own run failed offline: its retry is the first one, 5 s.
+        expect(pulls, 2);
+        expect(errors, isNot(contains(SyncFailure.server)));
+        expect(service.status.lastError, SyncFailure.offline);
+        async.elapse(firstRetry - const Duration(milliseconds: 1));
+        expect(pulls, 2);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(pulls, 3);
+        unawaited(subscription.cancel());
+      });
+    });
+
     test('a sign-out stops the triggers and the pending retry', () {
       fakeAsync((async) {
         when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));

@@ -184,27 +184,30 @@ final class SyncServiceImpl(
       _status.status = _status.status.copyWith(isSyncing: false, lastError: const Optional.empty());
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
-    } on _OtherAccount {
-      // Only the user changes this (wipeOtherAccount, a sign-out); no retry.
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: const Optional(SyncFailure.otherAccount),
-      );
-    } on SyncFailedException catch (error) {
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: Optional(error.failure),
-      );
-      _retryLater();
     } on Object catch (error, st) {
-      // A local fault (the database); the outbox keeps everything. Shown, so
-      // the restore screen says so instead of spinning.
-      unawaited(_reporting.recordError(error, st, reason: 'sync'));
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: const Optional(SyncFailure.local),
-      );
-      _retryLater();
+      final SyncFailure failure;
+      switch (error) {
+        case _OtherAccount():
+          failure = SyncFailure.otherAccount;
+        case SyncFailedException():
+          failure = error.failure;
+        default:
+          // A local fault (the database); the outbox keeps everything.
+          // Shown, so the restore screen says so instead of spinning.
+          unawaited(_reporting.recordError(error, st, reason: 'sync'));
+          failure = SyncFailure.local;
+      }
+      // A run whose session ended or changed meanwhile fails like a
+      // sign-out: the next session neither shows its failure nor waits for
+      // its retry.
+      if (_session.session?.userId != userId) {
+        _status.status = _status.status.copyWith(isSyncing: false);
+        return;
+      }
+      _status.status = _status.status.copyWith(isSyncing: false, lastError: Optional(failure));
+      // Only the user changes another account's data (wipeOtherAccount, a
+      // sign-out); no retry.
+      if (failure != SyncFailure.otherAccount) _retryLater();
     }
   }
 

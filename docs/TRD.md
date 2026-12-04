@@ -440,7 +440,8 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
-change clears `lastError` and the backoff. A local fault (the database) is
+change clears `lastError` and the backoff, and a run of the previous session
+that fails afterwards shows nothing and arms no retry. A local fault (the database) is
 reported, retried like a failed call and shown as `SyncFailure.local`, so the
 restore screen says so instead of spinning. The session is checked
 again right before each call, so no row goes out under another session. Triggers: a session appearing (app
