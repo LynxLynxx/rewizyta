@@ -72,6 +72,7 @@ void main() {
   late FakeTransactionRunner transaction;
   late FakeSyncStateRepository syncState;
   late UserSessionObserverImpl session;
+  late SyncStatusObserverImpl status;
   late MockReportingService reporting;
   final services = <DevicesServiceImpl>[];
 
@@ -85,6 +86,7 @@ void main() {
       syncState,
       transaction,
       session,
+      status,
       reporting,
       platform: DevicePlatform.android,
       now: () => now,
@@ -100,6 +102,8 @@ void main() {
     devices = FakeDevicesRepository(transaction);
     syncState = FakeSyncStateRepository(transaction: transaction);
     session = UserSessionObserverImpl();
+    // The phone holds A's data unless a test says otherwise.
+    status = SyncStatusObserverImpl()..status = SyncStatus(restoredUserId: userA.userId);
     reporting = MockReportingService();
     when(
       () => reporting.recordError(any(), any(), reason: any(named: 'reason')),
@@ -114,6 +118,7 @@ void main() {
     services.clear();
     await push.refreshes.close();
     await session.dispose();
+    await status.dispose();
   });
 
   group('init', () {
@@ -236,6 +241,7 @@ void main() {
     });
 
     test('a second account on the phone gets its own id', () async {
+      status.status = SyncStatus(restoredUserId: userB.userId);
       session.session = userB;
       push.token = 'test-token-1';
 
@@ -246,7 +252,6 @@ void main() {
     });
 
     test("writes nothing for a session of another account than the phone's", () async {
-      syncState.values[SyncStateKey.userId] = userA.userId;
       session.session = userA;
       push.token = 'test-token-1';
       start();
@@ -257,6 +262,48 @@ void main() {
 
       expect(devices.upserts.map((d) => d.id), [rowA]);
       expect(devices.rows[rowA]!.isDeleted, isFalse);
+    });
+
+    test("waits for the account's first pull on this phone, then writes", () async {
+      status.status = const SyncStatus();
+      session.session = userA;
+      push.token = 'test-token-1';
+      start();
+      await pumpEventQueue();
+      expect(devices.upserts, isEmpty);
+
+      status.status = SyncStatus(restoredUserId: userA.userId);
+      await pumpEventQueue();
+
+      expect(devices.upserts.map((d) => d.id), [rowA]);
+    });
+
+    test('an account switch registers the new account once a wipe adopts it, '
+        'with the same phone id; the first account back gets its own row again', () async {
+      session.session = userA;
+      push.token = 'test-token-1';
+      start();
+      await pumpEventQueue();
+
+      // B signs in: nothing until the sync wipes A's data and B's first pull lands.
+      session.session = userB;
+      await pumpEventQueue();
+      status.status = const SyncStatus();
+      await pumpEventQueue();
+      expect(devices.upserts.map((d) => d.id), [rowA]);
+      devices.rows.clear(); // the wipe; it keeps sync_state.device_id
+      status.status = SyncStatus(restoredUserId: userB.userId);
+      await pumpEventQueue();
+      expect(devices.upserts.map((d) => d.id), [rowA, rowB]);
+
+      session.session = userA;
+      status.status = const SyncStatus();
+      devices.rows.clear();
+      status.status = SyncStatus(restoredUserId: userA.userId);
+      await pumpEventQueue();
+
+      expect(devices.upserts.map((d) => d.id), [rowA, rowB, rowA]);
+      expect(syncState.values[SyncStateKey.deviceId], deviceId);
     });
 
     test('writes nothing without a session', () async {

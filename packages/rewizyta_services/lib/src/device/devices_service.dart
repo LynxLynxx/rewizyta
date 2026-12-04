@@ -2,7 +2,8 @@
 /// step with the session and the push token, so the server can reach the
 /// phone. The row goes through the outbox; `SyncService` pushes it.
 abstract interface class DevicesService() {
-  /// Subscribes to the session and the token. Called once, from bootstrap.
+  /// Subscribes to the session, the token and the account the phone holds
+  /// (`SyncStatus.restoredUserId`). Called once, from bootstrap.
   void init();
 
   /// The sync's `devices` ids the server purged. When this phone's own row is

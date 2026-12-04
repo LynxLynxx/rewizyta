@@ -6,19 +6,24 @@ import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/device/devices_service.dart';
 import 'package:rewizyta_services/src/push/push_notifications_service.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
+import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
 
 /// The row id is `UUID v5(namespace: user id, name: sync_state.device_id)`:
 /// stable per phone and account, and another account on the same phone gets
-/// another id (the server's key is global). Sign-out writes nothing: a
-/// deletion could not reach the server without that account's session.
+/// another id (the server's key is global). The row is written only while
+/// the phone holds the session's account (`SyncStatus.restoredUserId`, the
+/// sync's own gate), so a wipe that adopts another account registers it as
+/// soon as its first pull lands. Sign-out writes nothing: a deletion could
+/// not reach the server without that account's session.
 final class DevicesServiceImpl(
   final PushNotificationsService _push,
   final DevicesRepository _devices,
   final SyncStateRepository _syncState,
   final TransactionRunner _transaction,
   final UserSessionObserver _session,
+  final SyncStatusObserver _status,
   final ReportingService _reporting, {
   required DevicePlatform platform,
   DateTime Function()? now,
@@ -37,6 +42,17 @@ final class DevicesServiceImpl(
   void init() {
     _subscriptions
       ..add(_session.watchSession().listen((_) => _enqueue()))
+      // A first pull landing (a restore, or a wipe for another account): no
+      // session event follows a wipe. Changes only: the session covers the start.
+      ..add(
+        _status
+            .watchStatus()
+            .map((status) => status.restoredUserId)
+            .distinct()
+            .skip(1)
+            .where((userId) => userId != null)
+            .listen((_) => _enqueue()),
+      )
       ..add(
         _push.onTokenRefresh.listen((token) {
           _token = token;
@@ -88,13 +104,11 @@ final class DevicesServiceImpl(
       if (token == null) return;
       await _transaction.run(() async {
         // Read after the token is in hand: the session may have ended or
-        // changed meanwhile.
+        // changed meanwhile. Only once this account's first pull landed
+        // here: before it, a wipe for this account would drop the row, and
+        // the sync refuses another account's session.
         final userId = _session.session?.userId;
-        if (userId == null) return;
-        // The sync refuses another account's session, and `sync_push` would
-        // store this row under the owner.
-        final owner = await _syncState.read(SyncStateKey.userId);
-        if (owner != null && owner != userId) return;
+        if (userId == null || userId != _status.status.restoredUserId) return;
         final id = _uuid.v5(userId, await _deviceId());
         final row = await _devices.find(id);
         if (row != null && !row.isDeleted && row.pushToken == token) return;
