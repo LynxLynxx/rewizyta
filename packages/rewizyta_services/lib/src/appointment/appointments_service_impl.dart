@@ -4,16 +4,15 @@ import 'package:rewizyta_services/src/appointment/appointments_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
 
-/// The settings are the schema defaults until `profiles` reaches the phone (M5)
-/// and gets an editor (M7).
+/// A new booking takes the synced profile's slot length
+/// ([PlannerSettings.fromProfile]), the default until the first pull.
 final class AppointmentsServiceImpl(
   final AppointmentsRepository _appointments,
+  final ProfilesRepository _profiles,
   final TransactionRunner _transaction, {
-  PlannerSettings settings = const PlannerSettings(),
   DateTime Function()? now,
   Uuid? uuid,
 }) implements AppointmentsService {
-  final PlannerSettings _settings = settings;
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
 
@@ -41,19 +40,20 @@ final class AppointmentsServiceImpl(
     required String clientId,
     required DateTime startsAt,
     bool isTimeFixed = false,
-  }) {
+  }) async {
     final now = _now();
     if (!startsAt.isAfter(now)) {
       throw const AppointmentValidationException(AppointmentValidationError.inPast);
     }
-    return _transaction.run(() async {
+    final settings = PlannerSettings.fromProfile(await _profiles.watch().first);
+    return await _transaction.run(() async {
       final open = _openBooking(await _appointments.findByClient(clientId));
       final booking = open == null
           ? Appointment(
               id: _uuid.v4(),
               clientId: clientId,
               startsAt: startsAt.toUtc(),
-              durationMinutes: _settings.slotMinutes,
+              durationMinutes: settings.slotMinutes,
               isTimeFixed: isTimeFixed,
               createdAt: now,
               updatedAt: now,

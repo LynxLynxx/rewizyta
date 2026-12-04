@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -13,6 +15,7 @@ void main() {
   final to = DateTime(2026, 11, 13);
   const settings = PlannerSettings(home: (lat: 0, lng: 0));
   late MockAppointmentsRepository appointments;
+  late MockProfilesRepository profiles;
   late FakeTransactionRunner transaction;
   late DayPlanServiceImpl service;
 
@@ -58,9 +61,12 @@ void main() {
 
   setUp(() {
     appointments = MockAppointmentsRepository();
+    profiles = MockProfilesRepository();
     transaction = FakeTransactionRunner();
     when(() => appointments.upsert(any())).thenAnswer((_) async {});
-    service = DayPlanServiceImpl(appointments, transaction, settings: settings, now: () => now);
+    // Maps to [settings].
+    when(() => profiles.watch()).thenAnswer((_) => Stream.value(profile(homeLat: 0, homeLng: 0)));
+    service = DayPlanServiceImpl(appointments, profiles, transaction, now: () => now);
   });
 
   group('watchDay', () {
@@ -77,6 +83,29 @@ void main() {
       expect(plan, DayPlan.of(stops, settings));
       expect(plan.stops.map((s) => s.appointment.id), ['a', 'b']);
       expect(plan.settings, settings);
+    });
+
+    test('plans again with the new settings when a pull changes the profile', () async {
+      final stops = StreamController<List<DayStop>>.broadcast();
+      final pulled = StreamController<Profile?>.broadcast();
+      addTearDown(stops.close);
+      addTearDown(pulled.close);
+      when(() => appointments.watchStopsBetween(from, to)).thenAnswer((_) => stops.stream);
+      when(() => profiles.watch()).thenAnswer((_) => pulled.stream);
+      final plans = <DayPlan>[];
+      final subscription = service.watchDay(day).listen(plans.add);
+      addTearDown(subscription.cancel);
+
+      stops.add([stop('a', 8)]);
+      pulled.add(null);
+      await pumpEventQueue();
+      pulled.add(profile(slotMinutes: 120));
+      await pumpEventQueue();
+
+      expect(plans.map((p) => p.settings), [
+        const PlannerSettings(),
+        const PlannerSettings(slotMinutes: 120),
+      ]);
     });
 
     test('ignores the time and crosses into the next year', () async {
@@ -112,6 +141,31 @@ void main() {
       ]);
       expect(plans.every((p) => p.settings == settings), isTrue);
     });
+
+    test('plans every day again when a pull changes the profile', () async {
+      final range = (DateTime(2026, 11, 12), DateTime(2026, 11, 14));
+      final stops = StreamController<List<DayStop>>.broadcast();
+      final pulled = StreamController<Profile?>.broadcast();
+      addTearDown(stops.close);
+      addTearDown(pulled.close);
+      when(() => appointments.watchStopsBetween(range.$1, range.$2))
+          .thenAnswer((_) => stops.stream);
+      when(() => profiles.watch()).thenAnswer((_) => pulled.stream);
+      final emissions = <List<DayPlan>>[];
+      final subscription = service.watchDays(day, 2).listen(emissions.add);
+      addTearDown(subscription.cancel);
+
+      stops.add([stop('a', 8)]);
+      pulled.add(null);
+      await pumpEventQueue();
+      pulled.add(profile(slotMinutes: 120));
+      await pumpEventQueue();
+
+      expect(emissions.map((plans) => plans.map((p) => p.settings)), [
+        [const PlannerSettings(), const PlannerSettings()],
+        [const PlannerSettings(slotMinutes: 120), const PlannerSettings(slotMinutes: 120)],
+      ]);
+    });
   });
 
   group('optimiseDay', () {
@@ -127,6 +181,28 @@ void main() {
 
       expect(transaction.runs, 1);
       expect(upserted(), [('B', 0, now), ('F', 1, now), ('A', 2, now), ('C', 3, now)]);
+    });
+
+    test("starts from the earliest located stop without the profile's home", () async {
+      when(() => profiles.watch()).thenAnswer((_) => Stream.value(profile()));
+      stubDay([stop('A', 8, lng: 0.3), stop('B', 10, lng: 0.1), stop('C', 11, lng: 0.2)]);
+
+      await service.optimiseDay(day);
+
+      expect(upserted(), [('A', 0, now), ('C', 1, now), ('B', 2, now)]);
+    });
+
+    test('reads the profile before the transaction opens', () async {
+      bool? inTransaction;
+      when(() => profiles.watch()).thenAnswer((_) {
+        inTransaction = transaction.isRunning;
+        return Stream.value(profile(homeLat: 0, homeLng: 0));
+      });
+      stubDay([stop('A', 8, lng: 0.3), stop('B', 10, lng: 0.1)]);
+
+      await service.optimiseDay(day);
+
+      expect(inTransaction, isFalse);
     });
 
     test('writes only the stops whose position changes', () async {

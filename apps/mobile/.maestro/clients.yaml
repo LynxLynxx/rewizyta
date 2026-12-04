@@ -67,7 +67,11 @@ name: Clients - add, edit, delete, undo, search
 - assertVisible: "Jan Kowalski jr"
 - assertVisible: "(?s).*14\\.10\\.2026.*"
 
-# Delete, then undo from the list
+# Delete, then undo from the list. The "Zapisano." snackbar covers the button
+# until it goes, and a tap on it does nothing.
+- extendedWaitUntil:
+    notVisible: "Zapisano."
+    timeout: 10000
 - tapOn: "Usuń klienta"
 - assertVisible: "Usunięto klienta."
 - assertVisible: "Nie masz jeszcze żadnych klientów."
@@ -99,6 +103,10 @@ name: Clients - add, edit, delete, undo, search
 - assertVisible: "Wykonane"
 - tapOn: "Zapisz"
 - assertVisible: "Zapisano wizytę."
+# The snackbar covers the last history tile until it goes.
+- extendedWaitUntil:
+    notVisible: "Zapisano wizytę."
+    timeout: 10000
 
 # The history: today's visit and the one the form recorded. Delete the older
 # one from its sheet, then undo. A history tile reads "date\nwork".

@@ -175,6 +175,24 @@ void main() {
     expect(cubit.state.slots, hasLength(8));
   });
 
+  test('a week re-emitted with other settings re-grids the hours', () async {
+    await load();
+    cubit.selectSlot(at(12, 11));
+
+    plans.add(week(settings: const PlannerSettings(slotMinutes: 120)));
+    await settle();
+
+    expect(cubit.state.slots, [at(12, 12), at(12, 14)]);
+    expect(cubit.state.selectedSlot, isNull);
+
+    cubit.selectSlot(at(12, 12));
+    plans.add(week());
+    await settle();
+
+    expect(cubit.state.slots, [for (var h = 11; h < 16; h++) at(12, h)]);
+    expect(cubit.state.selectedSlot, at(12, 12));
+  });
+
   test('the client own booking does not take a slot while it is moved', () async {
     final own = appointment('own', at(13, 9));
     await load(
