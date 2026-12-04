@@ -1,0 +1,5 @@
+tags:
+  # The sync round trip against the local Supabase stack (test/integration).
+  # Opt-in: `melos run test` excludes it, `melos run test:integration` runs it.
+  integration:
+    timeout: 2x

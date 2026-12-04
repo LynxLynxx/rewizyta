@@ -68,17 +68,26 @@ melos:
         command: bash $MELOS_ROOT_PATH/tool/format.sh
         concurrency: 1
     test:
-      description: Run the tests of every workspace package that has a test/ folder.
+      description: Run the tests of every workspace package that has a test/ folder, the opt-in `integration` tag excluded.
       exec:
-        command: flutter test
+        command: flutter test --exclude-tags integration
         concurrency: 1
         failFast: true
       packageFilters:
         dirExists: test
+    test:integration:
+      description: The sync round trip (apps/mobile/test/integration) against the local stack, with the URL and keys from `supabase status` (needs `supabase start` and `supabase db reset`).
+      run: >-
+        stack=$(supabase status -o env) && eval "$stack" &&
+        cd apps/mobile && flutter test --tags integration test/integration
+        --dart-define=SUPABASE_URL="$API_URL"
+        --dart-define=SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
+        --dart-define=SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+        --dart-define=DB_URL="$DB_URL"
     coverage:
       description: Run the workspace tests with coverage and print line coverage per package.
       run: >-
-        melos exec --dir-exists=test -c 1 --fail-fast -- flutter test --coverage &&
+        melos exec --dir-exists=test -c 1 --fail-fast -- flutter test --coverage --exclude-tags integration &&
         bash tool/coverage.sh
     e2e:
       description: Build the debug APK, install it on the running Android emulator or phone and run the Maestro flows (needs the maestro CLI; ANDROID_SERIAL picks a device when several are connected).
