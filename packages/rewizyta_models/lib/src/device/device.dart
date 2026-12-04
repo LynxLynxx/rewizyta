@@ -13,8 +13,9 @@ enum PushProvider() {
   unifiedpush,
 }
 
-/// This phone's push registration. [id] is minted on the phone on first run;
-/// only edge functions read the token, the app never addresses another device.
+/// A phone's push registration for one account. [id] is UUID v5 of the
+/// phone's `sync_state.device_id` in the user's id (`DevicesService`); only
+/// edge functions read the token, the app never addresses another device.
 final class const Device({
   required final String id,
   required final DevicePlatform platform,

@@ -314,12 +314,31 @@ Travel distance and time between stops are computed on read from
 
 | Column | Type | Notes |
 |---|---|---|
-| (std) | | `id` is a UUID minted on the phone on first run (`sync_state.device_id`). |
+| (std) | | `id` is `UUID v5(namespace = user_id, name = sync_state.device_id)`, see below. |
 | `platform` | `text` not null | `android`, `ios`. |
 | `push_token` | `text` | From `PushNotificationsService.getToken()`; rotated on refresh. |
-| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. |
-| `app_version` | `text` | |
-| `last_seen_at` | `timestamptz` | Updated on every sync. |
+| `push_provider` | `text` | `fcm`, `unifiedpush`; tells the sending function which adapter to use. Not written yet: the FCM adapter (M7) sets it. |
+| `app_version` | `text` | Not written yet. |
+| `last_seen_at` | `timestamptz` | Not written yet. |
+
+One row per phone and account. `sync_state.device_id` is a UUID v4 the phone
+mints on first use; the row id is its UUID v5 in the user's id
+(`DevicesService`), so it stays the same across restarts, and another account
+gets another id instead of a primary-key clash. While signed in, the phone
+writes the row when it has no live row with the current token: at sign-in, on
+a token refresh, never on a start with nothing new. Nothing is written for a
+session of another account than `sync_state.user_id` (the sync refuses that
+session too), so a second account gets its row only once the phone belongs to
+it (after a wipe; see the wipe-or-refuse task), at its next session event,
+token refresh or start. A wipe should keep `device_id`, or a returning
+account gets a second row while the first stays live.
+
+Sign-out writes nothing. A soft delete could not reach the server: the sync
+needs a session of the same account, and that account's return restores the
+row first. A local wipe does not reach it either. Until the sign-out slice
+deletes the token at the vendor (`deleteToken()`, so pushes to it fail) or
+pushes a soft delete of the row before the session ends, the server keeps
+pushing to the phone while it is signed out or used by another account.
 
 Only edge functions read tokens; the app never addresses another device.
 

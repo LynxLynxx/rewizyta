@@ -1,5 +1,6 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
@@ -7,6 +8,7 @@ import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -93,6 +95,7 @@ final class Dependencies._() extends DependencyProvider {
       () => AppointmentsRepositoryImpl(get<AppDatabase>()),
     );
     registerLazySingleton<ClientsRepository>(() => ClientsRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<DevicesRepository>(() => DevicesRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<TradesRepository>(() => TradesRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<ServiceTypesRepository>(
       () => ServiceTypesRepositoryImpl(get<AppDatabase>()),
@@ -143,6 +146,20 @@ final class Dependencies._() extends DependencyProvider {
         online: get<AppConfig>().hasSupabase
             ? isOnline(Connectivity().onConnectivityChanged)
             : const Stream.empty(),
+      ),
+      dispose: (service) => service.dispose(),
+    );
+    registerLazySingleton<DevicesService>(
+      () => DevicesServiceImpl(
+        get<PushNotificationsService>(),
+        get<DevicesRepository>(),
+        get<SyncStateRepository>(),
+        get<TransactionRunner>(),
+        get<UserSessionObserver>(),
+        get<ReportingService>(),
+        platform: defaultTargetPlatform == TargetPlatform.iOS
+            ? DevicePlatform.ios
+            : DevicePlatform.android,
       ),
       dispose: (service) => service.dispose(),
     );
