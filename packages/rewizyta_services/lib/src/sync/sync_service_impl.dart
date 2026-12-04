@@ -311,11 +311,12 @@ final class SyncServiceImpl(
     _report(skipped);
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
-    // now, if the pull brought none.
-    if (since == null) {
-      _ensureSignedIn(userId);
-      await _catalog.ensureDefaults();
-    }
+    // now, if the pull brought none. After every pull, so a seeding that
+    // failed after its pull committed is retried; it returns at once while
+    // any service type exists. A failure here fails the run like a local
+    // fault: restored, the cursor kept, `SyncFailure.local` and a retry.
+    _ensureSignedIn(userId);
+    await _catalog.ensureDefaults();
   }
 
   /// Recomputes the due-date caches the stored rows can move, in the same

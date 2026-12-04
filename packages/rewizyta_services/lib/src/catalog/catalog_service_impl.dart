@@ -123,7 +123,7 @@ final class CatalogServiceImpl(
 
   @override
   Future<void> ensureDefaults() async {
-    // The first sync calls this again once the account's rows are here.
+    // The sync calls this again after every pull, once the account's rows are here.
     if (!await _mayCopyDefaults()) return;
     if ((await _serviceTypes.watchAll().first).isNotEmpty) return;
     // Deleted defaults are the user's choice: copying would bring them back

@@ -289,9 +289,11 @@ addresses another device.
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
   a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The first pull seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` once its rows
-  are stored, unless the account has defaults, deleted ones included); before it, "Przywróć domyślne" says the data is still
+  rows with the same ids and overwrite them. The sync seeds a new
+  account's catalogue itself (`CatalogService.ensureDefaults` after every
+  pull, once its rows are stored, unless the account has a service type or
+  defaults, deleted ones included; a seeding that failed is retried with the
+  run); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
