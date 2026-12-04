@@ -87,7 +87,7 @@ $$;
 create function public.delete_account_by_email(
   p_email text,
   p_requested_at timestamptz,
-  p_reason text default 'e-mail request'
+  p_reason text default 'email_request'
 )
 returns void
 language plpgsql

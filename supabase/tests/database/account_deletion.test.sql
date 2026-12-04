@@ -10,7 +10,7 @@
 -- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(42);
+select plan(43);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -348,8 +348,17 @@ select is(
 select results_eq(
   $$select requested_at, reason from public.account_deletions
     where user_id_hash = pg_temp.id_hash('cccccccc-cccc-4ccc-8ccc-cccccccccccc')$$,
-  $$values ('2026-11-20T10:00:00Z'::timestamptz, 'e-mail request')$$,
+  $$values ('2026-11-20T10:00:00Z'::timestamptz, 'email_request')$$,
   'C''s record keeps the date the request arrived'
+);
+
+-- The reason is a code: free text could carry personal data, and this table is
+-- kept for good.
+select throws_ok(
+  $$insert into public.account_deletions (user_id_hash, requested_at, completed_at, reason)
+    values ('test', now(), now(), 'Przechodzę do Jana Kowalskiego')$$,
+  '23514', null,
+  'account_deletions refuses a reason that is not one of the codes'
 );
 
 select * from finish();

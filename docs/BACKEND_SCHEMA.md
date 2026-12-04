@@ -673,7 +673,7 @@ an appointment, a visit, a visit item, an equipment row and a reminder each,
 | `user_id_hash` | `text` PK | Hex `sha256` of the id's text; the id itself is gone. |
 | `requested_at` | `timestamptz` not null | When the deletion was asked for: the call, or the day an e-mail request arrived. |
 | `completed_at` | `timestamptz` not null | When the deletion ran, the auth user included. |
-| `reason` | `text`, at most 200 characters | Optional, from the form. The form should send a fixed choice, because free text could carry personal data. |
+| `reason` | `text` | Optional, a code and never free text, because free text could carry personal data: the app's choices `no_longer_needed`, `missing_feature`, `too_expensive`, `switched_app`, `other` (checked by `delete-account` too), and `email_request` for the operator's path. A check constraint holds the list; a new code goes there before the app sends it. |
 
 Service role only: RLS enabled and forced, no policy, no grant to `anon` or
 `authenticated`. Built in `supabase/schemas/account/` (M5, 2026-12-03),
@@ -709,7 +709,7 @@ times and the ceiling are in `TRD.md`, "Account export and deletion".
 operator's path for a request by e-mail (`supabase/README.md`, "Deleting an
 account on request"). It finds the user by address, ignoring case and
 surrounding spaces, and raises P0002 when no account matches. Then it runs
-`delete_account`.
+`delete_account`, with the reason `email_request` unless told otherwise.
 
 Storage holds no objects yet, so nothing is deleted there.
 

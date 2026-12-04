@@ -1,7 +1,7 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import type { Answer } from '../_shared/auth.ts';
 import { fakeGetClaims, now, nowSeconds, post, userClaims, userId } from '../_shared/auth_testing.ts';
-import { createDeleteHandler, isRecentPasswordSignIn, reauthenticationSeconds } from './handler.ts';
+import { createDeleteHandler, deletionReasons, isRecentPasswordSignIn, reauthenticationSeconds } from './handler.ts';
 
 const url = 'https://api.example.com/functions/v1/delete-account';
 const ok: Answer<unknown> = { data: null, error: null };
@@ -66,7 +66,7 @@ Deno.test('no token, an invalid one, or the anon key is a 401 and deletes nothin
   assertEquals(calls, []);
 });
 
-Deno.test('a reason that is not a short string, or a body that is not JSON, is refused', async () => {
+Deno.test('a reason that is not one of the codes, or a body that is not JSON, is refused', async () => {
   const { handler, calls } = setUp();
   const notJson = new Request(url, {
     method: 'POST',
@@ -74,7 +74,19 @@ Deno.test('a reason that is not a short string, or a body that is not JSON, is r
     body: 'reason',
   });
 
-  for (const request of [post(url, 'fresh', { reason: 'x'.repeat(201) }), post(url, 'fresh', { reason: 7 }), notJson]) {
+  for (
+    const request of [
+      // Free text could carry personal data into a table kept for good.
+      post(url, 'fresh', { reason: 'Przechodzę do Jana Kowalskiego' }),
+      post(url, 'fresh', { reason: 'TOO_EXPENSIVE' }),
+      post(url, 'fresh', { reason: '' }),
+      // The operator's code, not the app's.
+      post(url, 'fresh', { reason: 'email_request' }),
+      post(url, 'fresh', { reason: 7 }),
+      post(url, 'fresh', { reason: ['other'] }),
+      notJson,
+    ]
+  ) {
     const response = await handler(request);
     assertEquals(response.status, 400);
     assertEquals(await response.json(), { error: 'invalid_request' });
@@ -82,11 +94,13 @@ Deno.test('a reason that is not a short string, or a body that is not JSON, is r
   assertEquals(calls, []);
 });
 
-Deno.test('a reason of exactly 200 characters is kept', async () => {
+Deno.test('every code is kept as it is', async () => {
   const { handler, calls } = setUp();
 
-  assertEquals((await handler(post(url, 'fresh', { reason: 'x'.repeat(200) }))).status, 200);
-  assertEquals(calls, [`${userId} ${'x'.repeat(200)}`]);
+  for (const reason of deletionReasons) {
+    assertEquals((await handler(post(url, 'fresh', { reason }))).status, 200);
+  }
+  assertEquals(calls, deletionReasons.map((reason) => `${userId} ${reason}`));
 });
 
 Deno.test('the token check failing on our side is a 500 and deletes nothing', async () => {

@@ -682,8 +682,12 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 1. The app asks the technician to export first, then to re-enter the password
    and type the confirmation word. It signs in again with that password
    (`signInWithPassword`) and calls the function with the new session's token,
-   optionally with `{"reason": "<at most 200 characters>"}`. The reason should
-   be a fixed choice: free text could carry personal data.
+   optionally with `{"reason": "<code>"}`, one of `no_longer_needed`,
+   `missing_feature`, `too_expensive`, `switched_app` and `other`
+   (`deletionReasons` in the handler). Any other reason is `400
+   invalid_request`: free text could carry personal data into
+   `account_deletions`, which is kept for good, and a check constraint there
+   holds the same list.
 2. **Re-authentication.** The token's `amr` must hold a `password` entry from
    the last 5 minutes; otherwise the answer is `403 reauthentication_required`.
    - It is `amr` and not `iat` because a refresh issues a new `iat` but keeps

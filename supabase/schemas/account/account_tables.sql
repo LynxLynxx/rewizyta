@@ -9,7 +9,10 @@ create table public.account_deletions (
   requested_at timestamptz not null,
   -- When the deletion ran, the auth user included.
   completed_at timestamptz not null,
-  -- From the app's form. It should send a fixed choice: free text could carry
-  -- personal data, which this table must not hold.
-  reason text check (length(reason) <= 200)
+  -- A code, never free text, which could carry personal data this table must
+  -- not hold: the app's choices (deletionReasons in
+  -- functions/delete-account/handler.ts) and the operator's email_request.
+  reason text check (reason in (
+    'no_longer_needed', 'missing_feature', 'too_expensive', 'switched_app', 'other', 'email_request'
+  ))
 );
