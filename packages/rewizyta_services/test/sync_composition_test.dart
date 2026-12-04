@@ -1,0 +1,278 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Variable;
+import 'package:drift/native.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:test/test.dart';
+import 'package:uuid/uuid.dart';
+
+import 'helpers/mocks.dart';
+
+/// The server, answering from what the test sets; records every push.
+final class FakeSyncApi() implements SyncApi {
+  final pushed = <SyncChanges>[];
+  SyncPushResponse pushResponse = const SyncPushResponse();
+  SyncPullResponse pullResponse = SyncPullResponse(serverNow: DateTime.utc(2026, 12, 4, 10));
+
+  @override
+  Future<SyncPushResponse> push(SyncChanges changes) async {
+    pushed.add(changes);
+    return pushResponse;
+  }
+
+  @override
+  Future<SyncPullResponse> pull(DateTime? since) async => pullResponse;
+}
+
+/// `SyncServiceImpl` with the real repositories, transaction runner, catalogue
+/// and devices service on an in-memory database: what the fakes in
+/// sync_service_impl_test.dart cannot show, that a failure inside a run's
+/// transaction rolls all of it back.
+void main() {
+  const userA = UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
+  const userB = UserSession(userId: 'b4d3e2c1-6a5f-4e81-9b02-c3d4e5f6a718');
+  const typeId = '6f1d2c3b-4a59-4e8f-9d7c-6b5a4f3e2d1c';
+  const cursor = '2026-12-01T10:00:00.000Z';
+  final t0 = DateTime.utc(2026, 11);
+  late AppDatabase db;
+  late SyncStateRepositoryImpl syncState;
+  late ServiceTypesRepositoryImpl serviceTypes;
+  late EquipmentRepositoryImpl equipment;
+  late FakeSyncApi api;
+  late FakePushNotificationsService push;
+  late UserSessionObserverImpl session;
+  late SyncStatusObserverImpl status;
+  late DevicesServiceImpl devices;
+  late SyncServiceImpl sync;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    syncState = SyncStateRepositoryImpl(db);
+    serviceTypes = ServiceTypesRepositoryImpl(db);
+    equipment = EquipmentRepositoryImpl(db);
+    final transaction = TransactionRunnerImpl(db);
+    final visits = VisitsRepositoryImpl(db);
+    api = FakeSyncApi();
+    push = FakePushNotificationsService()..token = 'test-token-1';
+    session = UserSessionObserverImpl();
+    status = SyncStatusObserverImpl();
+    const reporting = NoopReportingService();
+    devices = DevicesServiceImpl(
+      push,
+      DevicesRepositoryImpl(db),
+      syncState,
+      transaction,
+      session,
+      status,
+      reporting,
+      platform: DevicePlatform.android,
+    );
+    sync = SyncServiceImpl(
+      api,
+      SyncRepositoryImpl(db),
+      syncState,
+      transaction,
+      visits,
+      equipment,
+      serviceTypes,
+      CatalogServiceImpl(
+        TradesRepositoryImpl(db),
+        serviceTypes,
+        equipment,
+        visits,
+        transaction,
+        session,
+        syncState,
+        serviceTypeName: (template) => 'Kopia ${template.name}',
+      ),
+      devices,
+      session,
+      status,
+      reporting,
+      online: const Stream.empty(),
+      // Only the test's own sync() calls run.
+      debounce: const Duration(hours: 1),
+      firstRetry: const Duration(hours: 1),
+    );
+  });
+
+  tearDown(() async {
+    await sync.dispose();
+    await devices.dispose();
+    await session.dispose();
+    await status.dispose();
+    await push.refreshes.close();
+    await db.close();
+  });
+
+  Future<List<String>> ids(String table) async => [
+    for (final row in await db.customSelect('SELECT id FROM $table ORDER BY id').get())
+      row.read<String>('id'),
+  ];
+
+  Future<Map<String, Map<String, dynamic>>> outbox() async => {
+    for (final row in await db.select(db.outbox).get())
+      row.entityId: jsonDecode(row.payload) as Map<String, dynamic>,
+  };
+
+  Future<String?> serviceTypeOf(String equipmentId) async =>
+      (await db
+              .customSelect(
+                'SELECT service_type_id AS s FROM equipment WHERE id = ?',
+                variables: [Variable(equipmentId)],
+              )
+              .getSingle())
+          .read<String>('s');
+
+  group('a purge that fails inside its transaction', () {
+    late ServiceType original;
+
+    /// A's synced phone: trade t1, the default boiler service [typeId] on it,
+    /// client c1 with live equipment e1 and deleted e2 on the type.
+    setUp(() async {
+      session.session = userA;
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.lastPulledAt, cursor);
+      await TradesRepositoryImpl(db).upsert(
+        Trade(id: 't1', name: 'Kotły', createdAt: t0, updatedAt: t0),
+      );
+      original = ServiceType(
+        id: typeId,
+        cycleMonths: 12,
+        tradeId: 't1',
+        defaultPriceGrosze: 25000,
+        template: ServiceTypeTemplate.boilerService,
+        sortOrder: 3,
+        createdAt: t0,
+        updatedAt: t0,
+      );
+      await serviceTypes.upsert(original);
+      await ClientsRepositoryImpl(
+        db,
+      ).upsert(Client(id: 'c1', name: 'Jan Kowalski', createdAt: t0, updatedAt: t0));
+      for (final (id, deletedAt) in [('e1', null), ('e2', t0)]) {
+        await equipment.upsert(
+          Equipment(
+            id: id,
+            clientId: 'c1',
+            serviceTypeId: typeId,
+            createdAt: t0,
+            updatedAt: t0,
+            deletedAt: deletedAt,
+          ),
+        );
+      }
+      await db.delete(db.outbox).go();
+      // Fails the second pass, after the copy and the moved equipment are written.
+      await db.customStatement(
+        'CREATE TEMP TRIGGER fail_purge BEFORE DELETE ON service_types '
+        "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
+      );
+    });
+
+    test('from a push rolls back the acknowledgement: the batch stays pending', () async {
+      final edited = t0.add(const Duration(days: 1));
+      await ClientsRepositoryImpl(
+        db,
+      ).upsert(Client(id: 'c1', name: 'Jan Nowak', createdAt: t0, updatedAt: edited));
+      api.pushResponse = const SyncPushResponse(
+        purged: {
+          'service_types': [typeId],
+        },
+      );
+
+      await sync.sync();
+
+      expect(api.pushed, hasLength(1));
+      expect((await outbox()).keys, ['c1']);
+      expect(await ids('service_types'), [typeId]);
+      expect(await serviceTypeOf('e1'), typeId);
+      expect(await syncState.read(SyncStateKey.lastPulledAt), cursor);
+      expect(sync.status.lastError, SyncFailure.local);
+    });
+
+    test('from a pull rolls back the rows and the cursor; the next run recreates the type '
+        'in use and moves its equipment', () async {
+      api.pullResponse = SyncPullResponse(
+        serverNow: DateTime.utc(2026, 12, 4, 10),
+        purged: const {
+          'service_types': [typeId],
+        },
+      );
+
+      await sync.sync();
+
+      expect(await outbox(), isEmpty);
+      expect(await ids('service_types'), [typeId]);
+      expect(await serviceTypeOf('e1'), typeId);
+      expect(await syncState.read(SyncStateKey.lastPulledAt), cursor);
+      expect(sync.status.lastError, SyncFailure.local);
+
+      await db.customStatement('DROP TRIGGER fail_purge');
+      await sync.sync();
+
+      final copyId = const Uuid().v5(typeId, 'recreated');
+      expect(await ids('service_types'), [copyId]);
+      final copy = (await serviceTypes.find(copyId))!;
+      expect(copy.template, isNull);
+      expect(copy.name, 'Kopia boilerService');
+      expect(
+        (copy.tradeId, copy.cycleMonths, copy.defaultPriceGrosze, copy.sortOrder, copy.createdAt),
+        (original.tradeId, 12, 25000, 3, t0),
+      );
+      expect(copy.isDeleted, isFalse);
+      expect(await serviceTypeOf('e1'), copyId);
+      expect(await serviceTypeOf('e2'), copyId);
+      expect((await equipment.find('e2'))!.isDeleted, isTrue);
+      final pending = await outbox();
+      expect(pending.keys, unorderedEquals([copyId, 'e1', 'e2']));
+      expect(pending[copyId]!['template_key'], isNull);
+      expect(pending['e2']!['service_type_id'], copyId);
+      expect(await syncState.read(SyncStateKey.lastPulledAt), '2026-12-04T10:00:00.000Z');
+      expect(sync.status.lastError, isNull);
+    });
+  });
+
+  test('an account switch keeps the device id and registers the new account after the wipe; '
+      'the first account back gets its own row again', () async {
+    Future<void> settle() async {
+      await sync.sync();
+      await pumpEventQueue();
+      // Pushes what the run and the devices service queued.
+      await sync.sync();
+    }
+
+    List<String> pushedDevices() => [
+      for (final changes in api.pushed)
+        for (final row in changes['devices'] ?? const <Map<String, dynamic>>[]) row['id'] as String,
+    ];
+
+    session.session = userA;
+    await sync.init();
+    devices.init();
+    await settle();
+    final deviceId = (await syncState.read(SyncStateKey.deviceId))!;
+    final rowA = const Uuid().v5(userA.userId, deviceId);
+    expect(pushedDevices(), [rowA]);
+    expect(await outbox(), isEmpty);
+
+    session.session = userB;
+    await pumpEventQueue();
+    await settle();
+
+    final rowB = const Uuid().v5(userB.userId, deviceId);
+    expect(await syncState.read(SyncStateKey.userId), userB.userId);
+    expect(await syncState.read(SyncStateKey.deviceId), deviceId);
+    expect(await ids('devices'), [rowB]);
+    expect(pushedDevices(), [rowA, rowB]);
+
+    session.session = userA;
+    await pumpEventQueue();
+    await settle();
+
+    expect(await ids('devices'), [rowA]);
+    expect(pushedDevices(), [rowA, rowB, rowA]);
+  });
+}

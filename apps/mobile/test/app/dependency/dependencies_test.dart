@@ -1,0 +1,61 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:rewizyta/app/config/app_config.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group(Dependencies, () {
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late Directory temp;
+
+    setUp(() {
+      temp = Directory.systemTemp.createTempSync('rewizyta_dependencies');
+      // drift_flutter asks where the database file and sqlite's temp files go.
+      messenger.setMockMethodCallHandler(pathProvider, (_) async => temp.path);
+    });
+
+    tearDown(() async {
+      await Dependencies.instance.reset;
+      messenger.setMockMethodCallHandler(pathProvider, null);
+      temp.deleteSync(recursive: true);
+    });
+
+    test('without a backend, every registration resolves', () async {
+      await Dependencies.instance.init(
+        config: const AppConfig(
+          supabaseUrl: '',
+          supabaseKey: '',
+          sentryDsn: '',
+          posthogApiKey: '',
+          posthogHost: '',
+        ),
+      );
+
+      // Every lazy singleton built and every factory called once.
+      final resolved = GetIt.instance.findAll<Object>(
+        instantiateLazySingletons: true,
+        callFactories: true,
+      );
+
+      expect(resolved.whereType<SessionCubit>(), hasLength(1));
+      expect(resolved.whereType<SignInCubit>(), hasLength(1));
+      expect(resolved.whereType<RestoreCubit>(), hasLength(1));
+      expect(resolved.whereType<SyncService>(), hasLength(1));
+      expect(resolved.whereType<DevicesService>(), hasLength(1));
+      expect(resolved.whereType<NoopSyncApi>(), hasLength(1));
+      expect(resolved.whereType<NoopAuthApi>(), hasLength(1));
+      // The factories' cubits are the caller's to close; reset closes the singletons.
+      for (final cubit in resolved.whereType<BlocBase<Object?>>()) {
+        if (cubit is! SessionCubit) await cubit.close();
+      }
+    });
+  });
+}

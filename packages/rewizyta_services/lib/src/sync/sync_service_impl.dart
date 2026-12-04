@@ -181,35 +181,33 @@ final class SyncServiceImpl(
       await _pull(userId);
       if (pushFailure != null) throw pushFailure;
       _failures = 0;
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastSyncedAt: Optional(_now()),
-        lastError: const Optional.empty(),
-      );
-      await _purgeLocally();
+      _status.status = _status.status.copyWith(isSyncing: false, lastError: const Optional.empty());
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
-    } on _OtherAccount {
-      // Only the user changes this (wipeOtherAccount, a sign-out); no retry.
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: const Optional(SyncFailure.otherAccount),
-      );
-    } on SyncFailedException catch (error) {
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: Optional(error.failure),
-      );
-      _retryLater();
     } on Object catch (error, st) {
-      // A local fault (the database); the outbox keeps everything. Shown, so
-      // the restore screen says so instead of spinning.
-      unawaited(_reporting.recordError(error, st, reason: 'sync'));
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastError: const Optional(SyncFailure.local),
-      );
-      _retryLater();
+      final SyncFailure failure;
+      switch (error) {
+        case _OtherAccount():
+          failure = SyncFailure.otherAccount;
+        case SyncFailedException():
+          failure = error.failure;
+        default:
+          // A local fault (the database); the outbox keeps everything.
+          // Shown, so the restore screen says so instead of spinning.
+          unawaited(_reporting.recordError(error, st, reason: 'sync'));
+          failure = SyncFailure.local;
+      }
+      // A run whose session ended or changed meanwhile fails like a
+      // sign-out: the next session neither shows its failure nor waits for
+      // its retry.
+      if (_session.session?.userId != userId) {
+        _status.status = _status.status.copyWith(isSyncing: false);
+        return;
+      }
+      _status.status = _status.status.copyWith(isSyncing: false, lastError: Optional(failure));
+      // Only the user changes another account's data (wipeOtherAccount, a
+      // sign-out); no retry.
+      if (failure != SyncFailure.otherAccount) _retryLater();
     }
   }
 
@@ -313,11 +311,12 @@ final class SyncServiceImpl(
     _report(skipped);
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
-    // now, if the pull brought none.
-    if (since == null) {
-      _ensureSignedIn(userId);
-      await _catalog.ensureDefaults();
-    }
+    // now, if the pull brought none. After every pull, so a seeding that
+    // failed after its pull committed is retried; it returns at once while
+    // any service type exists. A failure here fails the run like a local
+    // fault: restored, the cursor kept, `SyncFailure.local` and a retry.
+    _ensureSignedIn(userId);
+    await _catalog.ensureDefaults();
   }
 
   /// Recomputes the due-date caches the stored rows can move, in the same
@@ -360,28 +359,6 @@ final class SyncServiceImpl(
   void _applyDevicesPurged(SyncPurged purged) {
     final ids = purged['devices'];
     if (ids != null && ids.isNotEmpty) unawaited(_devices.applyPurged(ids));
-  }
-
-  /// The phone's own 30-day purge of soft-deleted rows (docs/TRD.md), at most
-  /// once a day, after a run that synced: the outbox has just drained, and the
-  /// purge skips while it holds anything. Retried after the next run when it
-  /// skipped or failed. A failure is reported and never fails the sync,
-  /// which has committed.
-  Future<void> _purgeLocally() async {
-    try {
-      final now = _now();
-      final stored = await _syncState.read(SyncStateKey.localPurgedAt);
-      final last = stored == null ? null : DateTime.tryParse(stored);
-      // A time ahead of the clock (the clock moved back) counts as due.
-      if (last != null && !last.isAfter(now) && now.difference(last) < const Duration(days: 1)) {
-        return;
-      }
-      if (await _repository.purgeDeleted(now.subtract(const Duration(days: 30)))) {
-        await _syncState.write(SyncStateKey.localPurgedAt, now.toUtc().toIso8601String());
-      }
-    } on Object catch (error, st) {
-      unawaited(_reporting.recordError(error, st, reason: 'local purge'));
-    }
   }
 
   /// Drops a response that arrives after a sign-out or an account change.

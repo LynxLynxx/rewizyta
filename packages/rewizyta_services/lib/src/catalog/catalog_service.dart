@@ -32,7 +32,8 @@ abstract interface class CatalogService() {
   /// Copies the whole default catalogue when the user has no service type yet.
   /// Stands in for onboarding's trade picker until that lands (M7). Signed in
   /// before the first sync has finished, does nothing: `SyncService` calls it
-  /// again when the first pull commits.
+  /// after every pull that commits. Returns at once while any service type
+  /// exists.
   Future<void> ensureDefaults();
 
   /// Copies [trades] and their service types into the user's rows, in one

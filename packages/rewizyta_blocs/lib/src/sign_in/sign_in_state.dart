@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Logowanie's steps. Sign in is the start; every other step goes back to it.
 enum SignInStep() {
@@ -33,6 +34,14 @@ final class const SignInState({
   bool get isNewPasswordValid => password.length >= minPasswordLength;
 
   bool get isCodeValid => codeDigits(code).length == codeLength;
+
+  /// Named under the field once something is typed; an empty field only
+  /// keeps submit disabled.
+  SignInFieldError? get emailError =>
+      email.trim().isEmpty || isEmailValid ? null : SignInFieldError.emailInvalid;
+
+  SignInFieldError? get codeError =>
+      code.trim().isEmpty || isCodeValid ? null : SignInFieldError.codeInvalid;
 
   bool get canSubmit {
     if (isBusy) return false;

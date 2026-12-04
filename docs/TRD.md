@@ -293,9 +293,11 @@ addresses another device.
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
   a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The first pull seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` once its rows
-  are stored, unless the account has defaults, deleted ones included); before it, "Przywróć domyślne" says the data is still
+  rows with the same ids and overwrite them. The sync seeds a new
+  account's catalogue itself (`CatalogService.ensureDefaults` after every
+  pull, once its rows are stored, unless the account has a service type or
+  defaults, deleted ones included; a seeding that failed is retried with the
+  run); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -383,9 +385,8 @@ applies the pull.
 soft-deleted more than 30 days ago in every synced table but `profiles`,
 reminders whose `send_at` is more than 12 months past, and Supabase Auth's
 audit entries older than 30 days, and leaves a tombstone for every synced row
-it removes, cascaded children included. Account deletion leaves none. The
-phone runs its own 30-day purge of local soft-deleted rows. Details in
-`BACKEND_SCHEMA.md`, "`tombstones`".
+it removes, cascaded children included. Account deletion leaves none. Details
+in `BACKEND_SCHEMA.md`, "`tombstones`".
 
 On the phone, `SyncService` applies the `purged` of either RPC in the
 transaction of that call: for a pull after the changes and before
@@ -414,22 +415,17 @@ entry, so rows the purge queued go out parents first.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
-The phone's own purge (`SyncRepository.purgeDeleted`) runs after a run that
-synced, at most once a day (`sync_state.local_purged_at`). It hard-deletes
-the rows soft-deleted more than 30 days ago, in the same order, a service type
-only once no equipment points at it, and writes no outbox entry. It skips the
-whole run while the outbox holds any entry, so an unsent change, or a row a
-cascade would take with it, is never lost; a skipped run tries again after the
-next sync. Reminders past 12 months are left to the server's `purged`.
+The phone runs no purge of its own (dropped on 2026-12-04, after review): it
+deletes a row only when `purged` names it. A purge on its own clock would
+remove only what the nightly job removes anyway, at most a day earlier, and
+running before the server's it could bring back a row the server had just
+purged, or leave a client another phone restored in between without the
+children this phone's cascade removed. A build without a backend keeps its
+soft-deleted rows.
 
-Not yet: a build without a backend never purges (no session, so no sync, and
-its outbox never drains); a row the server keeps rejecting holds the local
-purge back (the server's `purged` still removes the same rows); a phone
-restored with a null `since` learns of a purged default only when a re-add of
-it comes back `purged`, so that one re-add disappears once and the next takes
-a v4 id; the local purge can run before the server's, and a parent another
-phone restores in between comes back without the children this phone's
-cascade removed, until they change on the server again.
+Not yet: a phone restored with a null `since` learns of a purged default only
+when a re-add of it comes back `purged`, so that one re-add disappears once
+and the next takes a v4 id.
 
 ### Triggers
 
@@ -438,9 +434,9 @@ a run asks for one more. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
 `sync_state.user_id`: the local tables are not keyed by user. When another
 account signs in, the run wipes the previous account's local data first
-(`SyncRepository.wipe()`: every synced table, the outbox, `sync_state` and
-the account's progress keys in `app_settings`), in one transaction with the
-new `user_id`. It does so at once when the outbox is empty, checked inside
+(`SyncRepository.wipe()`: every synced table, the outbox, `sync_state` but
+the device id, and the account's progress keys in `app_settings`), in one
+transaction with the new `user_id`. It does so at once when the outbox is empty, checked inside
 that transaction; with unsent changes the run stops with
 `SyncFailure.otherAccount` and no retry until the user agrees on the
 restore screen (`SyncService.wipeOtherAccount()`, which wipes through the
@@ -450,7 +446,8 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
-change clears `lastError` and the backoff. A local fault (the database) is
+change clears `lastError` and the backoff, and a run of the previous session
+that fails afterwards shows nothing and arms no retry. A local fault (the database) is
 reported, retried like a failed call and shown as `SyncFailure.local`, so the
 restore screen says so instead of spinning. The session is checked
 again right before each call, so no row goes out under another session. Triggers: a session appearing (app
@@ -460,7 +457,8 @@ last one; the count alone misses a write that replaces a pending entry). A
 failed run retries after 5 s, doubling to 5 min; any trigger runs sooner. A
 sign-out cancels the timers, and a response that arrives after it is
 dropped. `SyncStatusObserver` holds the pending count, whether a run is
-going, the last successful sync and the last error, for the offline banner.
+going, the last error and the restored account, for the offline banner and
+the restore gate.
 Not built yet: the periodic background run (`workmanager`, ~15 min,
 Android) and the banner. Nothing is ever dropped from the outbox except an
 acknowledged entry.

@@ -6,6 +6,10 @@ date: 2026-12-03
 
 ## feat(app): apply the server's purges and purge old soft-deleted rows on the phone - Standard
 
+> Changed after review (2026-12-04): the phone's own 30-day purge
+> (`purgeDeleted`, `localPurgedAt`) was dropped. The phone deletes only what the
+> server's `purged` names; see `TRD.md`, "Purge".
+
 ## Overview
 
 The phone half of the M5 line "`purge-deleted` nightly cron (30 days) +

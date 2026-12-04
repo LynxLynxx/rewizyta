@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
@@ -50,19 +52,22 @@ Profile profile({int slotMinutes = 60, double? homeLat, double? homeLng}) => Pro
 );
 
 /// Runs the action directly, counts the transactions and tells whether one
-/// is open.
+/// is open, a nested one ending included. It cannot roll back: atomicity is
+/// tested on a real database (sync_composition_test.dart).
 final class FakeTransactionRunner() implements TransactionRunner {
   int runs = 0;
-  bool isRunning = false;
+  int _depth = 0;
+
+  bool get isRunning => _depth > 0;
 
   @override
   Future<T> run<T>(Future<T> Function() action) async {
     runs++;
-    isRunning = true;
+    _depth++;
     try {
       return await action();
     } finally {
-      isRunning = false;
+      _depth--;
     }
   }
 }
@@ -86,4 +91,33 @@ final class FakeSyncStateRepository({final FakeTransactionRunner? transaction})
       values[key] = value;
     }
   }
+}
+
+/// A push adapter whose token the test sets and rotates; with [pending],
+/// `getToken()` waits for the test to complete it.
+final class FakePushNotificationsService() implements PushNotificationsService {
+  String? token;
+  Completer<String?>? pending;
+  final refreshes = StreamController<String>.broadcast();
+
+  @override
+  Future<String?> getToken() => pending?.future ?? Future.value(token);
+
+  @override
+  Stream<String> get onTokenRefresh => refreshes.stream;
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<bool> requestPermission() async => false;
+
+  @override
+  Stream<PushMessage> get onMessage => const Stream.empty();
+
+  @override
+  Stream<PushMessage> get onMessageOpened => const Stream.empty();
+
+  @override
+  Future<void> deleteToken() async {}
 }

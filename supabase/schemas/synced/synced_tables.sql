@@ -223,7 +223,7 @@ create table public.visit_items (
 -- ---------------------------------------------------------------------------
 
 create table public.devices (
-  -- Minted on the phone on first run (sync_state.device_id).
+  -- UUID v5(user id, sync_state.device_id), the phone's id minted on first run.
   id uuid primary key,
   user_id uuid not null references auth.users (id) on delete cascade,
   platform text not null check (platform in ('android', 'ios')),

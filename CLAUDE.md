@@ -47,11 +47,12 @@ melos run analyze      # dart analyze --fatal-infos, every package
 melos run layering     # grep-based import-direction audit (tool/check_layering.sh)
 melos run secrets      # gitleaks + PII greps over the tree (tool/check_secrets.sh); CI runs it on the history too
 melos run hooks        # once per clone: pre-commit hook that runs the secrets scan on staged files
-melos run test         # flutter test in every package with test/
+melos run test         # flutter test in every package with test/, the integration tag excluded
 melos run e2e          # Maestro flows on a running Android emulator (brew install mobile-dev-inc/tap/maestro)
 melos run coverage     # the same with --coverage, then line coverage per package (tool/coverage.sh)
 melos run functions:check  # edge functions: deno fmt, lint, check, test (needs Deno 2)
 melos run db:test      # pgTAP tests in supabase/tests against the local database
+melos run test:integration  # sync round trip vs the local stack (supabase start, db reset first)
 melos run check        # gen + l10n + format + analyze + test, app and sites
 melos run --list       # everything else (serve a site, build the sites, ...)
 supabase start / db reset / functions serve     # from the repo root (the CLI finds supabase/)

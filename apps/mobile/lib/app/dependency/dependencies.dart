@@ -140,6 +140,7 @@ final class Dependencies._() extends DependencyProvider {
         get<SyncStateRepository>(),
         get<TransactionRunner>(),
         get<UserSessionObserver>(),
+        get<SyncStatusObserver>(),
         get<ReportingService>(),
         platform: defaultTargetPlatform == TargetPlatform.iOS
             ? DevicePlatform.ios

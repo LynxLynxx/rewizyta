@@ -2,10 +2,9 @@
 enum SyncStateKey() {
   /// Server time returned by the last successful pull.
   lastPulledAt,
-  lastPushAt,
 
   /// This phone's id, minted by `DevicesService` on first use; the `devices`
-  /// row id is UUID v5 of it in the user's id.
+  /// row id is UUID v5 of it in the user's id. A wipe keeps it.
   deviceId,
 
   /// The account whose rows this phone syncs, stored by the first run. The
@@ -22,9 +21,6 @@ enum SyncStateKey() {
   /// Default-catalogue ids the server purged, as a JSON list. Their v5 ids
   /// stay tombstoned, so a default copied again takes a v4 id.
   purgedDefaultIds,
-
-  /// When the phone last ran its own 30-day purge (ISO-8601 UTC).
-  localPurgedAt,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.

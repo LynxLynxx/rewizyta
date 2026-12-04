@@ -21,12 +21,12 @@ void main() {
   });
 
   /// The heading is its own node; the reason (or the count) is announced
-  /// from the live region around it.
+  /// from the live region around it. `isSemantics` cannot match a heading
+  /// level, the one thing Android reads.
   void expectAnnounced(WidgetTester tester, {required String title, required String lead}) {
-    expect(
-      tester.getSemantics(find.text(title)),
-      isSemantics(isHeader: true, isLiveRegion: false, label: title),
-    );
+    final heading = tester.getSemantics(find.text(title));
+    expect(heading, isSemantics(isHeader: true, isLiveRegion: false, label: title));
+    expect(heading.getSemanticsData().headingLevel, 1);
     expect(
       tester.getSemantics(find.textContaining(lead)),
       isSemantics(isHeader: false, isLiveRegion: true),

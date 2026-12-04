@@ -98,19 +98,12 @@ abstract interface class SyncRepository() {
   /// the purged row and would be rejected 23503 on every push.
   Future<PurgedRows> applyPurged(SyncPurged purged);
 
-  /// The phone's own 30-day purge: hard-deletes the rows soft-deleted before
-  /// [before], in [applyPurged]'s order, a service type only once no
-  /// equipment points at it. Does nothing and returns false while the outbox
-  /// holds any entry, so an unsent change, or a row a cascade would take with
-  /// it, is never lost. Writes no outbox entry: the server purges its own
-  /// copies.
-  Future<bool> purgeDeleted(DateTime before);
-
   /// Deletes the local data of the account the phone holds, in one
   /// transaction: every synced table, the outbox (unsent changes included),
-  /// all of `sync_state` (the device id too: it names the previous account's
-  /// `devices` row) and that account's progress in `app_settings`. Device
-  /// preferences such as the theme stay. `SyncService` calls it when another
-  /// account signs in.
+  /// `sync_state` but the device id, and that account's progress in
+  /// `app_settings`. The device id and device preferences such as the theme
+  /// stay: the `devices` row id is UUID v5 of the device id in the user's id,
+  /// so it is per account anyway, and an account that comes back reuses its
+  /// row. `SyncService` calls it when another account signs in.
   Future<void> wipe();
 }

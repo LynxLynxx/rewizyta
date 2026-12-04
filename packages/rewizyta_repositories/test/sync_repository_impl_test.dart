@@ -481,7 +481,8 @@ void main() {
 
   group('wipe', () {
     test(
-      "deletes the account's rows, its unsent changes and sync_state; keeps the theme",
+      "deletes the account's rows, its unsent changes and sync_state; keeps the device id "
+      'and the theme',
       () async {
         await sync.applyPulled({
           'profiles': [profileJson()],
@@ -505,7 +506,7 @@ void main() {
         final lastId = (await sync.watchOutbox().first).lastId!;
         Future<int> count(String table) async =>
             (await db.customSelect('SELECT COUNT(*) AS n FROM $table').getSingle()).read<int>('n');
-        final tables = [...SyncRepository.tables, 'outbox', 'sync_state'];
+        final tables = [...SyncRepository.tables, 'outbox'];
         for (final table in tables) {
           expect(await count(table), greaterThan(0), reason: '$table seeded');
         }
@@ -515,6 +516,10 @@ void main() {
         for (final table in tables) {
           expect(await count(table), 0, reason: table);
         }
+        expect(await syncState.read(SyncStateKey.userId), isNull);
+        // The devices row id is v5 of it in the user's id: per account anyway.
+        expect(await syncState.read(SyncStateKey.deviceId), 'd1');
+        expect(await count('sync_state'), 1);
         expect(await settings.read(AppSettingKey.themeMode), 'x');
         expect(await settings.read(AppSettingKey.onboardingDone), isNull);
         expect(await settings.read(AppSettingKey.contactsImportDone), isNull);
@@ -681,55 +686,6 @@ void main() {
       },
     );
 
-    test('a kept service type recreated and its equipment moved in the same transaction '
-        'commits, then goes', () async {
-      await seed();
-      final equipmentRepo = EquipmentRepositoryImpl(db);
-      final types = ServiceTypesRepositoryImpl(db);
-      await types.upsert(
-        serviceType(id: 's9', name: null, template: ServiceTypeTemplate.boilerService),
-      );
-      await equipmentRepo.upsert(equipment(serviceTypeId: 's9'));
-      await equipmentRepo.upsert(equipment(id: 'e2', serviceTypeId: 's9', deletedAt: t0));
-      await db.delete(db.outbox).go();
-      final later = t0.add(const Duration(days: 40));
-
-      await db.transaction(() async {
-        final kept = (await sync.applyPurged({
-          'service_types': ['s9'],
-        })).keptServiceTypes;
-        expect(kept, {'s9'});
-        // What CatalogService.recreateServiceTypes writes.
-        final original = (await types.find('s9'))!;
-        await types.upsert(
-          ServiceType(
-            id: 'copy',
-            name: 'Serwis kotła',
-            cycleMonths: original.cycleMonths,
-            createdAt: original.createdAt,
-            updatedAt: later,
-          ),
-        );
-        for (final moved in await equipmentRepo.findByServiceType('s9', includeDeleted: true)) {
-          await equipmentRepo.upsert(moved.copyWith(serviceTypeId: 'copy', updatedAt: later));
-        }
-        await sync.applyPurged({
-          'service_types': kept.toList(),
-        });
-      });
-
-      expect(await ids('service_types'), ['copy', 's1']);
-      final copy = await (db.select(
-        db.serviceTypes,
-      )..where((s) => s.id.equals('copy'))).getSingle();
-      expect(copy.templateKey, isNull);
-      final pending = await outbox();
-      expect(pending.keys, unorderedEquals(['copy', 'e1', 'e2']));
-      expect(pending['copy']!['template_key'], isNull);
-      expect(pending['copy']!['name'], 'Serwis kotła');
-      expect(pending['e2']!['service_type_id'], 'copy');
-    });
-
     test('purges reminders, devices and visit items by their own ids, past one chunk', () async {
       await seed();
       await DevicesRepositoryImpl(db).upsert(device());
@@ -761,67 +717,6 @@ void main() {
       expect(await ids('visit_items'), isEmpty);
       expect(await ids('equipment'), ['e1']);
     });
-  });
-
-  group('purgeDeleted', () {
-    final cutoff = t0.add(const Duration(days: 1));
-    final recent = t0.add(const Duration(days: 2));
-
-    Future<List<String>> ids(String table) async => [
-      for (final row in await db.customSelect('SELECT id FROM $table ORDER BY id').get())
-        row.read<String>('id'),
-    ];
-
-    test('does nothing while the outbox holds an entry', () async {
-      await clients.upsert(client(deletedAt: t0));
-
-      expect(await sync.purgeDeleted(cutoff), isFalse);
-
-      expect(await ids('clients'), ['c1']);
-    });
-
-    test('never takes a pending row with a cascade', () async {
-      await ServiceTypesRepositoryImpl(db).upsert(serviceType());
-      await clients.upsert(client(deletedAt: t0));
-      await EquipmentRepositoryImpl(db).upsert(equipment());
-      await db.delete(db.outbox).go();
-      // An unsent edit of the live equipment of a client deleted long ago.
-      await EquipmentRepositoryImpl(db).upsert(equipment().copyWith(count: 2));
-
-      expect(await sync.purgeDeleted(cutoff), isFalse);
-
-      expect(await ids('clients'), ['c1']);
-      expect(await ids('equipment'), ['e1']);
-    });
-
-    test(
-      'deletes rows soft-deleted before the cutoff, with their children, and writes no entry',
-      () async {
-        await TradesRepositoryImpl(db).upsert(trade(deletedAt: t0));
-        await ServiceTypesRepositoryImpl(db).upsert(serviceType(deletedAt: t0));
-        await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's2', deletedAt: t0));
-        await ServiceTypesRepositoryImpl(db).upsert(serviceType(id: 's3', deletedAt: t0));
-        await clients.upsert(client(deletedAt: t0));
-        await clients.upsert(client(id: 'c2', deletedAt: recent));
-        await clients.upsert(client(id: 'c3'));
-        // s1's equipment goes with c1; s2's is deleted but recent, so s2 stays.
-        await EquipmentRepositoryImpl(db).upsert(equipment());
-        await EquipmentRepositoryImpl(db).upsert(
-          equipment(id: 'e2', clientId: 'c3', serviceTypeId: 's2', deletedAt: recent),
-        );
-        await VisitsRepositoryImpl(db).upsert(visit(id: 'v3', clientId: 'c3', deletedAt: t0));
-        await db.delete(db.outbox).go();
-
-        expect(await sync.purgeDeleted(cutoff), isTrue);
-
-        expect(await ids('clients'), ['c2', 'c3']);
-        expect(await ids('equipment'), ['e2']);
-        expect(await ids('visits'), isEmpty);
-        expect(await ids('service_types'), ['s2']);
-        expect(await ids('trades'), isEmpty);
-        expect(await db.select(db.outbox).get(), isEmpty);
-      },
-    );
   });
 
   test('the drift table names are the wire table names', () {

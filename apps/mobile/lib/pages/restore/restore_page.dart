@@ -90,6 +90,8 @@ class _RestoreViewState() extends State<RestoreView> {
                     Semantics(
                       container: true,
                       header: true,
+                      // Android marks a heading by its level alone.
+                      headingLevel: 1,
                       child: Text(title, style: context.textTheme.headlineSmall),
                     ),
                     const SizedBox(height: AppSpacing.sm),
