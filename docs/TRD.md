@@ -387,9 +387,23 @@ phone runs its own 30-day purge of local soft-deleted rows. Details in
 `SyncService.sync()` is push, then pull, one run at a time; a trigger during
 a run asks for one more. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
-`sync_state.user_id`: the local tables are not keyed by user, so another
-account's session does not sync (`unauthorized`, no retry) until the
-sign-out work decides between wiping and refusing. The session is checked
+`sync_state.user_id`: the local tables are not keyed by user. When another
+account signs in, the run wipes the previous account's local data first
+(`SyncRepository.wipe()`: every synced table, the outbox, `sync_state` and
+the account's progress keys in `app_settings`), in one transaction with the
+new `user_id`. It does so at once when the outbox is empty, checked inside
+that transaction; with unsent changes the run stops with
+`SyncFailure.otherAccount` and no retry until the user agrees on the
+restore screen (`SyncService.wipeOtherAccount()`, which wipes through the
+next run) or signs out. A phone with no `user_id` (a fresh install) keeps
+its rows and pushes them. `SyncService.init()`, awaited before `runApp`,
+reads which account's first pull has completed here (`SyncStatus.restoredUserId`,
+set again when a pull commits and cleared by a wipe), so the router's
+restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
+knows without the network; a failed read counts as not restored. A session
+change clears `lastError` and the backoff. A local fault (the database) is
+reported, retried like a failed call and shown as `SyncFailure.local`, so the
+restore screen says so instead of spinning. The session is checked
 again right before each call, so no row goes out under another session. Triggers: a session appearing (app
 start, sign-in); the connection returning (`connectivity_plus`, any network
 up after none); a local write (the newest outbox id rising, 2 s after the

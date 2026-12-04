@@ -196,10 +196,11 @@ final class Dependencies._() extends DependencyProvider {
   /// closes them); app-wide ones are lazy singletons with a dispose hook.
   void _registerBlocs() {
     registerLazySingleton<SessionCubit>(
-      () => SessionCubit(get<AuthService>())..init(),
+      () => SessionCubit(get<AuthService>(), get<SyncService>())..init(),
       dispose: (cubit) => cubit.close(),
     );
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
+    registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
     registerFactory<ClientsCubit>(

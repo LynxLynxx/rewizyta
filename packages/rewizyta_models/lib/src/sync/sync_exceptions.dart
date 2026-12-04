@@ -27,15 +27,23 @@ enum SyncRowSkip() {
   localConflict,
 }
 
-/// Why a sync call failed.
+/// Why a sync run failed.
 enum SyncFailure() {
   /// No answer from the server: no connection, or a timeout.
   offline,
 
-  /// The server refused the session (expired or revoked), or the phone holds
-  /// another account's rows.
+  /// The server refused the session (expired or revoked).
   unauthorized,
 
   /// The server answered with an error or a response the phone cannot read.
   server,
+
+  /// A fault on the phone (its database): reported, retried, and the outbox
+  /// keeps everything. Never a call failure.
+  local,
+
+  /// The phone holds another account's changes that never reached the
+  /// server. Nothing syncs until the user discards them or signs out; never a
+  /// call failure, so never retried.
+  otherAccount,
 }

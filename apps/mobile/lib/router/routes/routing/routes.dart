@@ -3,6 +3,7 @@ import 'package:rewizyta/pages/shell/app_shell.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart' as clients;
 import 'package:rewizyta/router/routes/routing/due_route.dart' as due;
 import 'package:rewizyta/router/routes/routing/more_route.dart' as more;
+import 'package:rewizyta/router/routes/routing/restore_route.dart' as restore;
 import 'package:rewizyta/router/routes/routing/sign_in_route.dart' as sign_in;
 import 'package:rewizyta/router/routes/routing/today_route.dart' as today;
 
@@ -30,6 +31,7 @@ abstract final class Routes() {
       ],
     ),
     ...sign_in.$appRoutes,
+    ...restore.$appRoutes,
   ];
 
   static String get initialLocation => const today.TodayRoute().location;

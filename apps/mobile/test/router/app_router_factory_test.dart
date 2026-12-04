@@ -9,9 +9,11 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/theme/app_theme.dart';
+import 'package:rewizyta/pages/restore/restore_page.dart';
 import 'package:rewizyta/pages/sign_in/sign_in_page.dart';
 import 'package:rewizyta/pages/today/today_page.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
+import 'package:rewizyta/router/routes/routing/restore_route.dart';
 import 'package:rewizyta/router/routes/routing/sign_in_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -20,6 +22,10 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 class MockAuthService() extends Mock implements AuthService;
+
+class MockSyncService() extends Mock implements SyncService;
+
+class MockRestoreCubit() extends MockCubit<RestoreState> implements RestoreCubit;
 
 class MockTodayCubit() extends MockCubit<TodayState> implements TodayCubit;
 
@@ -34,12 +40,23 @@ class _TestDependencies() extends DependencyProvider {
 void main() {
   const user = UserSession(userId: 'user-1');
   late MockAuthService authService;
+  late MockSyncService syncService;
   late StreamController<UserSession?> sessions;
+  late StreamController<SyncStatus> statuses;
+  UserSession? session;
+  var isRestored = true;
 
   setUp(() {
     authService = MockAuthService();
+    syncService = MockSyncService();
     sessions = StreamController<UserSession?>.broadcast();
+    statuses = StreamController<SyncStatus>.broadcast();
+    session = null;
+    isRestored = true;
     when(authService.watchSession).thenAnswer((_) => sessions.stream);
+    when(() => authService.session).thenAnswer((_) => session);
+    when(syncService.watchStatus).thenAnswer((_) => statuses.stream);
+    when(() => syncService.isRestored).thenAnswer((_) => isRestored);
 
     final today = MockTodayCubit();
     when(() => today.state).thenReturn(const TodayState());
@@ -49,13 +66,17 @@ void main() {
     when(() => signIn.state).thenReturn(const SignInState());
     when(() => signIn.errorStream).thenAnswer((_) => const Stream.empty());
     when(() => signIn.signalStream).thenAnswer((_) => const Stream.empty());
+    final restore = MockRestoreCubit();
+    when(() => restore.state).thenReturn(const RestoreRunning());
     _TestDependencies()
       ..factory<TodayCubit>(() => today)
-      ..factory<SignInCubit>(() => signIn);
+      ..factory<SignInCubit>(() => signIn)
+      ..factory<RestoreCubit>(() => restore);
   });
 
   tearDown(() async {
     await sessions.close();
+    await statuses.close();
     await Dependencies.instance.reset;
   });
 
@@ -74,11 +95,19 @@ void main() {
     return router;
   }
 
-  SessionCubit sessionCubit({UserSession? persisted}) {
-    when(() => authService.session).thenReturn(persisted);
-    final cubit = SessionCubit(authService)..init();
+  /// Without [restored], the phone holds the account's data.
+  SessionCubit sessionCubit({UserSession? persisted, bool restored = true}) {
+    session = persisted;
+    isRestored = restored;
+    final cubit = SessionCubit(authService, syncService)..init();
     addTearDown(cubit.close);
     return cubit;
+  }
+
+  /// A session change as AuthService reports it.
+  void signIn(UserSession? user) {
+    session = user;
+    sessions.add(user);
   }
 
   group('without a backend', () {
@@ -133,7 +162,7 @@ void main() {
     ) async {
       final router = await pumpRouter(tester, session: sessionCubit());
 
-      sessions.add(user);
+      signIn(user);
       await tester.pump();
       await tester.pump();
       // Past the page transition; Dziś's spinner never settles.
@@ -141,17 +170,75 @@ void main() {
       expect(router.state.uri.path, '/today');
       expect(find.byType(TodayView), findsOneWidget);
 
-      sessions.add(null);
+      signIn(null);
       await tester.pump();
       await tester.pump();
+      expect(router.state.uri.path, const SignInRoute().location);
+    });
+
+    testWidgets('a session whose data the phone lacks opens the restore screen', (tester) async {
+      final router = await pumpRouter(
+        tester,
+        session: sessionCubit(persisted: user, restored: false),
+      );
+
+      expect(router.state.uri.path, const RestoreRoute().location);
+      expect(find.byType(RestoreView), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      router.go('/clients');
+      await tester.pump();
+      expect(router.state.uri.path, const RestoreRoute().location);
+    });
+
+    testWidgets('another account signing in restores, then the app opens when the pull lands', (
+      tester,
+    ) async {
+      final router = await pumpRouter(tester, session: sessionCubit());
+
+      // The phone holds another account's data: not restored for this one.
+      isRestored = false;
+      signIn(const UserSession(userId: 'user-2'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(router.state.uri.path, const RestoreRoute().location);
+
+      isRestored = true;
+      statuses.add(const SyncStatus(restoredUserId: 'user-2'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(router.state.uri.path, '/today');
+      expect(find.byType(TodayView), findsOneWidget);
+    });
+
+    testWidgets('signing out on the restore screen opens Logowanie', (tester) async {
+      final router = await pumpRouter(
+        tester,
+        session: sessionCubit(persisted: user, restored: false),
+      );
+
+      signIn(null);
+      await tester.pump();
+      await tester.pump();
+
       expect(router.state.uri.path, const SignInRoute().location);
     });
   });
 
   test('sessionRedirect', () {
-    expect(sessionRedirect(isSignedIn: false, location: '/clients/1'), '/sign-in');
-    expect(sessionRedirect(isSignedIn: false, location: '/sign-in'), isNull);
-    expect(sessionRedirect(isSignedIn: true, location: '/sign-in'), '/today');
-    expect(sessionRedirect(isSignedIn: true, location: '/clients/1'), isNull);
+    String? at(SessionGate gate, String location) =>
+        sessionRedirect(gate: gate, location: location);
+
+    expect(at(SessionGate.signedOut, '/clients/1'), '/sign-in');
+    expect(at(SessionGate.signedOut, '/restore'), '/sign-in');
+    expect(at(SessionGate.signedOut, '/sign-in'), isNull);
+    expect(at(SessionGate.restoring, '/today'), '/restore');
+    expect(at(SessionGate.restoring, '/sign-in'), '/restore');
+    expect(at(SessionGate.restoring, '/restore'), isNull);
+    expect(at(SessionGate.ready, '/sign-in'), '/today');
+    expect(at(SessionGate.ready, '/restore'), '/today');
+    expect(at(SessionGate.ready, '/clients/1'), isNull);
   });
 }

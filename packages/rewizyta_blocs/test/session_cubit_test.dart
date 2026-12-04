@@ -9,41 +9,98 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 
 class MockAuthService() extends Mock implements AuthService;
 
+class MockSyncService() extends Mock implements SyncService;
+
 void main() {
   const user = UserSession(userId: 'user-1');
   late MockAuthService authService;
+  late MockSyncService syncService;
   late StreamController<UserSession?> sessions;
+  late StreamController<SyncStatus> statuses;
+  UserSession? session;
+  var isRestored = true;
 
   setUp(() {
     authService = MockAuthService();
+    syncService = MockSyncService();
     sessions = StreamController<UserSession?>.broadcast();
+    statuses = StreamController<SyncStatus>.broadcast();
+    session = null;
+    isRestored = true;
     when(authService.watchSession).thenAnswer((_) => sessions.stream);
+    when(() => authService.session).thenAnswer((_) => session);
+    when(syncService.watchStatus).thenAnswer((_) => statuses.stream);
+    when(() => syncService.isRestored).thenAnswer((_) => isRestored);
   });
 
-  tearDown(() => sessions.close());
+  tearDown(() async {
+    await sessions.close();
+    await statuses.close();
+  });
 
-  test('starts signed in from the persisted session, with no network', () {
-    when(() => authService.session).thenReturn(user);
+  SessionCubit build() => SessionCubit(authService, syncService);
 
-    expect(SessionCubit(authService).state, const SessionState(isSignedIn: true));
+  test('starts in the app from a persisted session whose data the phone holds', () {
+    session = user;
+
+    expect(build().state, const SessionState(gate: SessionGate.ready));
+  });
+
+  test('starts on the restore screen when the phone does not hold the data', () {
+    session = user;
+    isRestored = false;
+
+    expect(build().state, const SessionState(gate: SessionGate.restoring));
   });
 
   test('starts signed out without a session', () {
-    when(() => authService.session).thenReturn(null);
-
-    expect(SessionCubit(authService).state, const SessionState(isSignedIn: false));
+    expect(build().state, const SessionState(gate: SessionGate.signedOut));
   });
 
   blocTest<SessionCubit, SessionState>(
     'follows the session: a sign-in, then a sign-out from the server',
-    setUp: () => when(() => authService.session).thenReturn(null),
-    build: () => SessionCubit(authService),
+    build: build,
     act: (cubit) async {
       cubit.init();
+      session = user;
       sessions.add(user);
       await pumpEventQueue();
+      session = null;
       sessions.add(null);
     },
-    expect: () => const [SessionState(isSignedIn: true), SessionState(isSignedIn: false)],
+    expect: () => const [
+      SessionState(gate: SessionGate.ready),
+      SessionState(gate: SessionGate.signedOut),
+    ],
+  );
+
+  blocTest<SessionCubit, SessionState>(
+    'a status event alone moves the gate from restoring to ready',
+    setUp: () {
+      session = user;
+      isRestored = false;
+    },
+    build: build,
+    act: (cubit) async {
+      cubit.init();
+      await pumpEventQueue();
+      isRestored = true;
+      statuses.add(const SyncStatus(restoredUserId: 'user-1'));
+    },
+    expect: () => const [SessionState(gate: SessionGate.ready)],
+  );
+
+  blocTest<SessionCubit, SessionState>(
+    'reads both services on every event, so a sign-in never shows stale data',
+    build: build,
+    act: (cubit) {
+      cubit.init();
+      // Another account signs in: the payload says signed in, the sync says
+      // its data is not here.
+      session = const UserSession(userId: 'user-2');
+      isRestored = false;
+      sessions.add(session);
+    },
+    expect: () => const [SessionState(gate: SessionGate.restoring)],
   );
 }
