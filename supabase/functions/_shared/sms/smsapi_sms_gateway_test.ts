@@ -1,0 +1,112 @@
+import { assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
+import { SmsGatewayError, type SmsMessage } from './sms_gateway.ts';
+import { type DeliveredSms, smsGatewayContract } from './sms_gateway_contract.ts';
+import { smsapiEndpoint, SmsapiSmsGateway } from './smsapi_sms_gateway.ts';
+
+const accepted = () =>
+  Response.json({
+    count: 1,
+    list: [{ id: '1460969715572091219', points: 0.16, number: '48601234567', status: 'QUEUE', error: null, parts: 1 }],
+  });
+
+/** Records requests and answers like SMSAPI does. */
+function fakeSmsapi(reply: () => Response = accepted) {
+  const requests: Request[] = [];
+  const fetchFn: typeof fetch = (input, init) => {
+    requests.push(new Request(input, init));
+    return Promise.resolve(reply());
+  };
+  return { requests, fetchFn };
+}
+
+smsGatewayContract('SmsapiSmsGateway', () => {
+  const delivered: DeliveredSms[] = [];
+  const gateway = new SmsapiSmsGateway('token', (input, init) => {
+    const form = init?.body as URLSearchParams;
+    delivered.push({ to: `+${form.get('to')}`, body: form.get('message')!, from: form.get('from') ?? undefined });
+    return fakeSmsapi().fetchFn(input, init);
+  });
+  return { gateway, lastDelivered: () => delivered.at(-1)! };
+});
+
+const message: SmsMessage = { to: '+48601234567', body: 'Zbliża się termin.' };
+
+Deno.test('SmsapiSmsGateway posts a form with the bearer token, JSON output and UTF-8', async () => {
+  const smsapi = fakeSmsapi();
+  const sent = await new SmsapiSmsGateway('secret-token', smsapi.fetchFn).send(message);
+
+  const request = smsapi.requests[0];
+  assertEquals(request.url, smsapiEndpoint);
+  assertEquals(request.method, 'POST');
+  assertEquals(request.headers.get('authorization'), 'Bearer secret-token');
+  assertStringIncludes(request.headers.get('content-type')!, 'application/x-www-form-urlencoded');
+  const form = new URLSearchParams(await request.text());
+  assertEquals(form.get('to'), '48601234567');
+  assertEquals(form.get('format'), 'json');
+  assertEquals(form.get('encoding'), 'utf-8');
+  assertEquals(sent.providerMessageId, '1460969715572091219');
+});
+
+Deno.test('SmsapiSmsGateway: an error in a 200 response is still an error, without the echoed number', async () => {
+  const smsapi = fakeSmsapi(() =>
+    Response.json({
+      invalid_numbers: [{ number: '48601234567', submitted_number: '48601234567', message: 'Invalid phone number' }],
+      error: 13,
+      message: 'No correct phone numbers',
+    })
+  );
+  const error = await assertRejects(
+    () => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message),
+    SmsGatewayError,
+    'error 13 No correct phone numbers',
+  );
+  assertEquals(error.retryable, false);
+  assertEquals(error.message.includes('601234567'), false);
+});
+
+Deno.test('SmsapiSmsGateway: a refusal of the message itself (length, number, sender) is permanent', async () => {
+  for (const code of [11, 12, 13, 14]) {
+    const smsapi = fakeSmsapi(() => Response.json({ error: code, message: 'refused' }));
+    const error = await assertRejects(() => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message), SmsGatewayError);
+    assertEquals(error.retryable, false, `code ${code}`);
+  }
+});
+
+Deno.test('SmsapiSmsGateway: the account (token, credit, IP filter), busy and internal errors can be retried', async () => {
+  for (const code of [101, 102, 103, 105, 200, 201, 202, 203, 999]) {
+    const smsapi = fakeSmsapi(() => Response.json({ error: code, message: 'later' }));
+    const error = await assertRejects(() => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message), SmsGatewayError);
+    assertEquals(error.retryable, true, `code ${code}`);
+  }
+});
+
+Deno.test('SmsapiSmsGateway: 401, 403, 429 and 5xx without a JSON error can be retried, others cannot', async () => {
+  for (
+    const [status, retryable] of [[401, true], [403, true], [429, true], [503, true], [400, false], [
+      404,
+      false,
+    ]] as const
+  ) {
+    const smsapi = fakeSmsapi(() => new Response('<html></html>', { status }));
+    const error = await assertRejects(() => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message), SmsGatewayError);
+    assertEquals(error.retryable, retryable, `status ${status}`);
+  }
+});
+
+Deno.test('SmsapiSmsGateway: a network error can be retried', async () => {
+  const error = await assertRejects(
+    () => new SmsapiSmsGateway('t', () => Promise.reject(new TypeError('offline'))).send(message),
+    SmsGatewayError,
+  );
+  assertEquals(error.retryable, true);
+});
+
+Deno.test('SmsapiSmsGateway: a success without a message id is a permanent failure', async () => {
+  const smsapi = fakeSmsapi(() => Response.json({ count: 0, list: [] }));
+  const error = await assertRejects(
+    () => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message),
+    SmsGatewayError,
+    'without a message id',
+  );
+  assertEquals(error.retryable, false);
+});
