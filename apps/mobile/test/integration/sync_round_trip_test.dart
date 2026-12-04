@@ -11,7 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show Variable, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
@@ -403,6 +403,8 @@ void main() {
   var started = false;
 
   setUpAll(() async {
+    // One database per phone is the point here.
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final missing = {
       'SUPABASE_URL': _url,
       'SUPABASE_PUBLISHABLE_KEY': _publishable,
