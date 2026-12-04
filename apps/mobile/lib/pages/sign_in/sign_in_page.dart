@@ -119,6 +119,8 @@ class const _StepForm({required final SignInState state}) extends StatelessWidge
         // A heading, announced when a call moves the form to another step.
         Semantics(
           header: true,
+          // Android marks a heading by its level alone.
+          headingLevel: 1,
           liveRegion: true,
           child: Text(title, style: context.textTheme.headlineSmall),
         ),

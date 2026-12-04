@@ -66,6 +66,18 @@ void main() {
       verify(cubit.submit).called(1);
     });
 
+    testWidgets('the title is a level-1 heading, announced when the step changes', (
+      tester,
+    ) async {
+      await pumpView(tester, const SignInState());
+
+      // The title comes before the button that carries the same words.
+      final title = tester.getSemantics(find.text('Zaloguj się').first);
+      expect(title, isSemantics(isHeader: true, isLiveRegion: true, label: 'Zaloguj się'));
+      // `isSemantics` cannot match a heading level, the one thing Android reads.
+      expect(title.getSemanticsData().headingLevel, 1);
+    });
+
     testWidgets('the links open account creation and the reset', (tester) async {
       await pumpView(tester, const SignInState());
 
