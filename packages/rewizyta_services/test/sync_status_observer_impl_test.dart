@@ -32,15 +32,15 @@ void main() {
   });
 
   test('copyWith clears the last error and keeps the rest', () {
-    final status = SyncStatus(
+    const status = SyncStatus(
       pendingCount: 1,
-      lastSyncedAt: DateTime.utc(2026, 12, 3),
       lastError: SyncFailure.offline,
+      restoredUserId: 'user-1',
     );
 
     expect(
       status.copyWith(lastError: const Optional.empty()),
-      SyncStatus(pendingCount: 1, lastSyncedAt: DateTime.utc(2026, 12, 3)),
+      const SyncStatus(pendingCount: 1, restoredUserId: 'user-1'),
     );
   });
 }

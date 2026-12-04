@@ -181,11 +181,7 @@ final class SyncServiceImpl(
       await _pull(userId);
       if (pushFailure != null) throw pushFailure;
       _failures = 0;
-      _status.status = _status.status.copyWith(
-        isSyncing: false,
-        lastSyncedAt: Optional(_now()),
-        lastError: const Optional.empty(),
-      );
+      _status.status = _status.status.copyWith(isSyncing: false, lastError: const Optional.empty());
     } on _SignedOut {
       _status.status = _status.status.copyWith(isSyncing: false);
     } on _OtherAccount {

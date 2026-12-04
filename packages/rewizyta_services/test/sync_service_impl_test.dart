@@ -162,7 +162,7 @@ void main() {
       verify(() => api.pull(null)).called(1);
       expect(syncState.values[SyncStateKey.lastPulledAt], '2026-12-03T10:00:00.000123Z');
       expect(syncState.values[SyncStateKey.userId], 'user-1');
-      expect(service.status, SyncStatus(lastSyncedAt: now, restoredUserId: 'user-1'));
+      expect(service.status, const SyncStatus(restoredUserId: 'user-1'));
     });
 
     test("the first pull seeds a new account's catalogue once its rows are stored", () async {
@@ -278,7 +278,6 @@ void main() {
       ]);
       expect(inTransaction, [true, true, true]);
       expect(service.status.lastError, isNull);
-      expect(service.status.lastSyncedAt, now);
     });
 
     test('a failed push records the failure on every row sent, keeps them, still pulls, '
@@ -297,7 +296,6 @@ void main() {
         verifyNever(() => repository.acknowledge(any()));
         verify(() => api.pull(null)).called(1);
         expect(service.status.lastError, SyncFailure.server);
-        expect(service.status.lastSyncedAt, isNull);
 
         outboxPages([
           [entry(1, 'clients', 'c1')],

@@ -450,7 +450,8 @@ last one; the count alone misses a write that replaces a pending entry). A
 failed run retries after 5 s, doubling to 5 min; any trigger runs sooner. A
 sign-out cancels the timers, and a response that arrives after it is
 dropped. `SyncStatusObserver` holds the pending count, whether a run is
-going, the last successful sync and the last error, for the offline banner.
+going, the last error and the restored account, for the offline banner and
+the restore gate.
 Not built yet: the periodic background run (`workmanager`, ~15 min,
 Android) and the banner. Nothing is ever dropped from the outbox except an
 acknowledged entry.
