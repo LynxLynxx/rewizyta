@@ -336,6 +336,44 @@ void main() {
       });
     });
 
+    test('a push that fails on a later page keeps the earlier pages acknowledged', () async {
+      service = build(batchSize: 1);
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+        [entry(2, 'clients', 'c2')],
+      ]);
+      var pushes = 0;
+      when(() => api.push(any())).thenAnswer((_) async {
+        if (pushes++ == 1) throw const SyncFailedException(SyncFailure.server);
+        return const SyncPushResponse();
+      });
+
+      await service.sync();
+
+      verify(() => repository.acknowledge([1])).called(1);
+      verify(() => repository.recordFailures({2: 'server'})).called(1);
+      verifyNever(() => repository.acknowledge([2]));
+      verify(() => api.pull(null)).called(1);
+      expect(service.status.lastError, SyncFailure.server);
+    });
+
+    test("a failed push and a failed pull: the pull's failure shows, the push's stays on "
+        'its rows', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      when(() => api.push(any())).thenThrow(const SyncFailedException(SyncFailure.server));
+      when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
+
+      await service.sync();
+
+      verify(() => repository.recordFailures({1: 'server'})).called(1);
+      expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
+      expect(service.status.lastError, SyncFailure.offline);
+    });
+
     test('a failed pull keeps the cursor', () async {
       session.session = user;
       when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
@@ -1261,6 +1299,9 @@ void main() {
     pull.complete(SyncPullResponse(serverNow: serverNow));
     await pumpEventQueue();
     expect(disposed, isTrue);
+    // The response that arrived during dispose stored nothing.
+    verifyNever(() => repository.applyPulled(any()));
+    expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
 
     session.session = const UserSession(userId: 'user-2');
     online
