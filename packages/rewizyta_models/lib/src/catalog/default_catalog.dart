@@ -2,7 +2,8 @@
 /// types and their cycles. Rows store the value (snake_case, `chimney_sweep_solid`)
 /// in `template_key`, so never rename or reuse one. Names are not data: the UI
 /// localizes the value (`rewizyta_view_models`) until the user renames the row.
-/// A self-hoster edits this file and `app_pl.arb` to change the defaults. See
+/// A self-hoster edits this file and `app_pl.arb` to change the defaults, then
+/// runs `deno task catalog:names` in `supabase/` (the server's copy of the names). See
 /// docs/BACKEND_SCHEMA.md, "service_types".
 enum TradeTemplate(final List<ServiceTypeTemplate> serviceTypes) {
   chimney([

@@ -165,7 +165,14 @@ service types into the user's own `service_types` rows and the trade into
 de-duplication work. From then on everything is per user: rename, change the
 cycle, archive, add a service type, add a whole custom trade. Equipment points
 at the user's row, so two technicians can have different cycles for the same
-template. Self-hosters change the defaults in `default_catalog.dart` and the ARB file.
+template. Self-hosters change the defaults in `default_catalog.dart` and the ARB file,
+then run `deno task catalog:names` in `supabase/`.
+
+The server has no l10n, yet the SMS `{usluga}` placeholder (and later e-mails
+and the client portal) must name a default whose `name` is null. It reads a
+copy of the Polish names in `functions/_shared/catalog/default_names.ts`,
+generated from `app_pl.arb` and `default_catalog.dart`, and CI fails when the
+copy is stale (`BACKEND_SCHEMA.md`, "service_types"; decided 2026-12-04).
 
 ### Due dates
 
@@ -478,7 +485,8 @@ already carries the timestamps that would need.
 1. **Materialise.** `send-due-reminders` runs daily at 08:00 Europe/Warsaw
    (`pg_cron` → HTTP). For every user and every configured offset (default 30 and 7
    days) it finds `equipment` where `next_due_at - offset = today` and the client
-   has a phone, renders the user's template with the client's data, and inserts
+   has a phone, renders the user's template with the client's data (`{usluga}`
+   through `serviceTypeName` in `_shared/catalog/`), and inserts
    a `reminders` row (`kind = 'due'`, `status = 'pending'`). A unique index on
    `(equipment_id, due_on, offset_days)` makes the job idempotent.
 2. **Send.** `send-pending-sms` runs every 5 minutes and sends every `pending`
