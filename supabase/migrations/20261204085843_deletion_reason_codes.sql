@@ -3,8 +3,8 @@ SET local check_function_bodies = off;
 ALTER TABLE "public"."account_deletions"
   DROP CONSTRAINT "account_deletions_reason_check";
 
-DROP FUNCTION "public"."delete_account_by_email"(text, timestamp WITH time zone, text);
-
+-- Only the default changes, so the function is replaced in place and keeps its
+-- grants (the generated diff dropped, re-created and re-granted it).
 CREATE OR REPLACE FUNCTION public.delete_account_by_email (
   p_email        text,
   p_requested_at timestamp with time zone,
@@ -30,8 +30,6 @@ begin
 end;
 $function$;
 
-REVOKE ALL ON FUNCTION "public"."delete_account_by_email"(text, timestamp WITH time zone, text) FROM PUBLIC, "anon", "authenticated";
-
 -- Hand-written: rows from before the codes. The operator's old default becomes
 -- its code; any other text is dropped, because free text could carry personal
 -- data and this table is kept for good.
@@ -42,5 +40,3 @@ WHERE reason NOT IN ('no_longer_needed', 'missing_feature', 'too_expensive', 'sw
 ALTER TABLE "public"."account_deletions"
   ADD CONSTRAINT "account_deletions_reason_check"
     CHECK ((reason = ANY (ARRAY['no_longer_needed'::text, 'missing_feature'::text, 'too_expensive'::text, 'switched_app'::text, 'other'::text, 'email_request'::text])));
-
-GRANT EXECUTE ON FUNCTION "public"."delete_account_by_email"(text, timestamp WITH time zone, text) TO "postgres", "service_role";
