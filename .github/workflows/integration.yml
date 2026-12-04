@@ -1,0 +1,59 @@
+# The sync round trip (apps/mobile/test/integration): the app's real sync code
+# against sync_push / sync_pull on a local Supabase stack. Separate from CI
+# because it needs Docker and only the sync's layers can break it; not a
+# required check.
+name: Integration
+
+on:
+  pull_request:
+    paths:
+      - supabase/**
+      - packages/rewizyta_repositories/**
+      - packages/rewizyta_services/**
+      - apps/mobile/lib/app/integrations/**
+      - apps/mobile/test/integration/**
+      - .github/workflows/integration.yml
+  workflow_dispatch:
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  round-trip:
+    name: Sync round trip
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+
+      - uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 2.118.0 # the version verified locally; bump on purpose, not by accident
+
+      - run: dart pub global activate melos
+      - run: flutter pub get # not melos bootstrap: its sites:get hook fails on Dart 3.14
+      - run: melos run gen
+      - run: melos run l10n
+
+      # The harness needs Postgres, GoTrue and PostgREST behind Kong; it creates
+      # its users through the admin API, so no mail.
+      - run: >-
+          supabase start -x
+          realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - run: supabase db reset
+
+      # The URL and keys of the local stack come from `supabase status -o env`
+      # and reach the test as --dart-defines (the test:integration script).
+      - run: melos run test:integration
