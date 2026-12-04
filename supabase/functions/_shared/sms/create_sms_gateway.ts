@@ -14,7 +14,8 @@ export function createSmsGateway(env: Env): SmsGateway {
     case 'console':
       return new ConsoleSmsGateway();
     case 'smsapi': {
-      const token = env('SMSAPI_TOKEN');
+      // Trimmed: a token set from a file keeps its newline, which fetch refuses in a header.
+      const token = env('SMSAPI_TOKEN')?.trim();
       if (!token) throw new Error('SMSAPI_TOKEN is not set');
       return new SmsapiSmsGateway(token);
     }

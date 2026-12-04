@@ -1,7 +1,10 @@
 import type { SentSms, SmsGateway, SmsMessage } from './sms_gateway.ts';
 
-/** A message as the console gateway "sent" it. */
-export interface LoggedSms extends SmsMessage {
+/** A message as the console gateway "sent" it: no sender when it had none. */
+export interface LoggedSms {
+  to: string;
+  body: string;
+  from?: string;
   providerMessageId: string;
 }
 
@@ -19,11 +22,12 @@ export class ConsoleSmsGateway implements SmsGateway {
 
   send(message: SmsMessage): Promise<SentSms> {
     const providerMessageId = `console-${crypto.randomUUID()}`;
-    this.sent.push({ ...message, providerMessageId });
+    const from = message.from || undefined;
+    this.sent.push({ to: message.to, body: message.body, from, providerMessageId });
     this.log(
       [
         `[sms:console] ${providerMessageId}`,
-        ...(message.from === undefined ? [] : [`From: ${message.from}`]),
+        ...(from === undefined ? [] : [`From: ${from}`]),
         `To: ${message.to}`,
         '',
         message.body,
