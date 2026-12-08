@@ -69,6 +69,10 @@ void main() {
   });
 
   testWidgets('a chip per day with its visit count, and a chip per free hour', (tester) async {
+    // Wide enough for the whole week: the day strip builds only what is near.
+    tester.view.physicalSize = const Size(1400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     when(() => cubit.state).thenReturn(loaded);
 
     await tester.pumpApp(subject());
