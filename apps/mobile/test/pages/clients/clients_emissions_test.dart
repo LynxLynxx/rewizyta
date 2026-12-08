@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
 import 'package:rewizyta/pages/clients/clients_page.dart';
@@ -41,6 +42,27 @@ void main() {
 
     expect(find.text('Jan'), findsNothing);
     expect(find.text('Anna'), findsOneWidget);
+  });
+
+  testWidgets('the search text survives the list emptying and filling again', (tester) async {
+    const anna = ClientListItemViewModel(id: '2', name: 'Anna', addressLabel: null);
+    const searched = ClientsState(isLoading: false, items: [anna], query: 'ann');
+    final states = StreamController<ClientsState>.broadcast();
+    addTearDown(states.close);
+    final cubit = MockClientsCubit();
+    when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+    whenListen(cubit, states.stream, initialState: searched);
+
+    await tester.pumpApp(
+      BlocProvider<ClientsCubit>.value(value: cubit, child: const ClientsView()),
+    );
+    // The only client is deleted, then restored with Cofnij.
+    states.add(searched.copyWith(items: const []));
+    await tester.pump();
+    states.add(searched);
+    await tester.pump();
+
+    expect(find.widgetWithText(TextField, 'ann'), findsOneWidget);
   });
 
   testWidgets('the card, Edytuj and Zapisz wizytę appear when the client loads', (tester) async {
