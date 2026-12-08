@@ -15,6 +15,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../../helpers/emit_states.dart';
 import '../../helpers/fake_url_launcher.dart';
 import '../../helpers/pump_app.dart';
 
@@ -79,6 +80,16 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('the spinner gives way to the loaded clients', (tester) async {
+    final states = emitStates(cubit, const DueState());
+    await tester.pumpApp(subject());
+
+    states.add(const DueState(isLoading: false, overdue: [jan]));
+    await tester.pump();
+
+    expect(find.text('Jan Kowalski'), findsOneWidget);
   });
 
   testWidgets('says so when nobody is due', (tester) async {

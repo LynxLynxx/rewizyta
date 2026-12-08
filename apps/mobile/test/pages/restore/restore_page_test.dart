@@ -6,6 +6,7 @@ import 'package:rewizyta/pages/restore/restore_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 
+import '../../helpers/emit_states.dart';
 import '../../helpers/pump_app.dart';
 
 class MockRestoreCubit() extends MockCubit<RestoreState> implements RestoreCubit;
@@ -63,6 +64,22 @@ void main() {
 
     await tester.tap(find.text('Spróbuj ponownie'));
     verify(cubit.retry).called(1);
+  });
+
+  testWidgets('a pull that fails replaces the progress with the reason and the retry', (
+    tester,
+  ) async {
+    final states = emitStates<RestoreState>(cubit, const RestoreRunning());
+    await tester.pumpApp(
+      BlocProvider<RestoreCubit>.value(value: cubit, child: const RestoreView()),
+    );
+
+    states.add(const RestoreFailed(SyncFailure.offline));
+    await tester.pump();
+
+    expect(find.text('Dane jeszcze nie wróciły'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Spróbuj ponownie'), findsOneWidget);
   });
 
   testWidgets('a server failure names it and offers the retry', (tester) async {

@@ -19,6 +19,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../../helpers/emit_states.dart';
 import '../../helpers/fake_url_launcher.dart';
 import '../../helpers/pump_app.dart';
 
@@ -821,6 +822,77 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     }
+  });
+
+  group('follows the next state', () {
+    final dayAfter = DateTime.utc(2026, 11, 26);
+    final first = day([stop('1')]);
+    final second = day([stop('2')], on: tomorrow);
+    final before = TodayState(
+      days: [
+        first,
+        day(const [], on: tomorrow),
+      ],
+      isLoading: false,
+    );
+
+    testWidgets('on Dzień: the stops, the strip and the banner', (tester) async {
+      final states = emitStates(cubit, before);
+      await tester.pumpApp(subject());
+
+      states.add(
+        TodayState(days: [first, second], selected: 1, overdueUnbooked: 3, isLoading: false),
+      );
+      await tester.pump();
+
+      expect(find.text('Klient 1'), findsNothing);
+      expect(find.text('Klient 2'), findsOneWidget);
+      expect(
+        tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map((chip) => chip.selected),
+        [false, true],
+      );
+      expect(find.text('3 klientów po terminie bez umówionej wizyty ›'), findsOneWidget);
+
+      states.add(
+        TodayState(
+          days: [
+            first,
+            second,
+            day(const [], on: dayAfter),
+          ],
+          isLoading: false,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+    });
+
+    testWidgets('on Tydzień: the cards and their number', (tester) async {
+      final states = emitStates(cubit, before);
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Tydzień'));
+      await tester.pump();
+
+      states.add(TodayState(days: [first, second], isLoading: false));
+      await tester.pump();
+
+      expect(find.text('Klient 2 · Nysa'), findsOneWidget);
+
+      states.add(
+        TodayState(
+          days: [
+            first,
+            second,
+            day([stop('3')], on: dayAfter),
+          ],
+          isLoading: false,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Klient 3 · Nysa'), findsOneWidget);
+    });
   });
 
   testWidgets('a resume asks the cubit to check the date', (tester) async {

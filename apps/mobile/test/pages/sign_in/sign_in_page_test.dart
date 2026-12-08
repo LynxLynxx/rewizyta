@@ -9,6 +9,8 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+import '../../helpers/emit_states.dart';
+import '../../helpers/expect_field_wiring.dart';
 import '../../helpers/pump_app.dart';
 
 class MockSignInCubit() extends MockCubit<SignInState> implements SignInCubit;
@@ -54,16 +56,30 @@ void main() {
       expect(submitButton(tester).onPressed, isNull);
     });
 
-    testWidgets('typing updates the form; a complete form submits', (tester) async {
+    testWidgets('each field shows its value and updates the cubit; a complete form submits', (
+      tester,
+    ) async {
       await pumpView(tester, const SignInState(email: email, password: 'abc'));
 
-      await tester.enterText(find.byType(TextFormField).first, 'anna@example.com');
-      await tester.enterText(find.byType(TextFormField).last, 'abcd');
+      await expectFieldWiring(tester, {
+        email: (value) => cubit.update(email: value),
+        'abc': (value) => cubit.update(password: value),
+      });
       await tester.tap(find.byType(FilledButton));
 
-      verify(() => cubit.update(email: 'anna@example.com')).called(1);
-      verify(() => cubit.update(password: 'abcd')).called(1);
       verify(cubit.submit).called(1);
+    });
+
+    testWidgets('a filled form enables the submit button', (tester) async {
+      final states = emitStates(cubit, const SignInState());
+      await tester.pumpApp(
+        BlocProvider<SignInCubit>.value(value: cubit, child: const SignInView()),
+      );
+
+      states.add(const SignInState(email: email, password: 'abc'));
+      await tester.pump();
+
+      expect(submitButton(tester).onPressed, isNotNull);
     });
 
     testWidgets('the title is a level-1 heading, announced when the step changes', (
@@ -146,7 +162,36 @@ void main() {
       expect(find.text('Kod z e-maila'), findsOneWidget);
       expect(find.text('Nowe hasło'), findsNWidgets(2));
       expect(find.text('Ustaw hasło'), findsOneWidget);
+      expect(find.textContaining(email), findsOneWidget);
       expect(submitButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('the reset step shows the code and the password and updates the cubit', (
+      tester,
+    ) async {
+      await pumpView(
+        tester,
+        const SignInState(
+          step: SignInStep.resetPassword,
+          email: email,
+          code: '123456',
+          password: 'abc',
+        ),
+      );
+
+      await expectFieldWiring(tester, {
+        '123456': (value) => cubit.update(code: value),
+        'abc': (value) => cubit.update(password: value),
+      });
+    });
+
+    testWidgets("the reset step's keyboard action submits", (tester) async {
+      await pumpView(tester, const SignInState(step: SignInStep.resetPassword, email: email));
+
+      await tester.showKeyboard(find.byType(TextFormField).last);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+
+      verify(cubit.submit).called(1);
     });
   });
 
@@ -265,6 +310,18 @@ void main() {
   testWidgets('system back returns to sign in from another step', (tester) async {
     await pumpView(tester, const SignInState(step: SignInStep.confirmSignUp, email: email));
 
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    verify(() => cubit.goTo(SignInStep.signIn)).called(1);
+  });
+
+  testWidgets('system back follows the step the form moved to', (tester) async {
+    final states = emitStates(cubit, const SignInState());
+    await tester.pumpApp(BlocProvider<SignInCubit>.value(value: cubit, child: const SignInView()));
+
+    states.add(const SignInState(step: SignInStep.signUp));
+    await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pump();
 

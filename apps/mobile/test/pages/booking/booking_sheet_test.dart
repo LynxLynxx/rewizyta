@@ -9,6 +9,7 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
+import '../../helpers/emit_states.dart';
 import '../../helpers/pump_app.dart';
 
 class MockBookingCubit() extends MockCubit<BookingState> implements BookingCubit;
@@ -242,6 +243,40 @@ void main() {
 
     expect(find.byType(BookingSheetView), findsNothing);
     expect(find.text('Odwołano wizytę.'), findsOneWidget);
+  });
+
+  testWidgets('the spinner, the hours and the footer follow the next state', (tester) async {
+    final states = emitStates(cubit, const BookingState());
+    await tester.pumpApp(subject());
+    bool isPicked(String hour) =>
+        tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, hour)).selected;
+    VoidCallback? book() => tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
+
+    states.add(loaded);
+    await tester.pump();
+
+    expect(isPicked('09:00'), isFalse);
+    expect(book(), isNull);
+
+    final picked = BookingState(
+      isLoading: false,
+      days: days,
+      slots: [nine, ten],
+      selectedSlot: nine,
+      isTimeFixed: true,
+    );
+    states.add(picked);
+    await tester.pump();
+
+    expect(isPicked('09:00'), isTrue);
+    expect(book(), isNotNull);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+    final eleven = DateTime(2026, 9, 29, 11).toUtc();
+    states.add(BookingState(isLoading: false, days: days, slots: [nine, ten, eleven]));
+    await tester.pump();
+
+    expect(find.widgetWithText(ChoiceChip, '11:00'), findsOneWidget);
   });
 
   testWidgets('shorter lists emitted under mounted chips do not throw', (tester) async {

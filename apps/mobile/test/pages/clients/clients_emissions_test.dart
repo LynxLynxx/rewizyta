@@ -57,9 +57,13 @@ void main() {
       BlocProvider<ClientsCubit>.value(value: cubit, child: const ClientsView()),
     );
     // The only client is deleted, then restored with Cofnij.
+    // One pump delivers the state, the next draws it.
     states.add(searched.copyWith(items: const []));
     await tester.pump();
+    await tester.pump();
+    expect(find.byType(TextFormField), findsNothing);
     states.add(searched);
+    await tester.pump();
     await tester.pump();
 
     expect(find.widgetWithText(TextField, 'ann'), findsOneWidget);
