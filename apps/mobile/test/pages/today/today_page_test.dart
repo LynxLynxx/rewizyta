@@ -551,6 +551,25 @@ void main() {
       verifyNever(() => cubit.moveStop(any(), any()));
     });
 
+    testWidgets('a second finger on the held row still opens the client', (tester) async {
+      showing([threeTomorrow]);
+
+      await pumpRouted(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byIcon(Icons.drag_handle).first),
+      );
+      await tester.pump();
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      // The held row is now the proxy in the overlay.
+      await tester.tap(find.text('Klient 1'), pointer: 7);
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('card c1'), findsOneWidget);
+    });
+
     testWidgets('touching a handle does not open the client', (tester) async {
       showing([threeTomorrow]);
 

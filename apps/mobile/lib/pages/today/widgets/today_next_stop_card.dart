@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/common/launch_external.dart';
-import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/today/widgets/today_drag_handle.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
-import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -14,6 +12,8 @@ class const TodayNextStopCard({
   super.key,
   required final int index,
   required final TodayStopViewModel stop,
+  required final VoidCallback onOpen,
+  required final VoidCallback onNoShow,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -37,14 +37,7 @@ class const TodayNextStopCard({
         children: [
           Expanded(
             child: InkWell(
-              onTap: () {
-                final cubit = context.read<TodayCubit>();
-                openClientCard(
-                  context,
-                  stop.clientId,
-                  onUndo: () => cubit.restoreClient(stop.clientId),
-                );
-              },
+              onTap: onOpen,
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
@@ -96,8 +89,7 @@ class const TodayNextStopCard({
                         ),
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(minimumSize: compact),
-                          onPressed: () =>
-                              context.read<TodayCubit>().markNoShow(stop.appointmentId),
+                          onPressed: onNoShow,
                           child: Text(l10n.todayNoShow),
                         ),
                       ],

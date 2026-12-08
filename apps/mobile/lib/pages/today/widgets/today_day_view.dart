@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta/pages/today/widgets/today_empty.dart';
 import 'package:rewizyta/pages/today/widgets/today_next_stop_card.dart';
 import 'package:rewizyta/pages/today/widgets/today_overdue_banner.dart';
@@ -18,9 +19,16 @@ class const TodayDayView({super.key, required final Widget toggle}) extends Stat
       (cubit) => cubit.state.days.elementAtOrNull(cubit.state.selected),
     );
     if (day == null) return const SizedBox.shrink();
+    // The rows get callbacks bound here: a dragged row is drawn in the
+    // overlay, above the provider, so its own context can't read the cubit.
     return _DayList(
       day: day,
       toggle: toggle,
+      onOpen: (clientId) {
+        final cubit = context.read<TodayCubit>();
+        openClientCard(context, clientId, onUndo: () => cubit.restoreClient(clientId));
+      },
+      onNoShow: (appointmentId) => context.read<TodayCubit>().markNoShow(appointmentId),
       onReorder: (from, to) =>
           context.read<TodayCubit>().moveStop(day.stops[from].appointmentId, to),
       onOptimise: () => context.read<TodayCubit>().optimise(),
@@ -31,6 +39,8 @@ class const TodayDayView({super.key, required final Widget toggle}) extends Stat
 class const _DayList({
   required final TodayDayViewModel day,
   required final Widget toggle,
+  required final ValueChanged<String> onOpen,
+  required final ValueChanged<String> onNoShow,
   required final ReorderCallback onReorder,
   required final VoidCallback onOptimise,
 }) extends StatelessWidget {
@@ -60,8 +70,19 @@ class const _DayList({
         final stop = day.stops[index];
         final key = ValueKey(stop.appointmentId);
         return stop.appointmentId == next?.appointmentId
-            ? TodayNextStopCard(key: key, index: index, stop: stop)
-            : TodayStopRow(key: key, index: index, stop: stop);
+            ? TodayNextStopCard(
+                key: key,
+                index: index,
+                stop: stop,
+                onOpen: () => onOpen(stop.clientId),
+                onNoShow: () => onNoShow(stop.appointmentId),
+              )
+            : TodayStopRow(
+                key: key,
+                index: index,
+                stop: stop,
+                onOpen: () => onOpen(stop.clientId),
+              );
       },
     );
   }

@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta/pages/today/widgets/today_drag_handle.dart';
-import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -12,6 +10,7 @@ class const TodayStopRow({
   super.key,
   required final int index,
   required final TodayStopViewModel stop,
+  required final VoidCallback onOpen,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -56,14 +55,7 @@ class const TodayStopRow({
         children: [
           Expanded(
             child: InkWell(
-              onTap: () {
-                final cubit = context.read<TodayCubit>();
-                openClientCard(
-                  context,
-                  stop.clientId,
-                  onUndo: () => cubit.restoreClient(stop.clientId),
-                );
-              },
+              onTap: onOpen,
               child: ConstrainedBox(
                 // A minimum, so the row grows with large text.
                 constraints: const BoxConstraints(minHeight: 64),
