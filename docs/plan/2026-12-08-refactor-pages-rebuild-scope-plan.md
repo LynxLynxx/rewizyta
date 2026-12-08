@@ -185,7 +185,8 @@ Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.
 - `widgets/today_day_view.dart`: `TodayDayView` selects
   `days.elementAtOrNull(selected)` (Equatable: fires only when the shown day
   changes). Renders `ReorderableListView.builder` over `day.stops`
-  (`buildDefaultDragHandles: false`, `onReorderItem` through
+  (a long press drags, through `ReorderableDelayedDragStartListener` on each
+  row and on the next-stop card's text only; `onReorderItem` through
   `context.read`), with `header: _DayHeader` (subtitle, the toggle child,
   `const TodayStrip()`, `const TodayOverdueBanner()`, the all-done line) and
   the footer (empty state or "Ułóż trasę"). It binds the rows' callbacks
@@ -202,8 +203,7 @@ Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.
 - `widgets/today_overdue_banner.dart`: selects `overdueUnbooked`;
   `SizedBox.shrink()` at zero.
 - `widgets/today_next_stop_card.dart`, `widgets/today_stop_row.dart`: take a
-  `TodayStopViewModel`, the index and callbacks, and never read the cubit;
-  the shared `_DragHandle` becomes `widgets/today_drag_handle.dart`.
+  `TodayStopViewModel` and callbacks, and never read the cubit.
 - `widgets/today_week_view.dart`: `TodayWeekView` selects `days.length` and
   renders `ListView.builder` (the toggle child first), each
   `_WeekCard(index)` selecting `days.elementAtOrNull(index)` (null renders

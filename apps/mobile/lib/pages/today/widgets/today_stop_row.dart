@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/pages/today/widgets/today_drag_handle.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -8,7 +7,6 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 /// tag, or on a planned stop the km from the one before.
 class const TodayStopRow({
   super.key,
-  required final int index,
   required final TodayStopViewModel stop,
   required final VoidCallback onOpen,
 }) extends StatelessWidget {
@@ -47,66 +45,58 @@ class const TodayStopRow({
     // so they move under the text lines.
     final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return BottomHairline(
-      // The handle sits outside the tap target, so touching it never opens Klient.
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: onOpen,
-              child: ConstrainedBox(
-                // A minimum, so the row grows with large text.
-                constraints: const BoxConstraints(minHeight: 64),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm,
+      child: InkWell(
+        onTap: onOpen,
+        child: ConstrainedBox(
+          // A minimum, so the row grows with large text.
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 50),
+                  child: Text(
+                    formatTime(stop.startsAt),
+                    style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
                   ),
-                  child: Row(
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 50),
-                        child: Text(
-                          formatTime(stop.startsAt),
-                          style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
+                      Text(
+                        stop.name,
+                        style: context.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              stop.name,
-                              style: context.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (subtitle != null)
-                              Text(
-                                subtitle,
-                                style: context.textTheme.bodySmall?.copyWith(
-                                  color: context.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            if (trailing != null && stacked) ...[
-                              const SizedBox(height: AppSpacing.xs),
-                              trailing,
-                            ],
-                          ],
+                      if (subtitle != null)
+                        Text(
+                          subtitle,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      if (trailing != null && !stacked) ...[
-                        const SizedBox(width: AppSpacing.sm),
+                      if (trailing != null && stacked) ...[
+                        const SizedBox(height: AppSpacing.xs),
                         trailing,
                       ],
                     ],
                   ),
                 ),
-              ),
+                if (trailing != null && !stacked) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  trailing,
+                ],
+              ],
             ),
           ),
-          TodayDragHandle(index: index),
-        ],
+        ),
       ),
     );
   }
