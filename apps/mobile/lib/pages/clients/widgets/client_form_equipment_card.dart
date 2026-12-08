@@ -57,8 +57,7 @@ class const _Card({
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    // The state's rule for which types a row's chips offer.
-    final chips = ClientFormState(serviceTypes: serviceTypes).serviceTypesFor(row);
+    final chips = ClientFormState.offeredServiceTypes(serviceTypes, row);
     return Card(
       // Off, or the row's texts merge into one node, read apart from its chips.
       semanticContainer: false,
