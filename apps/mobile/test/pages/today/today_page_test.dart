@@ -777,6 +777,33 @@ void main() {
     });
   });
 
+  testWidgets('a week emptied under mounted chips and cards does not throw', (tester) async {
+    final states = StreamController<TodayState>.broadcast();
+    addTearDown(states.close);
+    final week = TodayState(
+      days: [
+        busyDay,
+        day(const [], on: tomorrow),
+      ],
+      isLoading: false,
+    );
+    whenListen(cubit, states.stream, initialState: week);
+    await tester.pumpApp(subject());
+
+    for (final view in ['Dzień', 'Tydzień']) {
+      states.add(week);
+      await tester.pump();
+      await tester.tap(find.text(view));
+      await tester.pump();
+      // What `refreshDay` emits after midnight.
+      states.add(const TodayState());
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    }
+  });
+
   testWidgets('a resume asks the cubit to check the date', (tester) async {
     showing([busyDay]);
 
