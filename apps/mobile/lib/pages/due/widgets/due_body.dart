@@ -1,10 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/due/widgets/due_row.dart';
-import 'package:rewizyta/pages/due/widgets/due_section_label.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+const _sectionPadding = EdgeInsets.fromLTRB(
+  AppSpacing.md,
+  AppSpacing.lg,
+  AppSpacing.md,
+  AppSpacing.sm,
+);
 
 /// The spinner, the empty message or the two groups. It renders the whole
 /// state, and `DueCubit` builds both lists fresh per emit, so there is nothing
@@ -54,7 +60,7 @@ class const _DueGroups({
         ])
           if (items.isNotEmpty) ...[
             SliverToBoxAdapter(
-              child: DueSectionLabel(text: label, color: color),
+              child: SectionLabel(text: label, color: color, padding: _sectionPadding),
             ),
             SliverList.builder(
               itemCount: items.length,

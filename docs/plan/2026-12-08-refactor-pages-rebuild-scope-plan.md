@@ -292,16 +292,16 @@ Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.
   whose body is `const DueBody()`.
 - `widgets/due_body.dart`: a `BlocBuilder` is right here (the body renders
   the whole state); a `CustomScrollView` with the count, a section label and
-  a `SliverList.builder` per group. `widgets/due_row.dart` and
-  `widgets/due_section_label.dart` are parameter widgets.
+  a `SliverList.builder` per group. `widgets/due_row.dart` is a
+  parameter widget; the section labels are the package's `SectionLabel`.
 - `catalog_page.dart`: `CatalogPage`; `CatalogView` with `handleSignal`,
   `_addTrade` and a `Scaffold` whose body is `const CatalogBody()`.
 - `widgets/catalog_body.dart`: a `BlocBuilder` (the body renders the whole
   state, and `CatalogCubit` builds `trades` fresh per emit); the
   `ListView(children:)` may stay, as a catalogue is a fixed handful of rows;
   a `CustomScrollView` with a `SliverMainAxisGroup` per trade is the
-  optional upgrade. `widgets/service_type_row.dart`, `widgets/trade_label.dart`
-  and `widgets/trade_sheet.dart` (the stateful "Nowa branża" sheet) move out.
+  optional upgrade. `widgets/service_type_row.dart` and
+  `widgets/trade_sheet.dart` (the stateful "Nowa branża" sheet) move out.
 - `restore_page.dart`: the `context.watch` becomes selectors on the sealed
   state's facts (a record out of the pattern match), the rest unchanged.
 

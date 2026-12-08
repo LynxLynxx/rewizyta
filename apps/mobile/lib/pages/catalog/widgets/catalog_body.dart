@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
 import 'package:rewizyta/pages/catalog/widgets/service_type_row.dart';
-import 'package:rewizyta/pages/catalog/widgets/trade_label.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
@@ -51,7 +50,16 @@ class const _CatalogList({
         // Flat, so each label, row and button is its own node for screen
         // readers (and Maestro), as on the due list.
         for (final trade in trades) ...[
-          TradeLabel(name: trade.localizedName(l10n)),
+          SectionLabel(
+            text: trade.localizedName(l10n),
+            color: context.appColors.accentText,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
+          ),
           for (final type in trade.serviceTypes)
             ServiceTypeRow(key: ValueKey(type.id), tradeId: trade.id, type: type),
           Padding(
