@@ -104,7 +104,8 @@ Dependencies point strictly down; the pubspecs enforce most of it and
 `tool/check_layering.sh` (`melos run layering`) catches the transitive cases.
 
 ```
-apps/mobile                 bootstrap, AppConfig, Dependencies (DI), router, pages, theme, handlers
+apps/mobile                 bootstrap, AppConfig, Dependencies (DI), router, pages, handlers
+   ├─► rewizyta_widgets     theme and the widgets two or more screens use (over view_models only)
    ├─► rewizyta_blocs       cubits + states, side-channel mixins, AppBlocObserver
    │      ├─► rewizyta_services      ClientsService…, observers, sync managers,
    │      │      │                   AnalyticsService / ReportingService / PushNotificationsService
@@ -122,7 +123,8 @@ apps/mobile                 bootstrap, AppConfig, Dependencies (DI), router, pag
 | services | validation, ids and timestamps, orchestration across repositories, shared state (observers), sync managers, adapter interfaces | Flutter types, presentation formatting |
 | blocs | one state class per screen, cubit methods as the screen's API, domain → view model mapping, error wrapping | widgets, direct data access |
 | view_models | UI-shaped data, presentation enums, formatters (dates, phones, plurals), `LocalizedException` | business logic |
-| app | pages, widgets, routing, theme, DI wiring, vendor SDK integrations | business logic, direct service calls from widgets |
+| widgets | the theme and the widgets two or more screens use | cubits, services, repositories |
+| app | pages, routing, DI wiring, vendor SDK integrations | business logic, direct service calls from widgets |
 
 The first vertical slice (`Client`) exists in every layer and is the template
 for the rest: `packages/rewizyta_models/lib/src/client/`,

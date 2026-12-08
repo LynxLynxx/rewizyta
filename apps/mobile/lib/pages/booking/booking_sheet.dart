@@ -1,27 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// "Umów termin": a bottom sheet, not a route (`docs/APP_FLOW.md`,
 /// "Navigation"). Picks a day of the coming week and a free hour; a client
 /// with a booking moves it here or cancels it.
 class const BookingSheet({super.key, required final String clientId}) extends StatelessWidget {
-  /// On the root navigator, so the sheet covers the tab bar when a screen
-  /// inside a tab opens it.
   static Future<void> show(BuildContext context, {required String clientId}) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      builder: (context) => BookingSheet(clientId: clientId),
-    );
+    return showAppSheet<void>(context, builder: (context) => BookingSheet(clientId: clientId));
   }
 
   @override
@@ -88,13 +79,7 @@ class const _Form({required final BookingState state}) extends StatelessWidget {
           Text(title, style: context.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.md),
           if (state.proposals.isNotEmpty) ...[
-            Text(
-              l10n.bookingProposals.toUpperCase(),
-              style: context.textTheme.labelMedium?.copyWith(
-                color: context.appColors.accentText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            SectionLabel(text: l10n.bookingProposals, color: context.appColors.accentText),
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,

@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
 import 'package:rewizyta/common/launch_external.dart';
@@ -12,6 +10,7 @@ import 'package:rewizyta/router/routes/routing/due_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Dziś: the start screen, the selected day's stops in route order.
 class const TodayPage({super.key}) extends StatelessWidget {
@@ -342,13 +341,7 @@ class const _NextStopCard({
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      l10n.todayNextStop.toUpperCase(),
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: context.appColors.accentText,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    SectionLabel(text: l10n.todayNextStop, color: context.appColors.accentText),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       formatTime(stop.startsAt),
@@ -436,21 +429,10 @@ class const _StopRow({
     };
     final legLabel = stop.legLabel(l10n);
     final trailing = switch (tag) {
-      (final text, final background, final foreground) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(AppRadius.tag),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-          child: Text(
-            text,
-            style: context.textTheme.labelMedium?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
+      (final text, final background, final foreground) => StatusTag(
+        label: text,
+        background: background,
+        foreground: foreground,
       ),
       null when legLabel != null => Text(
         legLabel,
@@ -651,18 +633,11 @@ class const _WeekCard({
 class const _Empty({required final String text}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        children: [
-          Text(text, style: context.textTheme.bodyLarge, textAlign: TextAlign.center),
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton(
-            onPressed: () => const DueRoute().go(context),
-            child: Text(l10n.todayOpenDue),
-          ),
-        ],
+    return EmptyMessage(
+      text: text,
+      action: OutlinedButton(
+        onPressed: () => const DueRoute().go(context),
+        child: Text(context.l10n.todayOpenDue),
       ),
     );
   }

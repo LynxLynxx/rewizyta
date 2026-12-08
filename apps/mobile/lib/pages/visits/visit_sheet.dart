@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
-import 'package:rewizyta/common/widgets/labeled_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// "Zapisz wizytę": a bottom sheet, not a route (`docs/APP_FLOW.md`,
 /// "Navigation"). With a [visitId] it edits that visit from the history and
@@ -19,19 +17,15 @@ class const VisitSheet({
   final String? appointmentId,
 }) extends StatelessWidget {
   /// Completes with `true` after a delete, so the caller, whose cubit outlives
-  /// the sheet, can offer the undo. On the root navigator, so the sheet covers
-  /// the tab bar when a screen inside a tab opens it.
+  /// the sheet, can offer the undo.
   static Future<bool?> show(
     BuildContext context, {
     required String clientId,
     String? visitId,
     String? appointmentId,
   }) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
+    return showAppSheet<bool>(
+      context,
       builder: (context) =>
           VisitSheet(clientId: clientId, visitId: visitId, appointmentId: appointmentId),
     );
@@ -185,26 +179,13 @@ class const _Form({required final VisitFormState state}) extends StatelessWidget
 class const _NextDue({required final String date}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final style = context.textTheme.bodyMedium?.copyWith(color: colors.soonForeground);
     return MergeSemantics(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.soonBackground,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(context.l10n.clientFormNextDue, style: style),
-              Text(
-                date,
-                style: style?.copyWith(fontFamily: AppFonts.mono, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
+      child: NextDueBox(
+        child: LabelValueRow(
+          label: context.l10n.clientFormNextDue,
+          value: date,
+          style: context.textTheme.bodyMedium?.copyWith(color: context.appColors.soonForeground),
+          valueWeight: FontWeight.w600,
         ),
       ),
     );

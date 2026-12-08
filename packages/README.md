@@ -12,6 +12,7 @@ down only; `melos run layering` fails on an upward import.
 | `rewizyta_services` | services, observers, sync managers, adapter interfaces | models, repositories, shared |
 | `rewizyta_view_models` | view models, formatters, `LocalizedException` | models, localization |
 | `rewizyta_blocs` | cubits, states, side-channel mixins, `AppBlocObserver` | models, services, view_models, shared |
+| `rewizyta_widgets` | the theme and the widgets two or more screens use (Flutter) | view_models, localization |
 
 Every package has `lib/<name>.dart` as its only public file and `lib/src/<feature>/`
 for the code, an `analysis_options.yaml` that includes the root one, and a

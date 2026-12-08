@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
-import 'package:rewizyta/common/widgets/labeled_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// A service type's name, cycle, default price and archive, or a new one under
 /// [tradeId]. A bottom sheet over the tab bar.
@@ -22,11 +20,8 @@ class const ServiceTypeSheet({
     required String tradeId,
     ServiceTypeViewModel? type,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
+    return showAppSheet<void>(
+      context,
       builder: (context) => ServiceTypeSheet(tradeId: tradeId, type: type),
     );
   }

@@ -1,14 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
 import 'package:rewizyta/common/launch_external.dart';
-import 'package:rewizyta/common/widgets/back_link.dart';
-import 'package:rewizyta/common/widgets/booking_tag.dart';
-import 'package:rewizyta/common/widgets/due_status_tag.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
@@ -16,6 +11,7 @@ import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The client card. Pops with `true` after a delete, so the screen that
 /// pushed it can offer the undo.
@@ -168,19 +164,13 @@ class const _ClientCard({required final ClientDetailViewModel client}) extends S
         ],
         if (client.equipment.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            context.l10n.clientEquipment.toUpperCase(),
-            style: textTheme.labelMedium?.copyWith(color: muted),
-          ),
+          SectionLabel(text: context.l10n.clientEquipment, color: muted),
           const SizedBox(height: AppSpacing.sm),
           for (final item in client.equipment) _EquipmentCard(equipment: item),
         ],
         if (client.note != null) ...[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            context.l10n.clientNote.toUpperCase(),
-            style: textTheme.labelMedium?.copyWith(color: muted),
-          ),
+          SectionLabel(text: context.l10n.clientNote, color: muted),
           const SizedBox(height: AppSpacing.sm),
           Card(
             child: Padding(
@@ -190,10 +180,7 @@ class const _ClientCard({required final ClientDetailViewModel client}) extends S
           ),
         ],
         const SizedBox(height: AppSpacing.md),
-        Text(
-          context.l10n.clientHistory.toUpperCase(),
-          style: textTheme.labelMedium?.copyWith(color: muted),
-        ),
+        SectionLabel(text: context.l10n.clientHistory, color: muted),
         const SizedBox(height: AppSpacing.sm),
         if (client.history.isEmpty)
           Text(
@@ -330,16 +317,9 @@ class const _DateRow({required final String label, required final String date})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final style = context.textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: style),
-          Text(date, style: style?.copyWith(fontFamily: AppFonts.mono)),
-        ],
-      ),
+      child: LabelValueRow(label: label, value: date, style: context.textTheme.bodyMedium),
     );
   }
 }

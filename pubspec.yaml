@@ -24,6 +24,7 @@ workspace:
   - packages/rewizyta_services
   - packages/rewizyta_shared
   - packages/rewizyta_view_models
+  - packages/rewizyta_widgets
 
 dev_dependencies:
   # Melos looks for itself here to recognise the workspace root.

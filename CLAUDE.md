@@ -13,12 +13,13 @@ when you change the thing they describe.
 
 | Path | What | Toolchain |
 |---|---|---|
-| `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages, theme. | Flutter 3.50 / Dart 3.14, flutter_bloc, go_router, drift_flutter, supabase_flutter |
+| `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages. | Flutter 3.50 / Dart 3.14, flutter_bloc, go_router, drift_flutter, supabase_flutter |
 | `packages/rewizyta_models` | Domain: Equatable entities, typed exceptions, pure rules (`nextDue`). Pure Dart; depends only on the `shared` leaf (`Optional`). | equatable |
 | `packages/rewizyta_repositories` | Data: drift `AppDatabase`, tables, DTOs, repository interfaces + impls, outbox. Pure Dart. | drift, json_serializable |
 | `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push, contacts and geocoding. Pure Dart. | equatable, uuid |
 | `packages/rewizyta_blocs` | Cubits + Equatable states, error/signal side-channel mixins, `AppBlocObserver`. Re-exports flutter_bloc. | flutter_bloc, bloc_test |
 | `packages/rewizyta_view_models` | What widgets render: view models, presentation enums, formatters, `LocalizedException`. | equatable, intl |
+| `packages/rewizyta_widgets` | Shared UI: the app theme and every widget two or more screens use. | flutter, material_ui |
 | `packages/rewizyta_localization` | `app_pl.arb` and the generated `AppLocalizations`; `context.l10n`. | gen-l10n |
 | `packages/rewizyta_shared` | `DependencyProvider` (get_it wrapper), `Optional`. Leaf, pure Dart. | get_it |
 | `apps/website` | The app's public website, not a web version of the app. Until launch the waitlist (sign-up form, promo code, `/potwierdz/`, `/wypisz/`, privacy); from launch the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms). | Jaspr 0.23, static mode, jaspr_router, own lockfile |
@@ -101,7 +102,8 @@ format → analyze matters; `melos run check` does it right.
    `purge_deleted()` (a row 30 days after its `deleted_at`, a reminder 12 months
    after its `send_at`, each leaving a tombstone) and by account deletion.
 10. **Layers point down, never up.** `app → blocs → services → repositories →
-    models`; `view_models` beside `blocs`; `shared` and `localization` are
+    models`; `view_models` beside `blocs`; `widgets` sits under the app, over
+    `view_models`, and never reaches `blocs`; `shared` and `localization` are
     leaves. A cubit never imports a repository; only `dependencies.dart` in
     the app may. `melos run layering` fails otherwise.
 11. **EU first.** Every hosted service we add must offer EU data residency or
@@ -167,9 +169,46 @@ format → analyze matters; `melos run check` does it right.
   resolve cubits only inside `BlocProvider(create: …)`; nothing deeper in the
   tree touches the locator. Per-page cubits are factories, app-wide ones lazy
   singletons.
-- **Page pattern:** `XPage` (stateless, provides the cubit) + `XView`
-  (renders, mixes in the handlers, `@visibleForTesting`). Widget tests pump
-  `XView` with a `MockCubit` through `test/helpers/pump_app.dart`.
+- **Page pattern:** `pages/<feature>/<feature>_page.dart` holds `XPage`
+  (stateless, provides the cubit) and `XView` (`@visibleForTesting`, mixes in
+  the handlers, builds the `Scaffold`) and nothing else. Every widget that
+  reads the cubit is its own file under `pages/<feature>/widgets/`: a public
+  widget holding the one `BlocSelector` / `context.select`, and a private `_X`
+  that renders from parameters and never sees the cubit (Catalyst Voices'
+  ADR 0010); a trivial widget of two children or fewer may skip the split.
+  A page file past about 300 lines, or a widget file past about 150, is
+  split. A widget two screens use moves to `packages/rewizyta_widgets` the
+  day the second caller appears: widgets there take view models and callbacks
+  and never import a cubit, a service or a repository. Widget tests pump
+  `XView` with a `MockCubit` through `test/helpers/pump_app.dart`; they are
+  the contract a refactor keeps.
+- **Rebuild scope:** `BlocProvider` high, builders low. The `Scaffold`, app
+  bar and bottom bar are never inside a builder; no `context.watch` and no
+  bare `BlocBuilder` above a leaf (`BlocBuilder(buildWhen:)` when a widget
+  really renders most of the state). Select a scalar, an Equatable view model
+  or a record of two to four of those; never a list the state builds per emit
+  (`TodayState.days`) or a getter that builds one (`visibleItems`,
+  `serviceTypesFor`): select the item with `days.elementAtOrNull(index)`,
+  never `days[index]` (a selector runs against the new state for every
+  mounted widget before any parent rebuilds, so a shorter list throws), or
+  select the fields the getter reads. `context.read` only in callbacks and
+  for a text field's one-time `initialValue`, which a version key resets. In
+  a form every field selects its own error or flag and the submit button its
+  own `canSave`, so a keystroke never rebuilds the form. View chrome (the
+  Dzień / Tydzień toggle) is state of a stateful leaf under the body, never
+  of the view that owns the `Scaffold`. A widget passed down as a `child` is
+  built once by its owner.
+- **Lists are lazy:** `ListView.builder` / `.separated` or slivers for any
+  list that grows (clients, due rows, a visit history), rows keyed
+  `ValueKey(id)`; a horizontal strip of chips is the package's `ChipStrip`.
+  Never a `SingleChildScrollView` with a `Row` or `Column` of items: it lays
+  out all of them. `ListView(children: [for …])` constructs every row widget
+  up front and builds them lazily, so it is for a fixed handful only. A
+  `SingleChildScrollView` is only for a form that must scroll under the
+  keyboard. A row takes its view model and callbacks, never the state.
+  `const` constructors and literals everywhere; no `Widget _buildX()`
+  methods. See `docs/plan/2026-12-08-refactor-pages-rebuild-scope-plan.md`
+  for the refactor that brings the existing pages here.
 - **go_router** with typed routes (`go_router_builder`), the Bodyspace /
   Catalyst Voices layout under `apps/mobile/lib/router/`: one
   `routes/routing/<feature>_route.dart` per feature (its `GoRouteData` classes),
@@ -177,7 +216,7 @@ format → analyze matters; `melos run check` does it right.
   `app_router_factory.dart` building the `GoRouter`, called from `bootstrap`.
   Screens navigate with `ClientDetailRoute(id: id).push<bool>(context)`, never a
   path string.
-- **Theming**: Material 3 from a seed colour, semantic colours (overdue, due
+- **Theming** (`packages/rewizyta_widgets/lib/src/theme/`): Material 3 from a seed colour, semantic colours (overdue, due
   soon, booked) in the `AppColors` `ThemeExtension`, `AppSpacing` constants.
   No `Colors.*` literals in widgets; read `context.appColors` / `context.colorScheme`.
 - **Lints: `leancode_lint`** (LeanCode, Warsaw) through the root

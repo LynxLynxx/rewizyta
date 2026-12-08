@@ -47,6 +47,11 @@ reviews:
         literals (use context.appColors / context.colorScheme). Pages resolve
         cubits only inside BlocProvider.create. Nothing in the UI waits on the
         network.
+    - path: "packages/rewizyta_widgets/lib/**"
+      instructions: >-
+        No hardcoded user-facing strings (use context.l10n) and no Colors.*
+        literals (use context.appColors / context.colorScheme). Widgets take
+        view models and callbacks, never a cubit, a service or a repository.
     - path: "packages/rewizyta_localization/lib/l10n/*.arb"
       instructions: >-
         Values are Polish on purpose; do not suggest translating them. Keys are

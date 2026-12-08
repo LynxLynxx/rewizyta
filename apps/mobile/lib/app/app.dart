@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Use this, not `AppLocalizations.localizationsDelegates`: on Flutter 3.50
 /// gen-l10n still emits flutter_localizations' Material and Cupertino

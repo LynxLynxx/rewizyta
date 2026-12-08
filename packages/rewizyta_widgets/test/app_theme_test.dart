@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 void main() {
   group('AppTheme.light', () {

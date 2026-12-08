@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/launch_external.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The link that hands [address] to the maps app: on Android a `geo:` query,
 /// which lets the technician pick Google Maps, Waze or another app; on iOS
@@ -22,15 +21,8 @@ Uri mapsUri(String address, TargetPlatform platform) {
 /// client's one-line address (`ul. Polna 3, 37-100 Łańcut`). No cubit: it
 /// has no state, only the two hand-offs.
 class const DirectionsSheet({super.key, required final String address}) extends StatelessWidget {
-  /// On the root navigator, so the sheet covers the tab bar.
   static Future<void> show(BuildContext context, {required String address}) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      builder: (context) => DirectionsSheet(address: address),
-    );
+    return showAppSheet<void>(context, builder: (context) => DirectionsSheet(address: address));
   }
 
   @override
