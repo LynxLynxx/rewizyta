@@ -178,10 +178,10 @@ Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.
   (`buildDefaultDragHandles: false`, `onReorderItem` through
   `context.read`), with `header: _DayHeader` (subtitle, the toggle child,
   `const TodayStrip()`, `const TodayOverdueBanner()`, the all-done line) and
-  the footer (empty state or "Ułóż trasę"). Rows and the card call
-  `context.read<TodayCubit>()` in their own handlers and open the client card
-  with `openClientCard(context, id, onUndo: () => cubit.restoreClient(id))`,
-  so no callback is threaded from the view.
+  the footer (empty state or "Ułóż trasę"). It binds the rows' callbacks
+  (open the client card with `openClientCard`, "Nie było klienta"): a dragged
+  row is drawn in the Navigator's overlay, above the `BlocProvider`, so a row
+  that read the cubit from its own context would throw there.
 - `widgets/today_strip.dart`: `TodayStrip` selects `days.length` and renders
   the package's `ChipStrip`, its `prototypeLabel` being the chip's label with
   blank texts; each item is `_StripChip(index)` selecting
@@ -192,8 +192,8 @@ Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.
 - `widgets/today_overdue_banner.dart`: selects `overdueUnbooked`;
   `SizedBox.shrink()` at zero.
 - `widgets/today_next_stop_card.dart`, `widgets/today_stop_row.dart`: take a
-  `TodayStopViewModel` and the index; the shared `_DragHandle` becomes
-  `widgets/today_drag_handle.dart`.
+  `TodayStopViewModel`, the index and callbacks, and never read the cubit;
+  the shared `_DragHandle` becomes `widgets/today_drag_handle.dart`.
 - `widgets/today_week_view.dart`: `TodayWeekView` selects `days.length` and
   renders `ListView.builder` (the toggle child first), each
   `_WeekCard(index)` selecting `days.elementAtOrNull(index)` (null renders

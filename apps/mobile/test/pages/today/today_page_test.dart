@@ -551,6 +551,25 @@ void main() {
       verifyNever(() => cubit.moveStop(any(), any()));
     });
 
+    testWidgets('a second finger on the held row still opens the client', (tester) async {
+      showing([threeTomorrow]);
+
+      await pumpRouted(tester);
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byIcon(Icons.drag_handle).first),
+      );
+      await tester.pump();
+      await drag.moveBy(const Offset(0, 30));
+      await tester.pump();
+      // The held row is now the proxy in the overlay.
+      await tester.tap(find.text('Klient 1'), pointer: 7);
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('card c1'), findsOneWidget);
+    });
+
     testWidgets('touching a handle does not open the client', (tester) async {
       showing([threeTomorrow]);
 
@@ -775,6 +794,33 @@ void main() {
       await tester.scrollUntilVisible(find.text('Klient x6 · Nysa'), 200, scrollable: week);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('a week emptied under mounted chips and cards does not throw', (tester) async {
+    final states = StreamController<TodayState>.broadcast();
+    addTearDown(states.close);
+    final week = TodayState(
+      days: [
+        busyDay,
+        day(const [], on: tomorrow),
+      ],
+      isLoading: false,
+    );
+    whenListen(cubit, states.stream, initialState: week);
+    await tester.pumpApp(subject());
+
+    for (final view in ['Dzień', 'Tydzień']) {
+      states.add(week);
+      await tester.pump();
+      await tester.tap(find.text(view));
+      await tester.pump();
+      // What `refreshDay` emits after midnight.
+      states.add(const TodayState());
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    }
   });
 
   testWidgets('a resume asks the cubit to check the date', (tester) async {
