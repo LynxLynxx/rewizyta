@@ -22,14 +22,14 @@ class Reminders() extends Table with SyncedColumns {
   TextColumn get equipmentId => text().nullable().references(
     EquipmentTable,
     #id,
-    // A purge rewrites the pending entry: SyncRepositoryImpl._settleOutbox.
+    // A purge rewrites the pending entry: SyncPurge._settleOutbox.
     onDelete: KeyAction.setNull,
     initiallyDeferred: true,
   )();
   TextColumn get appointmentId => text().nullable().references(
     Appointments,
     #id,
-    // A purge rewrites the pending entry: SyncRepositoryImpl._settleOutbox.
+    // A purge rewrites the pending entry: SyncPurge._settleOutbox.
     onDelete: KeyAction.setNull,
     initiallyDeferred: true,
   )();
