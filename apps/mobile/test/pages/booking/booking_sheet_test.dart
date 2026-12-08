@@ -217,4 +217,31 @@ void main() {
     expect(find.byType(BookingSheetView), findsNothing);
     expect(find.text('Odwołano wizytę.'), findsOneWidget);
   });
+
+  testWidgets('shorter lists emitted under mounted chips do not throw', (tester) async {
+    final states = StreamController<BookingState>.broadcast();
+    addTearDown(states.close);
+    whenListen(
+      cubit,
+      states.stream,
+      initialState: BookingState(
+        isLoading: false,
+        days: days,
+        slots: [nine, ten],
+        proposals: [BookingProposalViewModel(date: DateTime(2026, 10, 2), km: 2)],
+      ),
+    );
+    await tester.pumpApp(subject());
+
+    states.add(BookingState(isLoading: false, days: [days.first], slots: [nine]));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+
+    states.add(const BookingState(isLoading: false));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(ActionChip), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

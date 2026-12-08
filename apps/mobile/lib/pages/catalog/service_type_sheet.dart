@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/pages/catalog/widgets/service_type_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -59,83 +59,22 @@ class _ServiceTypeSheetViewState()
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    ServiceTypeFormCubit cubit() => context.read<ServiceTypeFormCubit>();
-    final state = context.watch<ServiceTypeFormCubit>().state;
-    final mono = context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono);
     return Padding(
       // Lifts the sheet above the keyboard.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-        ),
+      child: const SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              state.isEditing ? l10n.catalogEditServiceType : l10n.catalogNewServiceType,
-              style: context.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            LabeledField(
-              label: l10n.catalogName,
-              child: TextFormField(
-                initialValue: state.name,
-                onChanged: (value) => cubit().update(name: value),
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  hintText: state.template?.localizedName(l10n) ?? l10n.catalogNewServiceTypeHint,
-                ),
-              ),
-            ),
-            LabeledField(
-              label: l10n.catalogCycleLabel,
-              child: TextFormField(
-                initialValue: state.cycle,
-                onChanged: (value) => cubit().update(cycle: value),
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.next,
-                style: mono,
-                decoration: InputDecoration(
-                  helperText: l10n.catalogCycleHelper,
-                  helperMaxLines: 2,
-                  errorText: state.isCycleInvalid
-                      ? l10n.catalogCycleInvalid(ServiceType.maxCycleMonths)
-                      : null,
-                ),
-              ),
-            ),
-            LabeledField(
-              label: l10n.catalogPrice,
-              child: TextFormField(
-                initialValue: state.price,
-                onChanged: (value) => cubit().update(price: value),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: mono,
-                decoration: InputDecoration(
-                  hintText: l10n.visitPriceHint,
-                  errorText: state.isPriceInvalid ? l10n.visitPriceInvalid : null,
-                ),
-              ),
-            ),
-            if (state.isEditing)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.catalogArchive),
-                subtitle: Text(l10n.catalogArchiveHint),
-                value: state.isArchived,
-                onChanged: (value) => cubit().update(isArchived: value),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              onPressed: state.canSave ? cubit().save : null,
-              child: Text(l10n.catalogSave),
-            ),
+            ServiceTypeFormTitle(),
+            SizedBox(height: AppSpacing.md),
+            ServiceTypeNameField(),
+            ServiceTypeCycleField(),
+            ServiceTypePriceField(),
+            ServiceTypeArchiveSwitch(),
+            SizedBox(height: AppSpacing.md),
+            ServiceTypeSaveButton(),
           ],
         ),
       ),
