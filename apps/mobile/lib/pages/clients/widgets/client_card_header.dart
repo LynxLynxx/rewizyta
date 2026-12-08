@@ -1,0 +1,87 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/common/launch_external.dart';
+import 'package:rewizyta/pages/booking/booking_sheet.dart';
+import 'package:rewizyta/pages/directions/directions_sheet.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+/// The top of the client card, as a sliver: who and where, the actions and
+/// the status tags. A list, so each line stays its own semantics node.
+class const SliverClientCardHeader({super.key, required final ClientDetailViewModel client})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = context.textTheme;
+    final address = client.addressLabel;
+    return SliverList.list(
+      children: [
+        Text(client.name, style: textTheme.headlineMedium),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          client.addressLabel ?? context.l10n.clientNoAddress,
+          style: textTheme.bodyMedium?.copyWith(color: context.appColors.text2),
+        ),
+        if (client.phoneLabel != null)
+          Text(
+            client.phoneLabel!,
+            style: textTheme.bodyMedium?.copyWith(
+              fontFamily: AppFonts.mono,
+              color: context.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (client.phone != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => launchExternal(context, Uri(scheme: 'tel', path: client.phone)),
+                  icon: const Icon(Icons.call_outlined),
+                  label: Text(context.l10n.clientCall),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => launchExternal(context, Uri(scheme: 'sms', path: client.phone)),
+                  icon: const Icon(Icons.sms_outlined),
+                  label: Text(context.l10n.clientSms),
+                ),
+              ),
+            ],
+          ),
+        ],
+        // Its own row: a third button beside Zadzwoń and SMS wraps their
+        // labels on a phone.
+        if (address != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: () => DirectionsSheet.show(context, address: address),
+            icon: const Icon(Icons.directions_outlined),
+            label: Text(context.l10n.directions),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton.icon(
+          onPressed: () => BookingSheet.show(context, clientId: client.id),
+          icon: const Icon(Icons.event_outlined),
+          label: Text(
+            client.bookingAt == null ? context.l10n.bookingOpen : context.l10n.bookingChange,
+          ),
+        ),
+        if (client.status != null || client.bookingAt != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              if (client.status != null) DueStatusTag(status: client.status!),
+              if (client.bookingAt != null) BookingTag(startsAt: client.bookingAt!),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}

@@ -1,0 +1,75 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/pages/clients/client_detail_page.dart';
+import 'package:rewizyta/pages/clients/clients_page.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+
+import '../../helpers/pump_app.dart';
+
+class MockClientsCubit() extends MockCubit<ClientsState> implements ClientsCubit;
+
+class MockClientDetailCubit() extends MockCubit<ClientDetailState> implements ClientDetailCubit;
+
+/// The page tests render one state each; these check that the selectors of the
+/// list and the card follow the next one.
+void main() {
+  testWidgets('the client list follows the loaded clients and the query', (tester) async {
+    const jan = ClientListItemViewModel(id: '1', name: 'Jan', addressLabel: null);
+    const anna = ClientListItemViewModel(id: '2', name: 'Anna', addressLabel: null);
+    final states = StreamController<ClientsState>.broadcast();
+    addTearDown(states.close);
+    final cubit = MockClientsCubit();
+    when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+    whenListen(cubit, states.stream, initialState: const ClientsState());
+
+    await tester.pumpApp(
+      BlocProvider<ClientsCubit>.value(value: cubit, child: const ClientsView()),
+    );
+    states.add(const ClientsState(isLoading: false, items: [jan, anna]));
+    await tester.pump();
+
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('Jan'), findsOneWidget);
+    expect(find.text('Anna'), findsOneWidget);
+
+    states.add(const ClientsState(isLoading: false, items: [jan, anna], query: 'ann'));
+    await tester.pump();
+
+    expect(find.text('Jan'), findsNothing);
+    expect(find.text('Anna'), findsOneWidget);
+  });
+
+  testWidgets('the card, Edytuj and Zapisz wizytę appear when the client loads', (tester) async {
+    final states = StreamController<ClientDetailState>.broadcast();
+    addTearDown(states.close);
+    final cubit = MockClientDetailCubit();
+    when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+    when(() => cubit.signalStream).thenAnswer((_) => const Stream.empty());
+    whenListen(cubit, states.stream, initialState: const ClientDetailState());
+
+    await tester.pumpApp(
+      BlocProvider<ClientDetailCubit>.value(value: cubit, child: const ClientDetailView()),
+    );
+    states.add(
+      const ClientDetailState(
+        client: ClientDetailViewModel(
+          id: 'c1',
+          name: 'Jan',
+          phone: null,
+          phoneLabel: null,
+          addressLabel: null,
+          note: null,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Jan'), findsOneWidget);
+    expect(find.text('Edytuj'), findsOneWidget);
+    expect(find.text('Zapisz wizytę'), findsOneWidget);
+  });
+}
