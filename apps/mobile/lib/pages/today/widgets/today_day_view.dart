@@ -48,8 +48,10 @@ class const _DayList({
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final next = day.nextStop;
+    // A long press picks a stop up, so a swipe anywhere scrolls. Not Flutter's
+    // default listener over the whole item: on the next-stop card a slow press
+    // on a button must still act. Screen readers get the list's move actions.
     return ReorderableListView.builder(
-      // Only the handles start a drag, so a long press on a row does nothing.
       buildDefaultDragHandles: false,
       onReorderItem: onReorder,
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
@@ -77,11 +79,10 @@ class const _DayList({
                 onOpen: () => onOpen(stop.clientId),
                 onNoShow: () => onNoShow(stop.appointmentId),
               )
-            : TodayStopRow(
+            : ReorderableDelayedDragStartListener(
                 key: key,
                 index: index,
-                stop: stop,
-                onOpen: () => onOpen(stop.clientId),
+                child: TodayStopRow(stop: stop, onOpen: () => onOpen(stop.clientId)),
               );
       },
     );

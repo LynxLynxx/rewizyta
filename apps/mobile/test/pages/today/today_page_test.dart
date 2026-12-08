@@ -481,9 +481,8 @@ void main() {
 
       final tag = tester.getRect(find.text('zrobione'));
       expect(tag.left, greaterThan(tester.getRect(find.textContaining('Przegląd')).right));
-      // The row's padding and the tag's own end padding before the drag handle.
-      final handle = tester.getRect(find.byType(ReorderableDragStartListener));
-      expect(tag.right, closeTo(handle.left - AppSpacing.md - AppSpacing.sm, 1));
+      // The row's padding and the tag's own end padding before the screen edge.
+      expect(tag.right, closeTo(360 - AppSpacing.md - AppSpacing.sm, 1));
     });
 
     testWidgets('a tap opens the client, and a delete there offers Cofnij', (tester) async {
@@ -511,8 +510,8 @@ void main() {
 
     /// Presses at [from], waits [hold], then moves 50 px down in steps: past
     /// the next row's middle, short of the one after it.
-    Future<void> dragDown(WidgetTester tester, Finder from, {Duration hold = Duration.zero}) async {
-      final gesture = await tester.startGesture(tester.getCenter(from));
+    Future<void> dragDown(WidgetTester tester, Offset from, {Duration hold = Duration.zero}) async {
+      final gesture = await tester.startGesture(from);
       await tester.pump(hold);
       for (var i = 0; i < 5; i++) {
         await gesture.moveBy(const Offset(0, 10));
@@ -522,44 +521,36 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('every stop has a handle, the card included, and no long-press one', (
-      tester,
-    ) async {
-      showing([busyDay]);
-
-      await tester.pumpApp(subject());
-
-      expect(find.text('NASTĘPNA'), findsOneWidget);
-      expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
-      expect(find.byType(ReorderableDelayedDragStartListener), findsNothing);
-    });
-
-    testWidgets('a handle drag moves the stop through the cubit', (tester) async {
+    testWidgets('a long press and a drag move the stop through the cubit', (tester) async {
       showing([threeTomorrow]);
 
       await tester.pumpApp(subject());
-      await dragDown(tester, find.byIcon(Icons.drag_handle).first);
+      await dragDown(
+        tester,
+        tester.getCenter(find.text('Klient 1')),
+        hold: const Duration(seconds: 1),
+      );
 
       verify(() => cubit.moveStop('a1', 1)).called(1);
     });
 
-    testWidgets('a long press on a row does not start a drag', (tester) async {
+    testWidgets('a swipe from the right edge of a stop scrolls and never moves it', (tester) async {
       showing([threeTomorrow]);
 
       await tester.pumpApp(subject());
-      await dragDown(tester, find.text('Klient 1'), hold: const Duration(seconds: 1));
+      // Where a right thumb scrolls, and where an instant drag handle used to sit.
+      final width = tester.getSize(find.byType(TodayView)).width;
+      await dragDown(tester, Offset(width - 24, tester.getCenter(find.text('Klient 1')).dy));
 
       verifyNever(() => cubit.moveStop(any(), any()));
     });
 
-    testWidgets('a second finger on the held row still opens the client', (tester) async {
+    testWidgets('a tap on the held row, above the provider, throws nothing', (tester) async {
       showing([threeTomorrow]);
 
       await pumpRouted(tester);
-      final drag = await tester.startGesture(
-        tester.getCenter(find.byIcon(Icons.drag_handle).first),
-      );
-      await tester.pump();
+      final drag = await tester.startGesture(tester.getCenter(find.text('Klient 1')));
+      await tester.pump(const Duration(seconds: 1));
       await drag.moveBy(const Offset(0, 30));
       await tester.pump();
       // The held row is now the proxy in the overlay.
@@ -568,15 +559,56 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('card c1'), findsOneWidget);
     });
 
-    testWidgets('touching a handle does not open the client', (tester) async {
+    testWidgets('the next-stop card is dragged by its text and the space beside it', (
+      tester,
+    ) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(subject());
+      final width = tester.getSize(find.byType(TodayView)).width;
+      final label = tester.getRect(find.text('NASTĘPNA'));
+      final gesture = await tester.startGesture(Offset(width - 48, label.center.dy));
+      await tester.pump(const Duration(seconds: 1));
+      // The card is today's first stop: past the row below it.
+      for (var i = 0; i < 30; i++) {
+        await gesture.moveBy(const Offset(0, 10));
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      verify(() => cubit.moveStop('a1', 1)).called(1);
+    });
+
+    testWidgets('a slow press on a card button still presses it', (tester) async {
+      showing([busyDay]);
+      when(() => cubit.markNoShow(any())).thenAnswer((_) async {});
+
+      await tester.pumpApp(subject());
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Nie było klienta')),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      verify(() => cubit.markNoShow(any())).called(1);
+    });
+
+    testWidgets('a long press released in place neither moves the stop nor opens the client', (
+      tester,
+    ) async {
       showing([threeTomorrow]);
 
       final router = await pumpRouted(tester);
-      await tester.tap(find.byIcon(Icons.drag_handle).first);
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Klient 1')));
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.up();
       await tester.pumpAndSettle();
+
+      verifyNever(() => cubit.moveStop(any(), any()));
 
       expect(router.state.uri.path, const TodayRoute().location);
     });

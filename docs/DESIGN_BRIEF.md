@@ -199,7 +199,10 @@ self-hosts them in `apps/website/web/fonts/`).
 - Layouts survive 200% system text scale: the fixed row heights are minimums,
   not fixed heights; no clipped labels.
 - Status tags read their word; the "›" and "‹" glyphs get semantic labels.
-- Nothing depends on a swipe or a long press alone.
+- Nothing depends on a swipe or a long press alone, with one exception: moving a
+  stop on Dziś by hand is a long press, because a drag handle caught the thumb
+  that scrolls. "Ułóż trasę" orders the day without it, and screen readers get
+  move actions.
 
 ## Where the prototype and the docs disagree
 
