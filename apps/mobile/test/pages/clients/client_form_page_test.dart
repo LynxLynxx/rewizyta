@@ -9,6 +9,8 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+import '../../helpers/emit_states.dart';
+import '../../helpers/expect_field_wiring.dart';
 import '../../helpers/pump_app.dart';
 
 class MockClientFormCubit() extends MockCubit<ClientFormState> implements ClientFormCubit;
@@ -58,28 +60,72 @@ void main() {
     verify(cubit.save).called(1);
   });
 
-  testWidgets('typing updates the cubit field by field', (tester) async {
-    when(() => cubit.state).thenReturn(const ClientFormState());
+  /// Tall enough for the lazy list to build the whole form.
+  void useTallScreen(WidgetTester tester) {
+    tester.view
+      ..physicalSize = const Size(800, 2400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('each field shows its value and updates the cubit', (tester) async {
+    useTallScreen(tester);
+    when(() => cubit.state).thenReturn(
+      const ClientFormState(
+        name: 'Jan Kowalski',
+        phone: '601 234 567',
+        addressLine: 'Polna 3',
+        postalCode: '48-300',
+        town: 'Nysa',
+        note: 'Pies',
+        equipment: [
+          ClientFormEquipmentRow(
+            rowKey: 7,
+            serviceTypeId: 's1',
+            label: 'w kuchni',
+            lastVisit: '14.10.2025',
+          ),
+        ],
+      ),
+    );
 
     await tester.pumpApp(subject());
-    await tester.enterText(find.byType(TextFormField).at(0), 'Jan');
-    await tester.enterText(find.byType(TextFormField).at(1), '601');
 
-    verify(() => cubit.update(name: 'Jan')).called(1);
-    verify(() => cubit.update(phone: '601')).called(1);
+    await expectFieldWiring(tester, {
+      'Jan Kowalski': (value) => cubit.update(name: value),
+      '601 234 567': (value) => cubit.update(phone: value),
+      'Polna 3': (value) => cubit.update(addressLine: value),
+      '48-300': (value) => cubit.update(postalCode: value),
+      'Nysa': (value) => cubit.update(town: value),
+      'w kuchni': (value) => cubit.updateEquipment(7, label: value),
+      '14.10.2025': (value) => cubit.updateEquipment(7, lastVisit: value),
+      'Pies': (value) => cubit.update(note: value),
+    });
+  });
+
+  testWidgets('a name and a phone enable the save', (tester) async {
+    final states = emitStates(cubit, const ClientFormState());
+    await tester.pumpApp(subject());
+    await tester.scrollUntilVisible(save, 200, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    states.add(const ClientFormState(name: 'Jan', phone: '601 234 567'));
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
   });
 
   testWidgets('a keystroke emission does not rebuild the other fields', (tester) async {
-    final states = StreamController<ClientFormState>.broadcast(sync: true);
-    addTearDown(states.close);
-    whenListen(cubit, states.stream, initialState: const ClientFormState());
+    final states = emitStates(cubit, const ClientFormState());
 
     await tester.pumpApp(subject());
-    // A rebuilt field would hand the tree a new TextFormField.
+    // A rebuilt form or field would hand the tree a new widget.
+    final form = tester.widget(find.byType(ListView));
     final phone = tester.widget(find.byType(TextFormField).at(1));
     states.add(const ClientFormState(name: 'Jan'));
     await tester.pump();
 
+    expect(tester.widget(find.byType(ListView)), same(form));
     expect(tester.widget(find.byType(TextFormField).at(1)), same(phone));
   });
 
@@ -248,6 +294,20 @@ void main() {
             .readOnly,
         isTrue,
       );
+    });
+
+    testWidgets('a removed row takes its text with it', (tester) async {
+      useTallScreen(tester);
+      const first = ClientFormEquipmentRow(rowKey: 0, serviceTypeId: 's1', label: 'AAA');
+      const second = ClientFormEquipmentRow(rowKey: 1, serviceTypeId: 's1', label: 'BBB');
+      final states = emitStates(cubit, form.copyWith(equipment: const [first, second]));
+      await tester.pumpApp(subject());
+
+      states.add(form.copyWith(equipment: const [second]));
+      await tester.pump();
+
+      expect(find.text('AAA'), findsNothing);
+      expect(find.text('BBB'), findsOneWidget);
     });
 
     testWidgets('Dodaj urządzenie adds through the cubit', (tester) async {

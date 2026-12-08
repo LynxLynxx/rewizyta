@@ -10,6 +10,8 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+import '../../helpers/emit_states.dart';
+import '../../helpers/expect_field_wiring.dart';
 import '../../helpers/pump_app.dart';
 
 class MockVisitFormCubit() extends MockCubit<VisitFormState> implements VisitFormCubit;
@@ -81,17 +83,36 @@ void main() {
     verify(() => cubit.toggle('e2')).called(1);
   });
 
-  testWidgets('typing updates the cubit', (tester) async {
-    when(() => cubit.state).thenReturn(loaded);
+  testWidgets('each field shows its value and updates the cubit', (tester) async {
+    when(() => cubit.state).thenReturn(loaded.copyWith(price: '180', note: 'Ciąg dobry'));
 
     await tester.pumpApp(subject());
-    await tester.enterText(find.widgetWithText(TextFormField, '04.11.2026'), '03.11.2026');
-    await tester.enterText(find.byType(TextFormField).at(1), '180');
-    await tester.enterText(find.byType(TextFormField).at(2), 'Ciąg dobry');
 
-    verify(() => cubit.update(date: '03.11.2026')).called(1);
-    verify(() => cubit.update(price: '180')).called(1);
-    verify(() => cubit.update(note: 'Ciąg dobry')).called(1);
+    await expectFieldWiring(tester, {
+      '04.11.2026': (value) => cubit.update(date: value),
+      '180': (value) => cubit.update(price: value),
+      'Ciąg dobry': (value) => cubit.update(note: value),
+    });
+  });
+
+  testWidgets('the spinner, the chips and Zapisz follow the next state', (tester) async {
+    final states = emitStates(cubit, const VisitFormState());
+    await tester.pumpApp(subject());
+    Iterable<bool> ticks() =>
+        tester.widgetList<FilterChip>(find.byType(FilterChip)).map((chip) => chip.selected);
+    VoidCallback? save() => tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
+
+    states.add(loaded);
+    await tester.pump();
+
+    expect(ticks(), [true, false]);
+    expect(save(), isNotNull);
+
+    states.add(loaded.copyWith(ticked: {}));
+    await tester.pump();
+
+    expect(ticks(), [false, false]);
+    expect(save(), isNull);
   });
 
   testWidgets('shows the field errors and keeps Zapisz off', (tester) async {

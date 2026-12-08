@@ -12,6 +12,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+import '../../helpers/emit_states.dart';
 import '../../helpers/pump_app.dart';
 
 class MockCatalogCubit() extends MockCubit<CatalogState> implements CatalogCubit;
@@ -73,6 +74,16 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('the spinner gives way to the loaded catalogue', (tester) async {
+    final states = emitStates(cubit, const CatalogState());
+    await tester.pumpApp(subject());
+
+    states.add(loaded);
+    await tester.pump();
+
+    expect(find.text('KOMINIARZ'), findsOneWidget);
   });
 
   testWidgets('groups the service types under upper-case trades', (tester) async {

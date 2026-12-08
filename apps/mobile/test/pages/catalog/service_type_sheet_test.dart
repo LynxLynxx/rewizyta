@@ -8,6 +8,8 @@ import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 
+import '../../helpers/emit_states.dart';
+import '../../helpers/expect_field_wiring.dart';
 import '../../helpers/pump_app.dart';
 
 class MockServiceTypeFormCubit()
@@ -68,17 +70,28 @@ void main() {
     verify(() => cubit.update(isArchived: true)).called(1);
   });
 
-  testWidgets('typing updates the cubit', (tester) async {
-    when(() => cubit.state).thenReturn(boiler);
+  testWidgets('each field shows its value and updates the cubit', (tester) async {
+    when(
+      () => cubit.state,
+    ).thenReturn(const ServiceTypeFormState(name: 'Komin', cycle: '24', price: '250'));
 
     await tester.pumpApp(subject());
-    await tester.enterText(find.byType(TextFormField).at(0), 'Kocioł');
-    await tester.enterText(find.byType(TextFormField).at(1), '24');
-    await tester.enterText(find.byType(TextFormField).at(2), '250');
 
-    verify(() => cubit.update(name: 'Kocioł')).called(1);
-    verify(() => cubit.update(cycle: '24')).called(1);
-    verify(() => cubit.update(price: '250')).called(1);
+    await expectFieldWiring(tester, {
+      'Komin': (value) => cubit.update(name: value),
+      '24': (value) => cubit.update(cycle: value),
+      '250': (value) => cubit.update(price: value),
+    });
+  });
+
+  testWidgets('a name enables Zapisz', (tester) async {
+    final states = emitStates(cubit, newType);
+    await tester.pumpApp(subject());
+
+    states.add(newType.copyWith(name: 'Komin'));
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNotNull);
   });
 
   testWidgets('shows the cycle and price errors inline and keeps Zapisz off', (tester) async {
