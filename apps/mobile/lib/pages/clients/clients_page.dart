@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/pages/clients/open_client_card.dart';
+import 'package:rewizyta/pages/clients/widgets/clients_body.dart';
+import 'package:rewizyta/pages/clients/widgets/clients_count.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_view_models/rewizyta_view_models.dart';
-import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Page = the only place that touches DI. `ClientsView` is a plain widget a
 /// test can pump with a mock cubit.
@@ -43,79 +43,12 @@ class _ClientsViewState()
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ClientsCubit, ClientsState>(
-      builder: (context, state) {
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(context.l10n.clientsTitle),
-            actions: [
-              if (!state.isLoading)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.md),
-                  child: Text(
-                    '${state.items.length}',
-                    style: context.textTheme.labelMedium?.copyWith(
-                      fontFamily: AppFonts.mono,
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          body: state.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                      child: FilledButton(
-                        onPressed: _addClient,
-                        child: Text(context.l10n.clientsAdd),
-                      ),
-                    ),
-                    if (!state.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: TextField(
-                          onChanged: (query) => context.read<ClientsCubit>().search(query),
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(hintText: context.l10n.clientsSearchHint),
-                        ),
-                      ),
-                    Expanded(
-                      child: state.isEmpty
-                          ? Center(child: EmptyMessage(text: context.l10n.clientsEmpty))
-                          : state.visibleItems.isEmpty
-                          ? Center(child: EmptyMessage(text: context.l10n.clientsNoResults))
-                          : _ClientList(items: state.visibleItems, onOpen: _openClient),
-                    ),
-                  ],
-                ),
-        );
-      },
-    );
-  }
-}
-
-class const _ClientList({
-  required final List<ClientListItemViewModel> items,
-  required final ValueChanged<String> onOpen,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      itemCount: items.length,
-      separatorBuilder: (context, index) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final item = items[index];
-        return ListTile(
-          title: Text(item.name),
-          subtitle: Text(item.addressLabel ?? context.l10n.clientNoAddress),
-          trailing: item.status == null ? null : DueStatusTag(status: item.status!),
-          onTap: () => onOpen(item.id),
-        );
-      },
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(context.l10n.clientsTitle),
+        actions: const [ClientsCount()],
+      ),
+      body: ClientsBody(onAdd: _addClient, onOpen: _openClient),
     );
   }
 }
