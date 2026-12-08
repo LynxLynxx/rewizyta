@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
-import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
+import 'package:rewizyta/pages/catalog/widgets/catalog_body.dart';
+import 'package:rewizyta/pages/catalog/widgets/trade_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Usługi i cykle: the trades and their service types, each with its cycle,
@@ -42,169 +42,19 @@ class _CatalogViewState()
 
   Future<void> _addTrade() async {
     final cubit = context.read<CatalogCubit>();
-    final name = await showAppSheet<String>(context, builder: (context) => const _TradeSheet());
+    final name = await showAppSheet<String>(context, builder: (context) => const TradeSheet());
     if (name != null) await cubit.addTrade(name);
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return BlocBuilder<CatalogCubit, CatalogState>(
-      builder: (context, state) {
-        return Scaffold(
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            titleSpacing: AppSpacing.xs,
-            title: const BackLink(),
-          ),
-          body: state.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                      child: Text(l10n.catalogTitle, style: context.textTheme.headlineMedium),
-                    ),
-                    if (state.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Text(l10n.catalogEmpty, style: context.textTheme.bodyLarge),
-                      ),
-                    // Flat, so each label, row and button is its own node for
-                    // screen readers (and Maestro), as on the due list.
-                    for (final trade in state.trades) ...[
-                      SectionLabel(
-                        text: trade.localizedName(l10n),
-                        color: context.appColors.accentText,
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md,
-                          AppSpacing.lg,
-                          AppSpacing.md,
-                          AppSpacing.sm,
-                        ),
-                      ),
-                      for (final type in trade.serviceTypes)
-                        _ServiceTypeRow(tradeId: trade.id, type: type),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md,
-                          AppSpacing.sm,
-                          AppSpacing.md,
-                          0,
-                        ),
-                        child: OutlinedButton(
-                          onPressed: () => ServiceTypeSheet.show(context, tradeId: trade.id),
-                          child: Text(l10n.catalogAddServiceType),
-                        ),
-                      ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md,
-                        AppSpacing.lg,
-                        AppSpacing.md,
-                        0,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          OutlinedButton(onPressed: _addTrade, child: Text(l10n.catalogAddTrade)),
-                          const SizedBox(height: AppSpacing.sm),
-                          TextButton(
-                            onPressed: () => context.read<CatalogCubit>().restoreDefaults(),
-                            child: Text(l10n.catalogRestoreDefaults),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-        );
-      },
-    );
-  }
-}
-
-/// "Przegląd kotła" over "co 12 mies. · 180 zł"; a tap opens its sheet.
-class const _ServiceTypeRow({
-  required final String tradeId,
-  required final ServiceTypeViewModel type,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colorScheme.outlineVariant)),
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: AppSpacing.xs,
+        title: const BackLink(),
       ),
-      child: ListTile(
-        title: Text(
-          type.localizedName(l10n),
-          style: type.isArchived ? TextStyle(color: context.colorScheme.onSurfaceVariant) : null,
-        ),
-        subtitle: Text(type.details(l10n)),
-        onTap: () => ServiceTypeSheet.show(context, tradeId: tradeId, type: type),
-      ),
-    );
-  }
-}
-
-/// "Nowa branża": pops with the trimmed name. Its one rule (a name) lives here
-/// rather than in a cubit's state, a deliberate exception for a single field.
-class const _TradeSheet() extends StatefulWidget {
-  @override
-  State<_TradeSheet> createState() => _TradeSheetState();
-}
-
-class _TradeSheetState() extends State<_TradeSheet> {
-  final _name = TextEditingController();
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _save() => Navigator.of(context).pop(_name.text.trim());
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Padding(
-      // Lifts the sheet above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.catalogNewTrade, style: context.textTheme.headlineSmall),
-            const SizedBox(height: AppSpacing.md),
-            LabeledField(
-              label: l10n.catalogName,
-              child: TextField(
-                controller: _name,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(hintText: l10n.catalogNewTradeHint),
-              ),
-            ),
-            ListenableBuilder(
-              listenable: _name,
-              builder: (context, _) => FilledButton(
-                onPressed: _name.text.trim().isEmpty ? null : _save,
-                child: Text(l10n.catalogSave),
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: CatalogBody(onAddTrade: _addTrade),
     );
   }
 }

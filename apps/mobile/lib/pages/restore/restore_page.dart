@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/pages/restore/widgets/restore_action.dart';
+import 'package:rewizyta/pages/restore/widgets/restore_message.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The restore screen (`/restore`): the gate's stop between Logowanie and the
@@ -49,20 +50,6 @@ class _RestoreViewState() extends State<RestoreView> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    RestoreCubit cubit() => context.read<RestoreCubit>();
-    final state = context.watch<RestoreCubit>().state;
-    final (title, lead) = switch (state) {
-      RestoreRunning() => (l10n.restoreTitle, l10n.restoreLead),
-      RestoreFailed(:final failure) => (
-        l10n.restoreFailedTitle,
-        failure.localizedMessage(l10n),
-      ),
-      RestoreOtherAccount(:final unsentCount) => (
-        l10n.restoreOtherAccountTitle,
-        l10n.restoreOtherAccountLead(unsentCount),
-      ),
-    };
-
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -77,49 +64,14 @@ class _RestoreViewState() extends State<RestoreView> {
             children: [
               Text(l10n.appTitle, style: context.textTheme.titleMedium),
               const SizedBox(height: AppSpacing.lg),
-              // Announced when the state changes, the reason and the count
-              // with it: a failure, another failure, the question. The
-              // heading stays its own node.
-              Semantics(
-                container: true,
-                liveRegion: true,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      container: true,
-                      header: true,
-                      // Android marks a heading by its level alone.
-                      headingLevel: 1,
-                      child: Text(title, style: context.textTheme.headlineSmall),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(lead),
-                  ],
-                ),
-              ),
+              const RestoreMessage(),
               const SizedBox(height: AppSpacing.lg),
-              switch (state) {
-                // The heading above already says what runs.
-                RestoreRunning() => const Center(child: CircularProgressIndicator()),
-                RestoreFailed() => FilledButton(
-                  onPressed: () => unawaited(cubit().retry()),
-                  child: Text(l10n.restoreRetry),
-                ),
-                RestoreOtherAccount() => FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.colorScheme.error,
-                    foregroundColor: context.colorScheme.onError,
-                  ),
-                  onPressed: () => unawaited(cubit().wipeOtherAccount()),
-                  child: Text(l10n.restoreWipe),
-                ),
-              },
+              const RestoreAction(),
               const SizedBox(height: AppSpacing.md),
               // Never a skip: the way out of a wrong account or a server
               // that keeps refusing, and it loses nothing.
               TextButton(
-                onPressed: () => unawaited(cubit().signOut()),
+                onPressed: () => unawaited(context.read<RestoreCubit>().signOut()),
                 child: Text(l10n.restoreSignOut),
               ),
             ],
