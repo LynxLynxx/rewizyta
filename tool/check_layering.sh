@@ -46,5 +46,14 @@ if hits=$(grep_dart -E "package:rewizyta_[a-z_]+/src/" apps packages 2>/dev/null
   echo "LAYERING: cross-package src/ import"; echo "$hits"; status=1
 fi
 
+# 8. Widget hygiene (CLAUDE.md, "Page pattern" and "Rebuild scope").
+check "context.watch or a _buildX() method in pages/common" \
+  -E "context\.watch<|Widget _build" apps/mobile/lib/pages apps/mobile/lib/common
+if hits=$(find apps/mobile/lib/pages apps/mobile/lib/common -name '*.dart' ! -name '*.g.dart' \
+    -exec awk 'END { if (NR > 300) print FILENAME ": " NR " lines" }' {} \;) \
+   && [ -n "$hits" ]; then
+  echo "LAYERING: file over 300 lines, split it into widgets/"; echo "$hits"; status=1
+fi
+
 [ $status -eq 0 ] && echo "layering: ok"
 exit $status
