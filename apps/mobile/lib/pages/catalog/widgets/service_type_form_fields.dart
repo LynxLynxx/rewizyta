@@ -74,20 +74,13 @@ class const ServiceTypePriceField({super.key}) extends StatelessWidget {
     final isInvalid = context.select<ServiceTypeFormCubit, bool>(
       (cubit) => cubit.state.isPriceInvalid,
     );
-    return LabeledField(
+    return PriceField(
       label: l10n.catalogPrice,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ServiceTypeFormCubit>().state.price,
-        onChanged: (value) => context.read<ServiceTypeFormCubit>().update(price: value),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        style: context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono),
-        decoration: InputDecoration(
-          hintText: l10n.visitPriceHint,
-          errorText: isInvalid ? l10n.visitPriceInvalid : null,
-        ),
-      ),
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ServiceTypeFormCubit>().state.price,
+      onChanged: (value) => context.read<ServiceTypeFormCubit>().update(price: value),
+      isInvalid: isInvalid,
     );
   }
 }

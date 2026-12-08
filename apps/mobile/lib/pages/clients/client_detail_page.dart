@@ -42,15 +42,10 @@ class _ClientDetailViewState()
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: AppSpacing.xs,
-        title: const BackLink(),
-        actions: const [ClientCardEditAction()],
-      ),
-      body: const ClientCard(),
-      bottomNavigationBar: const ClientCardVisitBar(),
+    return const Scaffold(
+      appBar: BackAppBar(actions: [ClientCardEditAction()]),
+      body: ClientCard(),
+      bottomNavigationBar: ClientCardVisitBar(),
     );
   }
 }

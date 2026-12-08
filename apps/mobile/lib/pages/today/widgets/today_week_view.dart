@@ -108,7 +108,7 @@ class const _CardContent({
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
-                        [stop.name, ?stop.town].join(' · '),
+                        stop.nameAndTown,
                         style: context.textTheme.bodyMedium,
                       ),
                     ),

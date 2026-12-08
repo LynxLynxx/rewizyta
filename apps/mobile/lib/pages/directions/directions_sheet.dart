@@ -42,28 +42,19 @@ class const DirectionsSheet({super.key, required final String address}) extends 
       messenger.showSnackBar(SnackBar(content: Text(l10n.directionsAddressCopied)));
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.directions, style: context.textTheme.headlineSmall),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            address,
-            style: context.textTheme.bodyLarge?.copyWith(color: context.appColors.text2),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          FilledButton(onPressed: openMaps, child: Text(l10n.directionsOpenMaps)),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(onPressed: copy, child: Text(l10n.directionsCopyAddress)),
-        ],
-      ),
+    return AppSheetBody(
+      children: [
+        Text(l10n.directions, style: context.textTheme.headlineSmall),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          address,
+          style: context.textTheme.bodyLarge?.copyWith(color: context.appColors.text2),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        FilledButton(onPressed: openMaps, child: Text(l10n.directionsOpenMaps)),
+        const SizedBox(height: AppSpacing.sm),
+        OutlinedButton(onPressed: copy, child: Text(l10n.directionsCopyAddress)),
+      ],
     );
   }
 }

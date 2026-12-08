@@ -77,6 +77,9 @@ final class const TodayStopViewModel({
     );
   }
 
+  /// "name · town", the week view's line; the name alone without a town.
+  String get nameAndTown => [name, ?town].join(' · ');
+
   /// "town · service, service", or null when neither is known.
   String? subtitle(AppLocalizations l10n) {
     final services = this.services.map((type) => type.localizedName(l10n)).join(', ');

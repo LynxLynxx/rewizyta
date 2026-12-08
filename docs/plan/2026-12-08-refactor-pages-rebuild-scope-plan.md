@@ -157,6 +157,16 @@ measures an invisible chip, so no height arithmetic):
 | `showAppSheet` | the five identical `showModalBottomSheet` calls |
 | `ChipStrip` | the Dziś day strip (PR 2) and the booking day picker (PR 4) |
 
+Lifted after the screen PRs, once the splits had left the copies side by side:
+
+| Widget | Replaces |
+|---|---|
+| `AppSheetBody`, `KeyboardInset` | the scrolling column of the five sheets, the keyboard padding of three |
+| `BackAppBar` | the app bar of the client card, client form and catalogue |
+| `NextDueRow`, `PriceField` | the next-due row of the client form and visit sheet, the price fields of the visit and service type sheets |
+| `FieldLabel` | the label of `LabeledField` and of the two chip groups |
+| `BottomHairline` | the rows of Terminy, the catalogue and Dziś |
+
 ### PR 2 – Dziś (`pages/today/`)
 
 Target: `today_page.dart` under 120 lines; no file in `widgets/` over 150.

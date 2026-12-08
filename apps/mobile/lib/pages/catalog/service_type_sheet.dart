@@ -59,24 +59,18 @@ class _ServiceTypeSheetViewState()
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      // Lifts the sheet above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: const SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ServiceTypeFormTitle(),
-            SizedBox(height: AppSpacing.md),
-            ServiceTypeNameField(),
-            ServiceTypeCycleField(),
-            ServiceTypePriceField(),
-            ServiceTypeArchiveSwitch(),
-            SizedBox(height: AppSpacing.md),
-            ServiceTypeSaveButton(),
-          ],
-        ),
+    return const KeyboardInset(
+      child: AppSheetBody(
+        children: [
+          ServiceTypeFormTitle(),
+          SizedBox(height: AppSpacing.md),
+          ServiceTypeNameField(),
+          ServiceTypeCycleField(),
+          ServiceTypePriceField(),
+          ServiceTypeArchiveSwitch(),
+          SizedBox(height: AppSpacing.md),
+          ServiceTypeSaveButton(),
+        ],
       ),
     );
   }

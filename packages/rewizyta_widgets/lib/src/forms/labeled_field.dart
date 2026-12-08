@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta_widgets/src/theme/app_colors.dart';
+import 'package:rewizyta_widgets/src/forms/field_label.dart';
 import 'package:rewizyta_widgets/src/theme/app_theme.dart';
 
 /// A label above the input, as in the design. Above rather than inside,
@@ -16,11 +16,7 @@ class const LabeledField({super.key, required final String label, required final
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              label,
-              style: context.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 6),
+            FieldLabel(label: label),
             child,
           ],
         ),

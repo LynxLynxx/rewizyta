@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import 'helpers/pump_app.dart';
@@ -132,6 +133,89 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result, 'ok');
+  });
+
+  testWidgets('AppSheetBody stretches its children inside the sheet padding', (tester) async {
+    await tester.pumpApp(const Scaffold(body: AppSheetBody(children: [Text('x')])));
+
+    final text = tester.getRect(find.text('x'));
+    final body = tester.getRect(find.byType(AppSheetBody));
+    expect(text.left, body.left + AppSpacing.md);
+    expect(text.right, body.right - AppSpacing.md);
+    expect(text.top, body.top + AppSpacing.lg);
+  });
+
+  testWidgets('KeyboardInset lifts its child by the keyboard height', (tester) async {
+    await tester.pumpApp(
+      const MediaQuery(
+        data: MediaQueryData(viewInsets: EdgeInsets.only(bottom: 100)),
+        child: KeyboardInset(child: SizedBox.expand()),
+      ),
+    );
+
+    expect(
+      tester.getBottomLeft(find.byType(SizedBox)).dy,
+      tester.getBottomLeft(find.byType(KeyboardInset)).dy - 100,
+    );
+  });
+
+  testWidgets('BackAppBar holds the back link and the actions', (tester) async {
+    await tester.pumpApp(const Scaffold(appBar: BackAppBar(actions: [Text('Edytuj')])));
+
+    expect(find.byType(BackLink), findsOneWidget);
+    expect(find.text('Edytuj'), findsOneWidget);
+    expect(tester.getSize(find.byType(AppBar)).height, kToolbarHeight);
+  });
+
+  testWidgets('NextDueRow names the date', (tester) async {
+    await tester.pumpApp(const Scaffold(body: NextDueRow(date: '01.02.2027')));
+
+    expect(find.text('Następny przegląd'), findsOneWidget);
+    expect(find.text('01.02.2027'), findsOneWidget);
+  });
+
+  testWidgets('PriceField reports typing and shows the error when invalid', (tester) async {
+    final typed = <String>[];
+    await tester.pumpApp(
+      Scaffold(
+        body: PriceField(
+          label: 'Cena',
+          initialValue: '180',
+          isInvalid: true,
+          onChanged: typed.add,
+        ),
+      ),
+    );
+    final l10n = tester.element(find.byType(PriceField)).l10n;
+
+    expect(find.text('180'), findsOneWidget);
+    expect(find.text(l10n.visitPriceInvalid), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '200');
+    expect(typed, ['200']);
+  });
+
+  testWidgets('FieldLabel keeps its gap to what follows', (tester) async {
+    await tester.pumpApp(
+      const Scaffold(
+        body: Center(child: FieldLabel(label: 'Usługa')),
+      ),
+    );
+
+    expect(
+      tester.getSize(find.byType(FieldLabel)).height,
+      tester.getSize(find.text('Usługa')).height + 6,
+    );
+  });
+
+  testWidgets('BottomHairline draws only a bottom border', (tester) async {
+    await tester.pumpApp(const Scaffold(body: BottomHairline(child: Text('x'))));
+
+    final box = tester.widget<DecoratedBox>(
+      find.ancestor(of: find.text('x'), matching: find.byType(DecoratedBox)).first,
+    );
+    final border = (box.decoration as BoxDecoration).border! as Border;
+    expect(border.bottom.color, AppTheme.light().colorScheme.outlineVariant);
+    expect(border.top, BorderSide.none);
   });
 
   group('ChipStrip', () {

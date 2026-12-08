@@ -33,21 +33,14 @@ class const VisitPriceField({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final isInvalid = context.select<VisitFormCubit, bool>((cubit) => cubit.state.isPriceInvalid);
-    return LabeledField(
+    return PriceField(
       label: l10n.visitPrice,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<VisitFormCubit>().state.price,
-        onChanged: (value) => context.read<VisitFormCubit>().update(price: value),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: TextInputAction.next,
-        style: context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono),
-        decoration: InputDecoration(
-          hintText: l10n.visitPriceHint,
-          errorText: isInvalid ? l10n.visitPriceInvalid : null,
-        ),
-      ),
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<VisitFormCubit>().state.price,
+      onChanged: (value) => context.read<VisitFormCubit>().update(price: value),
+      isInvalid: isInvalid,
+      textInputAction: TextInputAction.next,
     );
   }
 }
@@ -76,14 +69,7 @@ class const VisitNextDue({super.key}) extends StatelessWidget {
     final date = context.select<VisitFormCubit, String?>((cubit) => cubit.state.nextDueLabel);
     if (date == null) return const SizedBox.shrink();
     return MergeSemantics(
-      child: NextDueBox(
-        child: LabelValueRow(
-          label: context.l10n.clientFormNextDue,
-          value: date,
-          style: context.textTheme.bodyMedium?.copyWith(color: context.appColors.soonForeground),
-          valueWeight: FontWeight.w600,
-        ),
-      ),
+      child: NextDueBox(child: NextDueRow(date: date)),
     );
   }
 }

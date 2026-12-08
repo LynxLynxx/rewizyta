@@ -67,11 +67,7 @@ class const _Card({
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.clientFormService,
-              style: context.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 6),
+            FieldLabel(label: l10n.clientFormService),
             Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.sm,
