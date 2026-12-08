@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -69,6 +70,10 @@ void main() {
   });
 
   testWidgets('a chip per day with its visit count, and a chip per free hour', (tester) async {
+    // Wide enough for the whole week: the day strip builds only what is near.
+    tester.view.physicalSize = const Size(1400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     when(() => cubit.state).thenReturn(loaded);
 
     await tester.pumpApp(subject());
@@ -93,6 +98,27 @@ void main() {
     verify(() => cubit.selectDay(1)).called(1);
     verify(() => cubit.selectSlot(ten)).called(1);
     verify(() => cubit.setTimeFixed(value: true)).called(1);
+  });
+
+  testWidgets('a phone with large text scrolls to the last day', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    when(() => cubit.state).thenReturn(loaded);
+
+    await tester.pumpApp(subject());
+    await tester.scrollUntilVisible(
+      find.text('pn 05.10'),
+      100,
+      scrollable: find.descendant(of: find.byType(ChipStrip), matching: find.byType(Scrollable)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'pn 05.10'));
+
+    expect(tester.takeException(), isNull);
+    verify(() => cubit.selectDay(6)).called(1);
   });
 
   group('proposals', () {
@@ -216,5 +242,32 @@ void main() {
 
     expect(find.byType(BookingSheetView), findsNothing);
     expect(find.text('Odwołano wizytę.'), findsOneWidget);
+  });
+
+  testWidgets('shorter lists emitted under mounted chips do not throw', (tester) async {
+    final states = StreamController<BookingState>.broadcast();
+    addTearDown(states.close);
+    whenListen(
+      cubit,
+      states.stream,
+      initialState: BookingState(
+        isLoading: false,
+        days: days,
+        slots: [nine, ten],
+        proposals: [BookingProposalViewModel(date: DateTime(2026, 10, 2), km: 2)],
+      ),
+    );
+    await tester.pumpApp(subject());
+
+    states.add(BookingState(isLoading: false, days: [days.first], slots: [nine]));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChoiceChip), findsNWidgets(2));
+
+    states.add(const BookingState(isLoading: false));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(ActionChip), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
