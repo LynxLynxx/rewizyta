@@ -42,7 +42,15 @@ final class const ClientFormState({
 
   /// The chips of [row]: an archived type is hidden from pickers, unless the
   /// row already points at it.
-  List<ServiceTypeViewModel> serviceTypesFor(ClientFormEquipmentRow row) => [
+  List<ServiceTypeViewModel> serviceTypesFor(ClientFormEquipmentRow row) =>
+      offeredServiceTypes(serviceTypes, row);
+
+  /// The rule behind [serviceTypesFor], for a widget that selects the types
+  /// and the row itself.
+  static List<ServiceTypeViewModel> offeredServiceTypes(
+    List<ServiceTypeViewModel> serviceTypes,
+    ClientFormEquipmentRow row,
+  ) => [
     for (final type in serviceTypes)
       if (!type.isArchived || type.id == row.serviceTypeId) type,
   ];

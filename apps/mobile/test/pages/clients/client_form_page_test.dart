@@ -69,6 +69,20 @@ void main() {
     verify(() => cubit.update(phone: '601')).called(1);
   });
 
+  testWidgets('a keystroke emission does not rebuild the other fields', (tester) async {
+    final states = StreamController<ClientFormState>.broadcast(sync: true);
+    addTearDown(states.close);
+    whenListen(cubit, states.stream, initialState: const ClientFormState());
+
+    await tester.pumpApp(subject());
+    // A rebuilt field would hand the tree a new TextFormField.
+    final phone = tester.widget(find.byType(TextFormField).at(1));
+    states.add(const ClientFormState(name: 'Jan'));
+    await tester.pump();
+
+    expect(tester.widget(find.byType(TextFormField).at(1)), same(phone));
+  });
+
   testWidgets('a rejected phone shows under the phone field', (tester) async {
     when(() => cubit.state).thenReturn(
       const ClientFormState(name: 'Jan', phone: '123', error: ClientValidationError.phoneInvalid),
