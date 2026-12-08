@@ -1,7 +1,3 @@
-// The one read in a build is a field's `initialValue`, which TextFormField takes
-// once (CLAUDE.md, "Rebuild scope").
-// ignore_for_file: leancode_lint/avoid_context_read_in_build
-
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -30,6 +26,8 @@ class const ServiceTypeNameField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.catalogName,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ServiceTypeFormCubit>().state.name,
         onChanged: (value) => context.read<ServiceTypeFormCubit>().update(name: value),
         textCapitalization: TextCapitalization.sentences,
@@ -52,6 +50,8 @@ class const ServiceTypeCycleField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.catalogCycleLabel,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ServiceTypeFormCubit>().state.cycle,
         onChanged: (value) => context.read<ServiceTypeFormCubit>().update(cycle: value),
         keyboardType: TextInputType.number,
@@ -77,6 +77,8 @@ class const ServiceTypePriceField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.catalogPrice,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ServiceTypeFormCubit>().state.price,
         onChanged: (value) => context.read<ServiceTypeFormCubit>().update(price: value),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),

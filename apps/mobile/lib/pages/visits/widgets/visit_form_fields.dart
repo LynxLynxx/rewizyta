@@ -1,7 +1,3 @@
-// The one read in a build is a field's `initialValue`, which TextFormField takes
-// once (CLAUDE.md, "Rebuild scope").
-// ignore_for_file: leancode_lint/avoid_context_read_in_build
-
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -16,6 +12,8 @@ class const VisitDateField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.visitDate,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<VisitFormCubit>().state.date,
         onChanged: (value) => context.read<VisitFormCubit>().update(date: value),
         keyboardType: TextInputType.datetime,
@@ -38,6 +36,8 @@ class const VisitPriceField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.visitPrice,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<VisitFormCubit>().state.price,
         onChanged: (value) => context.read<VisitFormCubit>().update(price: value),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -58,6 +58,8 @@ class const VisitNoteField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: context.l10n.clientNote,
       child: TextFormField(
+        // Taken once by the field (CLAUDE.md, "Rebuild scope").
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<VisitFormCubit>().state.note,
         onChanged: (value) => context.read<VisitFormCubit>().update(note: value),
         textCapitalization: TextCapitalization.sentences,
