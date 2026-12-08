@@ -33,10 +33,13 @@ pins an older `analyzer` than drift_dev needs); it is driven through the
 `sites:*` melos scripts. Don't try to add it to `workspace:` again. The same
 pin keeps the site on Dart 3.13 (CI uses 3.13.2): on Dart 3.14, the one Flutter
 3.50 bundles, its dependencies do not resolve (jaspr_builder 0.23 needs analyzer
-12, build_web_compilers for Dart 3.14 needs 13), so `melos bootstrap` (its
-`sites:get` hook) and `sites:test`, and with them `melos run check`, fail at
-version solving until Jaspr ships a builder on analyzer 13. The app and the
-packages are unaffected; the workspace part of bootstrap succeeds.
+12, build_web_compilers for Dart 3.14 needs 13), so `sites:get` and
+`sites:test`, and with them `melos run check`, fail at version solving until
+the site moves to a Jaspr whose builder is on analyzer 13 (0.24, in beta since
+2026-10). `melos bootstrap` runs its `sites:get` hook only on Dart 3.13 and
+otherwise prints a skip line, so it succeeds; a site that has never been resolved
+needs a one-off `dart pub get --enforce-lockfile` in `apps/website` with a Dart
+3.13 SDK. The app and the packages are unaffected.
 
 ## Commands
 
