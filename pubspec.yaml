@@ -35,7 +35,14 @@ melos:
     bootstrap:
       runPubGetInParallel: true
       hooks:
-        post: melos run sites:get
+        # The site resolves only on Dart 3.13 (Jaspr 0.23 pins analyzer 12, see
+        # CLAUDE.md), so on any other Dart the hook skips it instead of failing
+        # the whole bootstrap. Drop the gate once the site is on Jaspr 0.24.
+        post: >-
+          case "$(dart --version 2>&1)" in
+            *"version: 3.13."*) melos run sites:get ;;
+            *) echo "Skipped apps/website: it needs Dart 3.13 (Jaspr 0.23, see CLAUDE.md). With a Dart 3.13 SDK, run: cd apps/website && dart pub get --enforce-lockfile" ;;
+          esac
 
   scripts:
     # ---- whole repo -------------------------------------------------------

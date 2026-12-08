@@ -52,7 +52,7 @@ jobs:
           cache: true
 
       - run: dart pub global activate melos
-      - run: flutter pub get # not melos bootstrap: its sites:get hook fails on Dart 3.14
+      - run: flutter pub get # not melos bootstrap: its hook skips the site on Dart 3.14 anyway
       - run: melos run gen
       - run: melos run l10n
 

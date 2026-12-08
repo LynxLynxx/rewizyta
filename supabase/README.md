@@ -10,7 +10,7 @@ The backend. Everything a self-hoster needs is in this folder:
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
-| `seed.sql` | Optional dev data. Never real client data. |
+| `seed.sql` | Dev data for the local stack (a dev account, see "Local setup"). Invented data only, never real clients. |
 
 ## Local setup
 
@@ -24,6 +24,16 @@ supabase db reset                       # applies migrations/ and seed.sql
 
 Copy `.env.example` to `.env` and put the local URL and anon key from
 `supabase status` into it. The app reads them with `--dart-define-from-file`.
+On the Android emulator, `127.0.0.1` is the emulator itself: run `adb reverse
+tcp:54321 tcp:54321` after each emulator boot, or use `http://10.0.2.2:54321`.
+
+`seed.sql` creates a confirmed account, `dev@example.com` / `password123`, and
+pushes its data through `sync_push` as that user, so it is encrypted like a
+phone's: the default catalogue, eight invented clients, equipment that is
+overdue, due today, due soon, due later and never serviced, the visits behind
+those dates and appointments today and tomorrow. Never seed a hosted project:
+`db reset --linked` does unless given `--no-seed`. Dates count from the day of
+the reset. A reset ends the app's session; clear the app's data and sign in again.
 
 Edge functions read their secrets from `functions/.env` (git-ignored):
 

@@ -53,8 +53,8 @@ rewizyta/
 
 Prerequisites: Flutter 3.50 (bundles Dart 3.14), Docker (for the local backend),
 and these global tools. The website still needs Dart 3.13 on `PATH` (Jaspr 0.23
-does not resolve on Dart 3.14 yet); with only Flutter 3.50 installed, the
-website step of `melos bootstrap` fails while the app's packages resolve.
+does not resolve on Dart 3.14 yet); with only Flutter 3.50 installed,
+`melos bootstrap` resolves the app's packages and skips the website with a note.
 
 ```bash
 dart pub global activate melos
@@ -82,7 +82,17 @@ Backend, locally:
 supabase start                 # from the repo root: Postgres, Auth, Studio in Docker
 supabase db reset              # applies migrations/ and seed.sql
 cp .env.example .env           # then paste the URL and publishable key from `supabase status`
+adb reverse tcp:54321 tcp:54321  # once per emulator boot, so the emulator's 127.0.0.1 is your Mac
 ```
+
+`supabase/seed.sql` creates a dev account, `dev@example.com` / `password123`,
+with invented clients, equipment due in every state, visit history and
+appointments for today and tomorrow (the dates count from the day of the reset).
+Sign in with it in the app (in VS Code, the "mobile · local" launch config).
+Clear the app's data after the next reset, and whenever the same install moves
+to another backend (no backend, local, staging): the local database and the
+session stay with the install, so rows made on one backend can upload to the
+account signed in on the next, or the first sync fails on them.
 
 `supabase/config.toml` is committed, so there is no `supabase init` step. Staging
 and production are hosted projects deployed by GitHub Actions; see
