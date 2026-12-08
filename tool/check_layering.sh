@@ -33,7 +33,13 @@ check "view_models import blocs/services/repositories" \
 # 5. Pages bypassing services: only the DI container may import repositories.
 check "app imports repositories outside dependencies.dart" \
   -E "package:rewizyta_repositories/" apps/mobile/lib --exclude=dependencies.dart
-# 6. Cross-package private imports.
+# 6. Shared widgets reaching into state, data or the app.
+check "widgets import blocs/services/repositories/app" \
+  -E "package:(rewizyta_(blocs|services|repositories)|rewizyta|flutter_bloc|bloc)/" \
+  packages/rewizyta_widgets/lib
+check "packages below the app import widgets" -E "package:rewizyta_widgets/" \
+  packages/rewizyta_{models,repositories,services,blocs,view_models,shared,localization}/lib
+# 7. Cross-package private imports.
 if hits=$(grep_dart -E "package:rewizyta_[a-z_]+/src/" apps packages 2>/dev/null \
     | awk -F: '{ split($1, p, "/"); pkg = (p[1]=="packages") ? p[2] : "rewizyta"; if ($0 !~ "package:" pkg "/src/") print }') \
    && [ -n "$hits" ]; then

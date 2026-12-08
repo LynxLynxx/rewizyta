@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The tabs, in the order of the shell branches in `Routes`.
 enum AppTab() {

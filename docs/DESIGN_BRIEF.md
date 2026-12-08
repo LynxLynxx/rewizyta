@@ -138,7 +138,7 @@ self-hosts them in `apps/website/web/fonts/`).
 
 ## The app
 
-- **Theme in code** (`apps/mobile/lib/app/theme/`). `ColorScheme.fromSeed`
+- **Theme in code** (`packages/rewizyta_widgets/lib/src/theme/`). `ColorScheme.fromSeed`
   cannot produce these values, so `AppTheme.light()` builds the `ColorScheme`
   by hand (`surface` = `paper`, `primary` = `ink`, `outline` = `inputBorder`,
   `outlineVariant` = `line`, `tertiary` = `accent`…) and sets the component

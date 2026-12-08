@@ -1,17 +1,13 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
-import 'package:rewizyta/common/widgets/back_link.dart';
-import 'package:rewizyta/common/widgets/due_status_tag.dart';
-import 'package:rewizyta/common/widgets/labeled_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Add (no [id]) or edit a client. A new client pops with its id, an edit
 /// with nothing.
@@ -290,42 +286,29 @@ class const _NextDueBox({required final ClientFormEquipmentRow row}) extends Sta
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.appColors;
-    final textStyle = context.textTheme.bodyMedium?.copyWith(color: colors.soonForeground);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.soonBackground,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpacing.xs,
-          children: [
-            if (row.nextDueLabel != null)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(l10n.clientFormNextDue, style: textStyle),
-                  Text(
-                    row.nextDueLabel!,
-                    style: textStyle?.copyWith(
-                      fontFamily: AppFonts.mono,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            if (row.status != null)
-              DueStatusTag(status: row.status!)
-            else
-              Text(
-                row.lastVisitError?.localizedMessage(l10n) ?? l10n.clientFormLastVisitEmpty,
-                style: textStyle,
-              ),
-          ],
-        ),
+    final textStyle = context.textTheme.bodyMedium?.copyWith(
+      color: context.appColors.soonForeground,
+    );
+    return NextDueBox(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: AppSpacing.xs,
+        children: [
+          if (row.nextDueLabel != null)
+            LabelValueRow(
+              label: l10n.clientFormNextDue,
+              value: row.nextDueLabel!,
+              style: textStyle,
+              valueWeight: FontWeight.w600,
+            ),
+          if (row.status != null)
+            DueStatusTag(status: row.status!)
+          else
+            Text(
+              row.lastVisitError?.localizedMessage(l10n) ?? l10n.clientFormLastVisitEmpty,
+              style: textStyle,
+            ),
+        ],
       ),
     );
   }

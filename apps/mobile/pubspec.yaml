@@ -38,6 +38,8 @@ dependencies:
     path: ../../packages/rewizyta_shared
   rewizyta_view_models:
     path: ../../packages/rewizyta_view_models
+  rewizyta_widgets:
+    path: ../../packages/rewizyta_widgets
   supabase_flutter: ^2.17.2
   url_launcher: ^6.3.2
 

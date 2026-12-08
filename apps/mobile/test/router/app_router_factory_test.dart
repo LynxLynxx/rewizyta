@@ -8,7 +8,6 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/pages/restore/restore_page.dart';
 import 'package:rewizyta/pages/sign_in/sign_in_page.dart';
 import 'package:rewizyta/pages/today/today_page.dart';
@@ -20,6 +19,7 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 class MockAuthService() extends Mock implements AuthService;
 

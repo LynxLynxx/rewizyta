@@ -1,16 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/launch_external.dart';
-import 'package:rewizyta/common/widgets/booking_tag.dart';
-import 'package:rewizyta/common/widgets/due_status_tag.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+const _sectionPadding = EdgeInsets.fromLTRB(
+  AppSpacing.md,
+  AppSpacing.lg,
+  AppSpacing.md,
+  AppSpacing.sm,
+);
 
 /// Terminy: who is overdue or due within 60 days.
 class const DuePage({super.key}) extends StatelessWidget {
@@ -45,16 +49,7 @@ class _DueViewState() extends State<DueView> with ErrorHandlerStateMixin<DueCubi
           body: state.isLoading
               ? const Center(child: CircularProgressIndicator())
               : state.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Text(
-                      l10n.dueEmpty,
-                      style: context.textTheme.bodyLarge,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
+              ? Center(child: EmptyMessage(text: l10n.dueEmpty))
               : ListView(
                   padding: const EdgeInsets.only(bottom: AppSpacing.lg),
                   children: [
@@ -68,16 +63,18 @@ class _DueViewState() extends State<DueView> with ErrorHandlerStateMixin<DueCubi
                       ),
                     ),
                     if (state.overdue.isNotEmpty) ...[
-                      _SectionLabel(
+                      SectionLabel(
                         text: l10n.dueOverdueSection,
                         color: context.appColors.overdueForeground,
+                        padding: _sectionPadding,
                       ),
                       for (final item in state.overdue) _DueRow(item: item, onOpen: _openClient),
                     ],
                     if (state.upcoming.isNotEmpty) ...[
-                      _SectionLabel(
+                      SectionLabel(
                         text: l10n.dueUpcomingSection,
                         color: context.appColors.accentText,
+                        padding: _sectionPadding,
                       ),
                       for (final item in state.upcoming) _DueRow(item: item, onOpen: _openClient),
                     ],
@@ -85,28 +82,6 @@ class _DueViewState() extends State<DueView> with ErrorHandlerStateMixin<DueCubi
                 ),
         );
       },
-    );
-  }
-}
-
-class const _SectionLabel({required final String text, required final Color color})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      child: Text(
-        text.toUpperCase(),
-        style: context.textTheme.labelMedium?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
     );
   }
 }

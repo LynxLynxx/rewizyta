@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/pages/catalog/catalog_page.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta/router/routes/routing/more_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 class MockCatalogCubit() extends MockCubit<CatalogState> implements CatalogCubit;
 

@@ -1,14 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
-import 'package:rewizyta/common/widgets/due_status_tag.dart';
 import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Page = the only place that touches DI. `ClientsView` is a plain widget a
 /// test can pump with a mock cubit.
@@ -87,9 +85,9 @@ class _ClientsViewState()
                       ),
                     Expanded(
                       child: state.isEmpty
-                          ? _Message(text: context.l10n.clientsEmpty)
+                          ? Center(child: EmptyMessage(text: context.l10n.clientsEmpty))
                           : state.visibleItems.isEmpty
-                          ? _Message(text: context.l10n.clientsNoResults)
+                          ? Center(child: EmptyMessage(text: context.l10n.clientsNoResults))
                           : _ClientList(items: state.visibleItems, onOpen: _openClient),
                     ),
                   ],
@@ -118,18 +116,6 @@ class const _ClientList({
           onTap: () => onOpen(item.id),
         );
       },
-    );
-  }
-}
-
-class const _Message({required final String text}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Text(text, style: context.textTheme.bodyLarge, textAlign: TextAlign.center),
-      ),
     );
   }
 }

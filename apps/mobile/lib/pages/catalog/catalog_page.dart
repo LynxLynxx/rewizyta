@@ -1,15 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
-import 'package:rewizyta/common/widgets/back_link.dart';
-import 'package:rewizyta/common/widgets/labeled_field.dart';
 import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Usługi i cykle: the trades and their service types, each with its cycle,
 /// default price and archive.
@@ -45,13 +42,7 @@ class _CatalogViewState()
 
   Future<void> _addTrade() async {
     final cubit = context.read<CatalogCubit>();
-    final name = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      useRootNavigator: true,
-      builder: (context) => const _TradeSheet(),
-    );
+    final name = await showAppSheet<String>(context, builder: (context) => const _TradeSheet());
     if (name != null) await cubit.addTrade(name);
   }
 
@@ -83,7 +74,16 @@ class _CatalogViewState()
                     // Flat, so each label, row and button is its own node for
                     // screen readers (and Maestro), as on the due list.
                     for (final trade in state.trades) ...[
-                      _TradeLabel(text: trade.localizedName(l10n)),
+                      SectionLabel(
+                        text: trade.localizedName(l10n),
+                        color: context.appColors.accentText,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.lg,
+                          AppSpacing.md,
+                          AppSpacing.sm,
+                        ),
+                      ),
                       for (final type in trade.serviceTypes)
                         _ServiceTypeRow(tradeId: trade.id, type: type),
                       Padding(
@@ -122,28 +122,6 @@ class _CatalogViewState()
                 ),
         );
       },
-    );
-  }
-}
-
-/// A trade's name, upper-case, above its service types.
-class const _TradeLabel({required final String text}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      child: Text(
-        text.toUpperCase(),
-        style: context.textTheme.labelMedium?.copyWith(
-          color: context.appColors.accentText,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
     );
   }
 }

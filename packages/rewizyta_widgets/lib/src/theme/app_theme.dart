@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
+import 'package:rewizyta_widgets/src/theme/app_colors.dart';
 
 /// The design system's raw tokens (`docs/DESIGN_BRIEF.md`, "Tokens"). Private:
 /// widgets go through `context.colorScheme` and `context.appColors`.
@@ -245,7 +245,8 @@ abstract final class AppTheme() {
   );
 }
 
-/// Font families bundled in `apps/mobile/assets/fonts/`. Mono is for dates,
+/// Font families bundled in `apps/mobile/assets/fonts/` (registered in the app's pubspec; a
+/// family the app registers is global to the engine). Mono is for dates,
 /// times, phone numbers, codes, km and counts:
 /// `style.copyWith(fontFamily: AppFonts.mono)`.
 abstract final class AppFonts() {

@@ -1,0 +1,23 @@
+name: rewizyta_widgets
+description: Shared UI - the app theme and every widget two or more screens use. Widgets take view models and callbacks; they never see a cubit, a service or a repository.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.50.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  rewizyta_localization:
+    path: ../rewizyta_localization
+  rewizyta_view_models:
+    path: ../rewizyta_view_models
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  leancode_lint: ^27.0.0

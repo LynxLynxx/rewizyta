@@ -38,10 +38,11 @@ This is a [Melos](https://melos.invertase.dev) monorepo.
 ```
 rewizyta/
 ├── apps/
-│   ├── mobile/      Flutter app (Android first, iOS second): bootstrap, DI, router, pages, theme.
+│   ├── mobile/      Flutter app (Android first, iOS second): bootstrap, DI, router, pages.
 │   └── website/     Public site: the waitlist until launch, then the app's info and support pages. Jaspr, static.
 ├── packages/        Layer packages: rewizyta_models, _repositories (drift), _services,
-│                    _blocs (flutter_bloc), _view_models, _localization, _shared (get_it).
+│                    _blocs (flutter_bloc), _view_models, _widgets (theme), _localization,
+│                    _shared (get_it).
 ├── supabase/        Backend: SQL migrations, edge functions, local config.
 ├── tool/            Layering audit and format helper used by the melos scripts.
 ├── docs/            Design documents.

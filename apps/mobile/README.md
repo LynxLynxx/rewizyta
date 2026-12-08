@@ -12,11 +12,11 @@ lib/
     app.dart             MaterialApp.router
     config/              AppConfig from --dart-define
     dependency/          Dependencies – the get_it container, registered bottom-up
-    theme/               ThemeData, AppColors (ThemeExtension), AppSpacing
     integrations/        vendor SDK adapters (Sentry, PostHog, FCM) – M7
   common/handlers/       ErrorHandlerStateMixin, SignalHandlerStateMixin
   router/                GoRouter table and RoutePaths
   pages/<feature>/       XPage (provides the cubit) + XView (renders)
+                         theme and shared widgets: packages/rewizyta_widgets
 test/
   helpers/pump_app.dart  MaterialApp + theme + l10n for widget tests
   pages/<feature>/       widget tests with MockCubit

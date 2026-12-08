@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/app.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
 import 'package:rewizyta/pages/shell/app_shell.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/pump_app.dart';
 

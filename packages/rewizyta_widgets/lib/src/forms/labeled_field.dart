@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/app/theme/app_colors.dart';
-import 'package:rewizyta/app/theme/app_theme.dart';
+import 'package:rewizyta_widgets/src/theme/app_colors.dart';
+import 'package:rewizyta_widgets/src/theme/app_theme.dart';
 
 /// A label above the input, as in the design. Above rather than inside,
 /// because the 1.5 px input border alone falls short of 3:1 on white
