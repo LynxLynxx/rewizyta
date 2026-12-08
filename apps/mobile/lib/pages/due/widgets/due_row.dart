@@ -15,10 +15,7 @@ class const DueRow({
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final subtitle = item.subtitle(l10n);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colorScheme.outlineVariant)),
-      ),
+    return BottomHairline(
       child: ListTile(
         title: Text(item.name),
         subtitle: Column(

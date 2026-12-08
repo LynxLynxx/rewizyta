@@ -10,22 +10,18 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const VisitForm({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.md, AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Title(),
-          SizedBox(height: AppSpacing.md),
-          VisitWorkChips(),
-          VisitDateField(),
-          VisitPriceField(),
-          VisitNoteField(),
-          VisitNextDue(),
-          SizedBox(height: AppSpacing.md),
-          VisitFormButtons(),
-        ],
-      ),
+    return const AppSheetBody(
+      children: [
+        _Title(),
+        SizedBox(height: AppSpacing.md),
+        VisitWorkChips(),
+        VisitDateField(),
+        VisitPriceField(),
+        VisitNoteField(),
+        VisitNextDue(),
+        SizedBox(height: AppSpacing.md),
+        VisitFormButtons(),
+      ],
     );
   }
 }

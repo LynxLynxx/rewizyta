@@ -43,13 +43,9 @@ class _ClientFormViewState()
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: AppSpacing.xs,
-        title: const BackLink(),
-      ),
-      body: const ClientFormBody(),
+    return const Scaffold(
+      appBar: BackAppBar(),
+      body: ClientFormBody(),
     );
   }
 }

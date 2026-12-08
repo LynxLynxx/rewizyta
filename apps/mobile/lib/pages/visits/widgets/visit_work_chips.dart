@@ -32,11 +32,7 @@ class const _WorkChips({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.visitWorkDone,
-          style: context.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 6),
+        FieldLabel(label: l10n.visitWorkDone),
         Wrap(
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,

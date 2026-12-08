@@ -23,39 +23,28 @@ class _TradeSheetState() extends State<TradeSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Padding(
-      // Lifts the sheet above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.catalogNewTrade, style: context.textTheme.headlineSmall),
-            const SizedBox(height: AppSpacing.md),
-            LabeledField(
-              label: l10n.catalogName,
-              child: TextField(
-                controller: _name,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(hintText: l10n.catalogNewTradeHint),
-              ),
+    return KeyboardInset(
+      child: AppSheetBody(
+        children: [
+          Text(l10n.catalogNewTrade, style: context.textTheme.headlineSmall),
+          const SizedBox(height: AppSpacing.md),
+          LabeledField(
+            label: l10n.catalogName,
+            child: TextField(
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(hintText: l10n.catalogNewTradeHint),
             ),
-            ListenableBuilder(
-              listenable: _name,
-              builder: (context, _) => FilledButton(
-                onPressed: _name.text.trim().isEmpty ? null : _save,
-                child: Text(l10n.catalogSave),
-              ),
+          ),
+          ListenableBuilder(
+            listenable: _name,
+            builder: (context, _) => FilledButton(
+              onPressed: _name.text.trim().isEmpty ? null : _save,
+              child: Text(l10n.catalogSave),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

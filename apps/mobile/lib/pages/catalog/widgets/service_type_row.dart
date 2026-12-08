@@ -13,10 +13,7 @@ class const ServiceTypeRow({
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colorScheme.outlineVariant)),
-      ),
+    return BottomHairline(
       child: ListTile(
         title: Text(
           type.localizedName(l10n),

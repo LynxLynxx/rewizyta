@@ -131,4 +131,15 @@ void main() {
     expect(build(items: [equipment('e1', 's2')]).subtitle(l10n), 'Kocioł');
     expect(build().subtitle(l10n), isNull);
   });
+
+  test('nameAndTown is the name alone without a town', () {
+    String build(String? town) => TodayStopViewModel.fromDomain(
+      stop(town: town),
+      equipment: const [],
+      serviceTypes: const [],
+    ).nameAndTown;
+
+    expect(build('Nysa'), 'Jan · Nysa');
+    expect(build(null), 'Jan');
+  });
 }

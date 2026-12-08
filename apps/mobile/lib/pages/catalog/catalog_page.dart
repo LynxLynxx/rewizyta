@@ -49,11 +49,7 @@ class _CatalogViewState()
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: AppSpacing.xs,
-        title: const BackLink(),
-      ),
+      appBar: const BackAppBar(),
       body: CatalogBody(onAddTrade: _addTrade),
     );
   }

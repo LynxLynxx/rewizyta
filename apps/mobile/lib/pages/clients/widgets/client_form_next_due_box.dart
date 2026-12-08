@@ -17,13 +17,7 @@ class const ClientFormNextDueBox({super.key, required final ClientFormEquipmentR
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.xs,
         children: [
-          if (row.nextDueLabel != null)
-            LabelValueRow(
-              label: l10n.clientFormNextDue,
-              value: row.nextDueLabel!,
-              style: textStyle,
-              valueWeight: FontWeight.w600,
-            ),
+          if (row.nextDueLabel != null) NextDueRow(date: row.nextDueLabel!),
           if (row.status != null)
             DueStatusTag(status: row.status!)
           else

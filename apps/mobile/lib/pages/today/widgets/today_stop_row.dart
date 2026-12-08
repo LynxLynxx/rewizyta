@@ -46,10 +46,7 @@ class const TodayStopRow({
     // At large text the time and a trailing tag or km leave the name no room,
     // so they move under the text lines.
     final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.colorScheme.outlineVariant)),
-      ),
+    return BottomHairline(
       // The handle sits outside the tap target, so touching it never opens Klient.
       child: Row(
         children: [

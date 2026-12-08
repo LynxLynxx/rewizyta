@@ -68,9 +68,7 @@ class _VisitSheetViewState()
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      // Lifts the sheet above the keyboard.
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    return KeyboardInset(
       child: BlocSelector<VisitFormCubit, VisitFormState, bool>(
         selector: (state) => state.isLoading,
         builder: (context, isLoading) => isLoading
