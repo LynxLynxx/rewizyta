@@ -9,7 +9,6 @@ class const ClientsList({super.key, required final ValueChanged<String> onOpen})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    // Not `visibleItems`: it builds a new list per call, so would always differ.
     final (items, query) = context.select<ClientsCubit, (List<ClientListItemViewModel>, String)>(
       (cubit) => (cubit.state.items, cubit.state.query),
     );
@@ -24,7 +23,7 @@ class const _ClientsList({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final visible = items.where((item) => item.matches(query)).toList();
+    final visible = ClientsState.matching(items, query);
     if (visible.isEmpty) {
       return Center(child: EmptyMessage(text: context.l10n.clientsNoResults));
     }

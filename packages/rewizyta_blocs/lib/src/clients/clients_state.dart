@@ -11,8 +11,14 @@ final class const ClientsState({
   /// No clients at all, as opposed to a search that matches nobody.
   bool get isEmpty => !isLoading && items.isEmpty;
 
-  List<ClientListItemViewModel> get visibleItems =>
-      query.trim().isEmpty ? items : items.where((item) => item.matches(query)).toList();
+  List<ClientListItemViewModel> get visibleItems => matching(items, query);
+
+  /// The search behind [visibleItems], for a widget that selects the two
+  /// inputs: the getter's new list per call would always differ.
+  static List<ClientListItemViewModel> matching(
+    List<ClientListItemViewModel> items,
+    String query,
+  ) => query.trim().isEmpty ? items : items.where((item) => item.matches(query)).toList();
 
   ClientsState copyWith({List<ClientListItemViewModel>? items, String? query, bool? isLoading}) {
     return ClientsState(
