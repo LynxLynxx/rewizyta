@@ -1,10 +1,6 @@
 // Logowanie's fields. Each reads its value once, as a TextFormField does;
 // SignInStepForm's step key is what resets them.
 
-// The one-time initialValue read is the use of context.read in build that
-// CLAUDE.md, "Rebuild scope", allows: selecting it would rebuild per keystroke.
-// ignore_for_file: leancode_lint/avoid_context_read_in_build
-
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -22,6 +18,8 @@ class const SignInEmailField({super.key, required final bool isLast}) extends St
     return LabeledField(
       label: l10n.signInEmail,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<SignInCubit>().state.email,
         onChanged: (value) => context.read<SignInCubit>().update(email: value),
         keyboardType: TextInputType.emailAddress,
@@ -45,6 +43,8 @@ class const SignInCodeField({super.key, required final bool isLast}) extends Sta
     return LabeledField(
       label: l10n.signInCode,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<SignInCubit>().state.code,
         onChanged: (value) => context.read<SignInCubit>().update(code: value),
         keyboardType: TextInputType.number,
@@ -68,6 +68,8 @@ class const SignInPasswordField({
     return LabeledField(
       label: label,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<SignInCubit>().state.password,
         onChanged: (value) => context.read<SignInCubit>().update(password: value),
         obscureText: true,

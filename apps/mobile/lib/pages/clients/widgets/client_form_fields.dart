@@ -1,10 +1,6 @@
 // The client's own text fields. Each reads its value once, as a TextFormField
 // does; ClientFormBody's version key is what resets them.
 
-// The one-time initialValue read is the use of context.read in build that
-// CLAUDE.md, "Rebuild scope", allows: selecting it would rebuild per keystroke.
-// ignore_for_file: leancode_lint/avoid_context_read_in_build
-
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -22,6 +18,8 @@ class const ClientFormNameField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.clientFormName,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.name,
         onChanged: (value) => context.read<ClientFormCubit>().update(name: value),
         textCapitalization: TextCapitalization.words,
@@ -45,6 +43,8 @@ class const ClientFormPhoneField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: l10n.clientFormPhone,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.phone,
         onChanged: (value) => context.read<ClientFormCubit>().update(phone: value),
         keyboardType: TextInputType.phone,
@@ -65,6 +65,8 @@ class const ClientFormAddressField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: context.l10n.clientFormAddress,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.addressLine,
         onChanged: (value) => context.read<ClientFormCubit>().update(addressLine: value),
         textCapitalization: TextCapitalization.sentences,
@@ -80,6 +82,8 @@ class const ClientFormPostalCodeField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: context.l10n.clientFormPostalCode,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.postalCode,
         onChanged: (value) => context.read<ClientFormCubit>().update(postalCode: value),
         keyboardType: TextInputType.datetime,
@@ -95,6 +99,8 @@ class const ClientFormTownField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: context.l10n.clientFormTown,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.town,
         onChanged: (value) => context.read<ClientFormCubit>().update(town: value),
         textCapitalization: TextCapitalization.words,
@@ -110,6 +116,8 @@ class const ClientFormNoteField({super.key}) extends StatelessWidget {
     return LabeledField(
       label: context.l10n.clientNote,
       child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: context.read<ClientFormCubit>().state.note,
         onChanged: (value) => context.read<ClientFormCubit>().update(note: value),
         textCapitalization: TextCapitalization.sentences,
