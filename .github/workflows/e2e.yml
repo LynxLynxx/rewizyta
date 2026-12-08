@@ -86,7 +86,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
+          # A busy runner can ANR the emulator's launcher; its dialog covers the app
+          # and every flow fails on its first assertion.
           script: |
+            adb shell settings put global hide_error_dialogs 1
             adb install -r apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
             maestro test --debug-output e2e-debug --format junit --output e2e-debug/report.xml apps/mobile/.maestro
 
