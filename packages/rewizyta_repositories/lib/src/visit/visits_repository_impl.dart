@@ -16,6 +16,14 @@ final class const VisitsRepositoryImpl(final AppDatabase _db) implements VisitsR
   }
 
   @override
+  Stream<List<Visit>> watchAll() {
+    final query = _db.select(_db.visits)
+      ..where((v) => v.deletedAt.isNull())
+      ..orderBy([(v) => OrderingTerm.desc(v.doneAt), (v) => OrderingTerm.desc(v.createdAt)]);
+    return query.watch().map((rows) => rows.map((row) => row.toDomain()).toList());
+  }
+
+  @override
   Future<Visit?> find(String id) async {
     final row = await (_db.select(_db.visits)..where((v) => v.id.equals(id))).getSingleOrNull();
     return row?.toDomain();

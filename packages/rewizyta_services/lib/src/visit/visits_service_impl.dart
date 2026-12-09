@@ -28,6 +28,12 @@ final class VisitsServiceImpl(
       _visitItems.watchByClient(clientId);
 
   @override
+  Stream<List<Visit>> watchAll() => _visits.watchAll();
+
+  @override
+  Stream<List<VisitItem>> watchAllItems() => _visitItems.watchAll();
+
+  @override
   Future<Visit> getVisit(String id) => _find(id);
 
   @override

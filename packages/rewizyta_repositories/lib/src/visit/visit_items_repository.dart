@@ -10,6 +10,10 @@ abstract interface class VisitItemsRepository() {
   /// included; match them against the live visits.
   Stream<List<VisitItem>> watchByClient(String clientId);
 
+  /// The live items of every live visit: what the monthly summary counts per
+  /// service.
+  Stream<List<VisitItem>> watchAll();
+
   /// Upserts the row and queues it for the push in one transaction.
   Future<void> upsert(VisitItem item);
 }

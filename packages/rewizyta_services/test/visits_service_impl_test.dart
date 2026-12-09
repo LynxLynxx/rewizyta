@@ -397,6 +397,14 @@ void main() {
       expect(await service.watchItemsByClient('c').first, [visitItem('e1')]);
     });
 
+    test('watchAll and watchAllItems pass through', () async {
+      when(() => visits.watchAll()).thenAnswer((_) => Stream.value([storedVisit]));
+      when(() => visitItems.watchAll()).thenAnswer((_) => Stream.value([visitItem('e1')]));
+
+      expect(await service.watchAll().first, [storedVisit]);
+      expect(await service.watchAllItems().first, [visitItem('e1')]);
+    });
+
     test('getVisit returns the visit and throws for an unknown id', () async {
       when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
       when(() => visits.find('x')).thenAnswer((_) async => null);

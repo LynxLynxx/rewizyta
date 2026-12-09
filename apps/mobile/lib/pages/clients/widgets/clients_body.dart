@@ -38,8 +38,13 @@ class const _ClientsBody({
         if (!isEmpty) const ClientsSearchField(),
         Expanded(
           child: isEmpty
-              ? Center(child: EmptyMessage(text: context.l10n.clientsEmpty))
-              : ClientsList(onOpen: onOpen),
+              ? SingleChildScrollView(
+                  child: EmptyMessage(
+                    title: context.l10n.clientsEmpty,
+                    text: context.l10n.clientsEmptyHint,
+                  ),
+                )
+              : ClientsList(onAdd: onAdd, onOpen: onOpen),
         ),
       ],
     );

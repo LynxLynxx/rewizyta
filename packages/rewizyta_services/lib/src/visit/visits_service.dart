@@ -9,6 +9,12 @@ abstract interface class VisitsService() {
   /// The live items of the client's visits, a deleted visit's included.
   Stream<List<VisitItem>> watchItemsByClient(String clientId);
 
+  /// Every client's live visits, newest first.
+  Stream<List<Visit>> watchAll();
+
+  /// The live items of every live visit.
+  Stream<List<VisitItem>> watchAllItems();
+
   /// One visit, for editing. Throws [VisitNotFoundException] for an unknown
   /// [id].
   Future<Visit> getVisit(String id);

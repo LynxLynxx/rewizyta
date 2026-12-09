@@ -215,6 +215,7 @@ final class Dependencies._() extends DependencyProvider {
         get<TransactionRunner>(),
       ),
     );
+    registerLazySingleton<ProfileService>(() => ProfileServiceImpl(get<ProfilesRepository>()));
     registerLazySingleton<VisitsService>(
       () => VisitsServiceImpl(
         get<VisitsRepository>(),
@@ -270,6 +271,15 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentService>(),
         get<CatalogService>(),
         get<AppointmentsService>(),
+      ),
+    );
+    registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
+    registerFactory<AccountCubit>(() => AccountCubit(get<AuthService>(), get<SyncService>()));
+    registerFactory<MonthSummaryCubit>(
+      () => MonthSummaryCubit(
+        get<VisitsService>(),
+        get<EquipmentService>(),
+        get<CatalogService>(),
       ),
     );
     registerFactory<TodayCubit>(

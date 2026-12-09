@@ -12,9 +12,9 @@ const _sectionPadding = EdgeInsets.fromLTRB(
   AppSpacing.sm,
 );
 
-/// The spinner, the empty message or the two groups. It renders the whole
-/// state, and `DueCubit` builds both lists fresh per emit, so there is nothing
-/// narrower to select.
+/// The spinner or the two groups, an empty one with its note. It renders the
+/// whole state, and `DueCubit` builds both lists fresh per emit, so there is
+/// nothing narrower to select.
 class const DueBody({super.key, required final ValueChanged<String> onOpenClient})
     extends StatelessWidget {
   @override
@@ -22,7 +22,6 @@ class const DueBody({super.key, required final ValueChanged<String> onOpenClient
     return BlocBuilder<DueCubit, DueState>(
       builder: (context, state) {
         if (state.isLoading) return const Center(child: CircularProgressIndicator());
-        if (state.isEmpty) return Center(child: EmptyMessage(text: context.l10n.dueEmpty));
         return _DueGroups(
           overdue: state.overdue,
           upcoming: state.upcoming,
@@ -54,14 +53,36 @@ class const _DueGroups({
             ),
           ),
         ),
-        for (final (label, color, items) in [
-          (l10n.dueOverdueSection, context.appColors.overdueForeground, overdue),
-          (l10n.dueUpcomingSection, context.appColors.accentText, upcoming),
-        ])
-          if (items.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: SectionLabel(text: label, color: color, padding: _sectionPadding),
+        for (final (label, color, items, none, noneBackground, noneForeground) in [
+          (
+            l10n.dueOverdueSection,
+            context.appColors.overdueForeground,
+            overdue,
+            l10n.dueNoneOverdue,
+            context.appColors.doneBackground,
+            context.appColors.doneForeground,
+          ),
+          (
+            l10n.dueUpcomingSection,
+            context.appColors.accentText,
+            upcoming,
+            l10n.dueNoneUpcoming,
+            context.appColors.laterBackground,
+            context.appColors.laterForeground,
+          ),
+        ]) ...[
+          SliverToBoxAdapter(
+            child: SectionLabel(
+              text: '$label · ${items.length}',
+              color: color,
+              padding: _sectionPadding,
             ),
+          ),
+          if (items.isEmpty)
+            SliverToBoxAdapter(
+              child: _NoneNote(text: none, background: noneBackground, foreground: noneForeground),
+            )
+          else
             SliverList.builder(
               itemCount: items.length,
               itemBuilder: (context, index) => DueRow(
@@ -70,9 +91,33 @@ class const _DueGroups({
                 onOpen: onOpenClient,
               ),
             ),
-          ],
+        ],
         const SliverPadding(padding: EdgeInsets.only(bottom: AppSpacing.lg)),
       ],
+    );
+  }
+}
+
+/// "Nikt nie jest po terminie." under a group's label.
+class const _NoneNote({
+  required final String text,
+  required final Color background,
+  required final Color foreground,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Text(text, style: context.textTheme.bodyMedium?.copyWith(color: foreground)),
+        ),
+      ),
     );
   }
 }

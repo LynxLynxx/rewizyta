@@ -188,4 +188,62 @@ void main() {
       expect([cleared.lastVisitAt, cleared.nextDueAt], [null, null]);
     });
   });
+
+  group('Profile.copyWith', () {
+    final profile = Profile(
+      userId: 'u1',
+      businessName: 'Firma',
+      ownerName: 'Jan',
+      phone: '+48601234567',
+      smsSenderName: 'KOMINIARZ',
+      smsTemplate: 'Szablon',
+      reminderOffsetsDays: const [30, 7],
+      smsBalance: 5,
+      timezone: 'Europe/Warsaw',
+      homeLat: 52.23,
+      homeLng: 21.01,
+      workStart: '08:00:00',
+      workEnd: '16:00:00',
+      slotsPerDay: 8,
+      slotMinutes: 60,
+      travelSpeedKmh: 40,
+      routeMode: RouteMode.manual,
+      paidUntil: DateTime.utc(2027),
+      createdAt: t0,
+      updatedAt: t0,
+    );
+
+    test('keeps every field when nothing is passed', () {
+      expect(profile.copyWith(), profile);
+    });
+
+    test('changes the editable fields and leaves the rest', () {
+      final changed = profile.copyWith(
+        businessName: const Optional('Inna'),
+        ownerName: const Optional.empty(),
+        phone: const Optional.empty(),
+        smsTemplate: 'Nowy',
+        reminderOffsetsDays: const [14],
+        workStart: '07:00:00',
+        workEnd: '15:00:00',
+        slotsPerDay: 5,
+        slotMinutes: 30,
+        travelSpeedKmh: 60,
+        updatedAt: t1,
+      );
+
+      expect(changed.businessName, 'Inna');
+      expect(changed.ownerName, isNull);
+      expect(changed.phone, isNull);
+      expect(changed.smsTemplate, 'Nowy');
+      expect(changed.reminderOffsetsDays, [14]);
+      expect(changed.updatedAt, t1);
+      expect(changed.smsSenderName, 'KOMINIARZ');
+      expect(changed.smsBalance, 5);
+      expect(changed.homeLat, 52.23);
+      expect(changed.routeMode, RouteMode.manual);
+      expect(changed.paidUntil, DateTime.utc(2027));
+      expect(changed.createdAt, t0);
+    });
+  });
 }

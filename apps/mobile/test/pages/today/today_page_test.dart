@@ -621,6 +621,7 @@ void main() {
 
     final router = await pumpRouted(tester);
     expect(find.text('Wolne.'), findsOneWidget);
+    expect(find.textContaining('Zadzwoń do kogoś z listy terminów'), findsOneWidget);
     expect(find.text('wt'), findsOneWidget);
     await tester.tap(find.text('Otwórz terminy'));
     await tester.pumpAndSettle();

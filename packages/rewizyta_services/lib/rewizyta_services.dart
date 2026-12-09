@@ -36,6 +36,8 @@ export 'src/geocoding/geocoding_service.dart';
 export 'src/geocoding/noop_geocoding_service.dart';
 export 'src/planner/day_plan_service.dart';
 export 'src/planner/day_plan_service_impl.dart';
+export 'src/profile/profile_service.dart';
+export 'src/profile/profile_service_impl.dart';
 export 'src/push/noop_push_notifications_service.dart';
 export 'src/push/push_notifications_service.dart';
 export 'src/reporting/noop_reporting_service.dart';

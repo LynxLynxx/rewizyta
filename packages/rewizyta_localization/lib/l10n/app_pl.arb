@@ -16,9 +16,13 @@
   "@clientsTitle": {
     "description": "App bar title of the client list."
   },
-  "clientsEmpty": "Nie masz jeszcze żadnych klientów.",
+  "clientsEmpty": "Nie masz jeszcze klientów.",
   "@clientsEmpty": {
-    "description": "Shown when the client list is empty."
+    "description": "Title of the card shown when the client list is empty."
+  },
+  "clientsEmptyHint": "Dodaj pierwszego przyciskiem powyżej. Wystarczy imię i telefon, adres uzupełnisz przy wizycie.",
+  "@clientsEmptyHint": {
+    "description": "Body of the empty client list card."
   },
   "clientsAdd": "Dodaj klienta",
   "@clientsAdd": {
@@ -30,7 +34,20 @@
   },
   "clientsNoResults": "Nikogo nie znaleziono.",
   "@clientsNoResults": {
-    "description": "Shown when the search on the client list matches nobody."
+    "description": "Title of the card shown when the search on the client list matches nobody."
+  },
+  "clientsNoResultsHint": "Szukasz: „{query}”. Sprawdź pisownię albo dodaj nowego klienta.",
+  "@clientsNoResultsHint": {
+    "description": "Body of the no-results card; echoes the search text.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "clientsAddFromSearch": "Dodaj jako nowego klienta",
+  "@clientsAddFromSearch": {
+    "description": "Button on the no-results card; opens the new client form."
   },
   "clientNoAddress": "Brak adresu",
   "@clientNoAddress": {
@@ -270,7 +287,11 @@
   },
   "todayEmpty": "Wolne.",
   "@todayEmpty": {
-    "description": "Dziś when the selected day has no booked visits."
+    "description": "Title of the card on Dziś when the selected day has no booked visits."
+  },
+  "todayEmptyHint": "Zadzwoń do kogoś z listy terminów i umów wizytę na ten dzień.",
+  "@todayEmptyHint": {
+    "description": "Body of the empty day card on Dziś."
   },
   "todayLoadFailed": "Nie udało się wczytać planu.",
   "@todayLoadFailed": {
@@ -412,13 +433,289 @@
   "@dueCall": {
     "description": "Round button on a due list row that opens the dialer with the client's number."
   },
-  "dueEmpty": "Nikt nie czeka na przegląd w najbliższych 60 dniach.",
-  "@dueEmpty": {
-    "description": "Due list when no client is overdue or due within 60 days."
+  "moreSettings": "Ustawienia",
+  "@moreSettings": {
+    "description": "Row on Więcej and title of the settings screen."
+  },
+  "settingsYourData": "Twoje dane",
+  "@settingsYourData": {
+    "description": "Settings: section with the name, business and phone."
+  },
+  "settingsBusinessName": "Firma",
+  "@settingsBusinessName": {
+    "description": "Settings: label of the business name field; it signs the SMS as {firma}."
+  },
+  "settingsBusinessNameHint": "np. Kominiarstwo Nowak",
+  "@settingsBusinessNameHint": {
+    "description": "Settings: placeholder of the business name field."
+  },
+  "settingsOwnerName": "Imię i nazwisko",
+  "@settingsOwnerName": {
+    "description": "Settings: label of the owner name field."
+  },
+  "settingsPhone": "Telefon do klientów",
+  "@settingsPhone": {
+    "description": "Settings: label of the phone clients see in the SMS as {telefon}."
+  },
+  "settingsTemplate": "Szablon SMS",
+  "@settingsTemplate": {
+    "description": "Settings: section with the reminder text."
+  },
+  "settingsInsert": "Wstaw:",
+  "@settingsInsert": {
+    "description": "Settings: label before the placeholder chips."
+  },
+  "settingsPreview": "Tak zobaczy to klient",
+  "@settingsPreview": {
+    "description": "Settings: label of the live preview of the template."
+  },
+  "settingsSmsCount": "{characters, plural, one{1 znak} few{{characters} znaki} many{{characters} znaków} other{{characters} znaku}} · {segments} SMS",
+  "@settingsSmsCount": {
+    "description": "Settings: length of the template under the preview; {segments} is how many SMS it takes.",
+    "placeholders": {
+      "characters": {
+        "type": "int"
+      },
+      "segments": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSampleName": "Jan",
+  "@settingsSampleName": {
+    "description": "Settings: what {imie} shows in the preview."
+  },
+  "settingsSampleService": "przegląd kominiarski",
+  "@settingsSampleService": {
+    "description": "Settings: what {usluga} shows in the preview."
+  },
+  "settingsSampleDate": "14.10.2026",
+  "@settingsSampleDate": {
+    "description": "Settings: what {termin} shows in the preview."
+  },
+  "settingsWhen": "Kiedy wysyłać",
+  "@settingsWhen": {
+    "description": "Settings: section with the reminder offsets."
+  },
+  "settingsWhenHint": "przed terminem przeglądu",
+  "@settingsWhenHint": {
+    "description": "Settings: caption under the offset chips."
+  },
+  "settingsOffsetDays": "{count, plural, one{1 dzień} other{{count} dni}}",
+  "@settingsOffsetDays": {
+    "description": "Settings: a reminder offset chip.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsPlanner": "Plan dnia",
+  "@settingsPlanner": {
+    "description": "Settings: section with the planner settings."
+  },
+  "settingsWorkStart": "Początek pracy",
+  "@settingsWorkStart": {
+    "description": "Settings: label of the work start field."
+  },
+  "settingsWorkEnd": "Koniec pracy",
+  "@settingsWorkEnd": {
+    "description": "Settings: label of the work end field."
+  },
+  "settingsTimeHint": "08:00",
+  "@settingsTimeHint": {
+    "description": "Settings: placeholder of a time field."
+  },
+  "settingsSlotsPerDay": "Wizyt dziennie",
+  "@settingsSlotsPerDay": {
+    "description": "Settings: label of the visits per day field."
+  },
+  "settingsSlotMinutes": "Długość wizyty (min)",
+  "@settingsSlotMinutes": {
+    "description": "Settings: label of the visit length field."
+  },
+  "settingsTravelSpeed": "Średnia prędkość dojazdu (km/h)",
+  "@settingsTravelSpeed": {
+    "description": "Settings: label of the travel speed field."
+  },
+  "settingsSave": "Zapisz ustawienia",
+  "@settingsSave": {
+    "description": "Settings: the save button."
+  },
+  "settingsMissingTitle": "Ustawienia nie dotarły na telefon.",
+  "@settingsMissingTitle": {
+    "description": "Settings: title when the profile has not been pulled yet."
+  },
+  "settingsMissingHint": "Pojawią się po pierwszym pobraniu danych z konta. Spróbuj, gdy będzie zasięg.",
+  "@settingsMissingHint": {
+    "description": "Settings: body when the profile has not been pulled yet."
+  },
+  "validationTemplateInvalid": "Wpisz treść wiadomości, do {max} znaków.",
+  "@validationTemplateInvalid": {
+    "description": "Settings: the template is empty or too long.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "validationOffsetsInvalid": "Zostaw co najmniej jedno przypomnienie.",
+  "@validationOffsetsInvalid": {
+    "description": "Settings: no reminder offset left."
+  },
+  "validationHoursInvalid": "Wpisz godziny jak 08:00 i 16:00. Koniec ma być po początku.",
+  "@validationHoursInvalid": {
+    "description": "Settings: the work hours are not times, or the day ends before it starts."
+  },
+  "validationSlotsPerDayInvalid": "Wpisz liczbę od 1 do {max}.",
+  "@validationSlotsPerDayInvalid": {
+    "description": "Settings: visits per day out of range.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "validationSlotMinutesInvalid": "Wpisz liczbę minut od 5 do {max}.",
+  "@validationSlotMinutesInvalid": {
+    "description": "Settings: visit length out of range.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "validationTravelSpeedInvalid": "Wpisz prędkość od 5 do {max} km/h.",
+  "@validationTravelSpeedInvalid": {
+    "description": "Settings: travel speed out of range.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "moreAccount": "Konto",
+  "@moreAccount": {
+    "description": "Row on Więcej and title of the account screen."
+  },
+  "accountLead": "Klienci, terminy i historia zostają na koncie. Wrócisz do nich, logując się tym samym e-mailem i hasłem.",
+  "@accountLead": {
+    "description": "Konto: what signing out keeps."
+  },
+  "accountSignOut": "Wyloguj się",
+  "@accountSignOut": {
+    "description": "Konto: the sign-out button."
+  },
+  "accountSignOutQuestion": "Wylogować się?",
+  "@accountSignOutQuestion": {
+    "description": "Title of the confirmation shown when changes have not reached the server."
+  },
+  "accountUnsent": "{count, plural, one{1 zmiana czeka na wysłanie.} few{{count} zmiany czekają na wysłanie.} many{{count} zmian czeka na wysłanie.} other{{count} zmiany czeka na wysłanie.}} Poczekaj na zasięg. Wyślemy je same i wtedy wylogujesz się bez strat.",
+  "@accountUnsent": {
+    "description": "Body of the sign-out confirmation: {count} changes still wait in the outbox.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSignOutAnyway": "Wyloguj mimo to",
+  "@accountSignOutAnyway": {
+    "description": "Confirmation button: sign out although changes are unsent."
+  },
+  "cancel": "Anuluj",
+  "@cancel": {
+    "description": "Dismisses a dialog without doing anything."
+  },
+  "moreSummary": "Podsumowanie miesiąca",
+  "@moreSummary": {
+    "description": "Row on Więcej and title of the monthly summary."
+  },
+  "monthYear": "{month, select, jan{Styczeń} feb{Luty} mar{Marzec} apr{Kwiecień} may{Maj} jun{Czerwiec} jul{Lipiec} aug{Sierpień} sep{Wrzesień} oct{Październik} nov{Listopad} dec{Grudzień} other{}} {year}",
+  "@monthYear": {
+    "description": "The month shown in the monthly summary ('Wrzesień 2026'); {month} is jan..dec.",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      },
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "monthPrevious": "Poprzedni miesiąc",
+  "@monthPrevious": {
+    "description": "Screen-reader label of the ‹ button in the monthly summary."
+  },
+  "monthNext": "Następny miesiąc",
+  "@monthNext": {
+    "description": "Screen-reader label of the › button in the monthly summary."
+  },
+  "monthVisits": "Wizyty",
+  "@monthVisits": {
+    "description": "Label of the visit count card in the monthly summary (shown upper-case)."
+  },
+  "monthRevenue": "Utarg",
+  "@monthRevenue": {
+    "description": "Label of the revenue card in the monthly summary (shown upper-case): the prices of the month's visits."
+  },
+  "monthFirst": "pierwszy miesiąc",
+  "@monthFirst": {
+    "description": "Under the visit count when no earlier month has visits."
+  },
+  "monthDelta": "{delta} wobec poprz.",
+  "@monthDelta": {
+    "description": "Under the visit count: the change on the previous month, {delta} like '+7' or '−3'.",
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      }
+    }
+  },
+  "monthAverage": "średnio {amount} zł",
+  "@monthAverage": {
+    "description": "Under the revenue: the average price of the month's priced visits.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "monthNoPrices": "bez cen",
+  "@monthNoPrices": {
+    "description": "Under the revenue when the month's visits have no price, or there are none."
+  },
+  "monthEmpty": "W tym miesiącu jeszcze bez wizyt.",
+  "@monthEmpty": {
+    "description": "Title of the card in the monthly summary for a month without visits."
+  },
+  "monthEmptyHint": "Po pierwszej zapisanej wizycie zobaczysz tu utarg, tygodnie i usługi.",
+  "@monthEmptyHint": {
+    "description": "Body of the card in the monthly summary for a month without visits."
+  },
+  "monthWeeks": "Wizyty w tygodniach",
+  "@monthWeeks": {
+    "description": "Label of the weekly bar chart in the monthly summary (shown upper-case)."
+  },
+  "monthServices": "Usługi",
+  "@monthServices": {
+    "description": "Label of the per-service bars in the monthly summary (shown upper-case)."
+  },
+  "dueNoneOverdue": "Nikt nie jest po terminie.",
+  "@dueNoneOverdue": {
+    "description": "Note under the Po terminie label when nobody is overdue."
+  },
+  "dueNoneUpcoming": "W najbliższych 60 dniach nic nie wypada.",
+  "@dueNoneUpcoming": {
+    "description": "Note under the Najbliższe 60 dni label when nobody is due."
   },
   "errorGenericTitle": "Coś poszło nie tak",
   "@errorGenericTitle": {
     "description": "Default snackbar title for errors."
+  },
+  "errorProfileNotFound": "Ustawienia nie dotarły jeszcze na telefon. Spróbuj, gdy będzie zasięg.",
+  "@errorProfileNotFound": {
+    "description": "Snackbar message when the account's profile is not on the phone yet."
   },
   "errorClientNotFound": "Nie znaleziono klienta.",
   "@errorClientNotFound": {

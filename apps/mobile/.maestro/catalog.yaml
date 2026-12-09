@@ -14,7 +14,7 @@ name: Catalogue - restore defaults, edit, archive, add a trade and a service
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze żadnych klientów."
+- assertVisible: "Nie masz jeszcze klientów."
 
 # The editor does not seed the catalogue: it starts empty
 - tapOn: "(?s)Więcej.*"

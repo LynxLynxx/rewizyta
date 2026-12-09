@@ -47,6 +47,16 @@ void main() {
       expect(list.map((v) => v.id), ['new', 'old']);
     });
 
+    test("watchAll lists every client's live visits, newest first", () async {
+      await ClientsRepositoryImpl(db).upsert(client(id: 'c2'));
+      await visits.upsert(visit(id: 'old', doneAt: DateTime.utc(2025, 9)));
+      await visits.upsert(visit(id: 'other', clientId: 'c2', doneAt: DateTime.utc(2026, 9)));
+      await visits.upsert(visit(id: 'gone', doneAt: DateTime.utc(2026, 9, 2), deletedAt: t0));
+
+      final list = await visits.watchAll().first;
+      expect(list.map((v) => v.id), ['other', 'old']);
+    });
+
     group('lastDoneAt', () {
       test('is null for equipment never serviced', () async {
         expect(await visits.lastDoneAt('e1'), isNull);
@@ -103,6 +113,19 @@ void main() {
 
       final list = await items.watchByClient('c1').first;
       expect(list.map((i) => i.id), unorderedEquals(['i1', 'i2']));
+    });
+
+    test('watchAll lists the live items of live visits, whoever the client', () async {
+      await ClientsRepositoryImpl(db).upsert(client(id: 'c2'));
+      await visits.upsert(visit(id: 'v2', deletedAt: t0));
+      await visits.upsert(visit(id: 'other', clientId: 'c2'));
+      await items.upsert(visitItem());
+      await items.upsert(visitItem(id: 'unticked', equipmentId: 'e2', deletedAt: t0));
+      await items.upsert(visitItem(id: 'i2', visitId: 'v2'));
+      await items.upsert(visitItem(id: 'i3', visitId: 'other'));
+
+      final list = await items.watchAll().first;
+      expect(list.map((i) => i.id), unorderedEquals(['i1', 'i3']));
     });
 
     test('a visit holds one row per equipment', () async {

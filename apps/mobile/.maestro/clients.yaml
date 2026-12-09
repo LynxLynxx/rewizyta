@@ -18,7 +18,7 @@ name: Clients - add, edit, delete, undo, search
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze żadnych klientów."
+- assertVisible: "Nie masz jeszcze klientów."
 
 # Add
 - tapOn: "Dodaj klienta"
@@ -74,7 +74,7 @@ name: Clients - add, edit, delete, undo, search
     timeout: 10000
 - tapOn: "Usuń klienta"
 - assertVisible: "Usunięto klienta."
-- assertVisible: "Nie masz jeszcze żadnych klientów."
+- assertVisible: "Nie masz jeszcze klientów."
 - tapOn: "Cofnij"
 - assertVisible: "(?s)Jan Kowalski jr.*"
 
@@ -89,7 +89,7 @@ name: Clients - add, edit, delete, undo, search
 # so the client is overdue from then on.
 - hideKeyboard
 - tapOn: "(?s)Terminy.*"
-- assertVisible: "PO TERMINIE"
+- assertVisible: "PO TERMINIE.*"
 - assertVisible: "(?s)Jan Kowalski jr.*"
 - assertVisible: "Dzwoń"
 
@@ -122,4 +122,4 @@ name: Clients - add, edit, delete, undo, search
 - tapOn: "Cofnij"
 - assertVisible: "(?s)14\\.10\\.2025.*"
 - back
-- assertVisible: "Nikt nie czeka na przegląd w najbliższych 60 dniach."
+- assertVisible: "Nikt nie jest po terminie."

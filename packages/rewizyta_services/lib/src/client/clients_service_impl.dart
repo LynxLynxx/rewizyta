@@ -17,10 +17,6 @@ final class ClientsServiceImpl(
   DateTime Function()? now,
   Uuid? uuid,
 }) implements ClientsService {
-  static final _e164 = RegExp(r'^\+[1-9]\d{6,14}$');
-  static final _separators = RegExp(r'[\s().\p{Cf}-]', unicode: true);
-  static final _nationalNumber = RegExp(r'^\d{9}$');
-
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
 
@@ -63,8 +59,8 @@ final class ClientsServiceImpl(
     if (trimmedName.isEmpty) {
       throw const ClientValidationException(ClientValidationError.nameEmpty);
     }
-    final cleanPhone = _toE164(phone);
-    if (cleanPhone != null && !_e164.hasMatch(cleanPhone)) {
+    final cleanPhone = normalizePhone(phone);
+    if (cleanPhone != null && !isE164(cleanPhone)) {
       throw const ClientValidationException(ClientValidationError.phoneInvalid);
     }
 
@@ -254,16 +250,5 @@ final class ClientsServiceImpl(
       count: existing?.count ?? 1,
       note: existing?.note,
     );
-  }
-
-  /// Drops separators, and the invisible direction marks a number copied from
-  /// a messenger carries (`\p{Cf}`), and reads a bare nine-digit number as
-  /// Polish. Anything else is returned as typed, for the E.164 check to reject.
-  static String? _toE164(String? phone) {
-    final compact = cleanText(phone)?.replaceAll(_separators, '');
-    if (compact == null || compact.isEmpty) return null;
-    if (compact.startsWith('00')) return '+${compact.substring(2)}';
-    if (_nationalNumber.hasMatch(compact)) return '+48$compact';
-    return compact;
   }
 }
