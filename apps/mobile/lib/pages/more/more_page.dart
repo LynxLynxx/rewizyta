@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/router/routes/routing/more_route.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
-/// Więcej: the screens used rarely. One row for now; reminders, the monthly
-/// summary and the settings join it (`docs/APP_FLOW.md`).
+/// Więcej: the screens used rarely. Usługi i cykle, Podsumowanie miesiąca
+/// and Konto for now; reminders and the settings join them (`docs/APP_FLOW.md`).
 class const MorePage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -16,6 +16,21 @@ class const MorePage({super.key}) extends StatelessWidget {
             title: Text(l10n.catalogTitle),
             trailing: const ExcludeSemantics(child: Text('›')),
             onTap: () => const CatalogRoute().push<void>(context),
+          ),
+          ListTile(
+            title: Text(l10n.moreSummary),
+            trailing: const ExcludeSemantics(child: Text('›')),
+            onTap: () => const MonthRoute().push<void>(context),
+          ),
+          ListTile(
+            title: Text(l10n.moreSettings),
+            trailing: const ExcludeSemantics(child: Text('›')),
+            onTap: () => const SettingsRoute().push<void>(context),
+          ),
+          ListTile(
+            title: Text(l10n.moreAccount),
+            trailing: const ExcludeSemantics(child: Text('›')),
+            onTap: () => const AccountRoute().push<void>(context),
           ),
         ],
       ),

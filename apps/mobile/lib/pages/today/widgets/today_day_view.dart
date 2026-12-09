@@ -57,7 +57,7 @@ class const _DayList({
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       header: _DayHeader(day: day, toggle: toggle),
       footer: day.stops.isEmpty
-          ? TodayEmpty(text: l10n.todayEmpty)
+          ? TodayEmpty(title: l10n.todayEmpty, text: l10n.todayEmptyHint)
           : day.canOptimise
           ? Padding(
               padding: const EdgeInsets.all(AppSpacing.md),

@@ -68,7 +68,7 @@ void main() {
 
     await tester.pumpApp(subject());
 
-    expect(find.text('Nie masz jeszcze żadnych klientów.'), findsOneWidget);
+    expect(find.text('Nie masz jeszcze klientów.'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
   });
 
@@ -100,6 +100,8 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(find.text('Nikogo nie znaleziono.'), findsOneWidget);
+    expect(find.textContaining('Szukasz: „xyz”.'), findsOneWidget);
+    expect(find.text('Dodaj jako nowego klienta'), findsOneWidget);
     expect(find.text('Jan Kowalski'), findsNothing);
   });
 

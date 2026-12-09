@@ -5,27 +5,40 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The clients that match the search.
-class const ClientsList({super.key, required final ValueChanged<String> onOpen})
-    extends StatelessWidget {
+class const ClientsList({
+  super.key,
+  required final VoidCallback onAdd,
+  required final ValueChanged<String> onOpen,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (items, query) = context.select<ClientsCubit, (List<ClientListItemViewModel>, String)>(
       (cubit) => (cubit.state.items, cubit.state.query),
     );
-    return _ClientsList(items: items, query: query, onOpen: onOpen);
+    return _ClientsList(items: items, query: query, onAdd: onAdd, onOpen: onOpen);
   }
 }
 
 class const _ClientsList({
   required final List<ClientListItemViewModel> items,
   required final String query,
+  required final VoidCallback onAdd,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visible = ClientsState.matching(items, query);
     if (visible.isEmpty) {
-      return Center(child: EmptyMessage(text: context.l10n.clientsNoResults));
+      final l10n = context.l10n;
+      // Scrolls so the keyboard, up while the user types the query, never
+      // overflows it.
+      return SingleChildScrollView(
+        child: EmptyMessage(
+          title: l10n.clientsNoResults,
+          text: l10n.clientsNoResultsHint(query.trim()),
+          action: OutlinedButton(onPressed: onAdd, child: Text(l10n.clientsAddFromSearch)),
+        ),
+      );
     }
     return ListView.separated(
       itemCount: visible.length,

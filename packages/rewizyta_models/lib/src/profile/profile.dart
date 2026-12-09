@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 /// How the day planner orders the stops (docs/TRD.md, "Day planning").
 enum RouteMode() {
@@ -38,6 +39,52 @@ final class const Profile({
   final DateTime? paidUntil,
   final DateTime? deletedAt,
 }) with Equatable {
+  static const maxTemplateLength = 1000;
+  static const maxOffsetDays = 365;
+  static const maxSlotsPerDay = 24;
+  static const maxSlotMinutes = 480;
+  static const maxTravelSpeedKmh = 130;
+
+  /// The columns the settings editor owns. The server's ([smsSenderName],
+  /// [smsBalance], [paidUntil]) and the identity ones stay as they are.
+  Profile copyWith({
+    Optional<String>? businessName,
+    Optional<String>? ownerName,
+    Optional<String>? phone,
+    String? smsTemplate,
+    List<int>? reminderOffsetsDays,
+    String? workStart,
+    String? workEnd,
+    int? slotsPerDay,
+    int? slotMinutes,
+    int? travelSpeedKmh,
+    DateTime? updatedAt,
+  }) {
+    return Profile(
+      userId: userId,
+      businessName: businessName.dataOr(this.businessName),
+      ownerName: ownerName.dataOr(this.ownerName),
+      phone: phone.dataOr(this.phone),
+      smsSenderName: smsSenderName,
+      smsTemplate: smsTemplate ?? this.smsTemplate,
+      reminderOffsetsDays: reminderOffsetsDays ?? this.reminderOffsetsDays,
+      smsBalance: smsBalance,
+      timezone: timezone,
+      homeLat: homeLat,
+      homeLng: homeLng,
+      workStart: workStart ?? this.workStart,
+      workEnd: workEnd ?? this.workEnd,
+      slotsPerDay: slotsPerDay ?? this.slotsPerDay,
+      slotMinutes: slotMinutes ?? this.slotMinutes,
+      travelSpeedKmh: travelSpeedKmh ?? this.travelSpeedKmh,
+      routeMode: routeMode,
+      paidUntil: paidUntil,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt,
+    );
+  }
+
   @override
   List<Object?> get props => [
     userId,

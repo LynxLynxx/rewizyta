@@ -6,6 +6,9 @@ abstract interface class VisitsRepository() {
   /// The client's live visits, newest first.
   Stream<List<Visit>> watchByClient(String clientId);
 
+  /// Every client's live visits, newest first: what the monthly summary adds up.
+  Stream<List<Visit>> watchAll();
+
   /// Any visit by id, soft-deleted included.
   Future<Visit?> find(String id);
 

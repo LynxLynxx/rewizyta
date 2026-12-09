@@ -16,31 +16,28 @@ void main() {
     expect(find.text('HISTORIA'), findsOneWidget);
   });
 
-  testWidgets('EmptyMessage centres under a Center and shows its action', (tester) async {
+  testWidgets('EmptyMessage shows its title, text and action in a card', (tester) async {
     await tester.pumpApp(
       Scaffold(
-        body: Center(
-          child: EmptyMessage(
-            text: 'Pusto',
-            action: TextButton(onPressed: () {}, child: const Text('Dalej')),
-          ),
+        body: EmptyMessage(
+          title: 'Wolne.',
+          text: 'Pusto',
+          action: TextButton(onPressed: () {}, child: const Text('Dalej')),
         ),
       ),
     );
 
+    expect(find.text('Wolne.'), findsOneWidget);
+    expect(find.text('Pusto'), findsOneWidget);
     expect(find.text('Dalej'), findsOneWidget);
-    expect(tester.getCenter(find.byType(EmptyMessage)), tester.getCenter(find.byType(Scaffold)));
+    expect(find.descendant(of: find.byType(Card), matching: find.text('Pusto')), findsOneWidget);
   });
 
-  testWidgets('EmptyMessage without an action does not overflow a short space', (tester) async {
-    await tester.pumpApp(
-      const Scaffold(
-        // 60 minus the padding is less than one line of text.
-        body: SizedBox(height: 60, child: EmptyMessage(text: 'Pusto')),
-      ),
-    );
+  testWidgets('EmptyMessage without a title shows only the text', (tester) async {
+    await tester.pumpApp(const Scaffold(body: EmptyMessage(text: 'Pusto')));
 
-    expect(tester.takeException(), isNull);
+    expect(find.text('Pusto'), findsOneWidget);
+    expect(find.byType(Text), findsOneWidget);
   });
 
   testWidgets('LabelValueRow puts the value in the mono font', (tester) async {

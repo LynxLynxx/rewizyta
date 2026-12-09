@@ -18,7 +18,7 @@ name: Due list - book from the row
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze żadnych klientów."
+- assertVisible: "Nie masz jeszcze klientów."
 
 # An overdue client
 - tapOn: "Dodaj klienta"
@@ -44,7 +44,7 @@ name: Due list - book from the row
 
 # Terminy: on the list, not booked yet
 - tapOn: "(?s)Terminy.*"
-- assertVisible: "PO TERMINIE"
+- assertVisible: "PO TERMINIE.*"
 - assertVisible: "(?s)Jan Kowalski.*"
 - assertNotVisible: "(?s).*umówiony.*"
 
@@ -59,7 +59,7 @@ name: Due list - book from the row
 - assertVisible: "Umówiono wizytę."
 
 # Still on Terminy, the row tagged and its button turned
-- assertVisible: "PO TERMINIE"
+- assertVisible: "PO TERMINIE.*"
 - assertVisible: "(?s).*umówiony.*"
 - assertVisible: "Zmień termin"
 - assertNotVisible: "Umów termin"

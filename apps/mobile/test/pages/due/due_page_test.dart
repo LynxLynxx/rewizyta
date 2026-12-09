@@ -97,7 +97,9 @@ void main() {
 
     await tester.pumpApp(subject());
 
-    expect(find.text('Nikt nie czeka na przegląd w najbliższych 60 dniach.'), findsOneWidget);
+    expect(find.text('Nikt nie jest po terminie.'), findsOneWidget);
+    expect(find.text('W najbliższych 60 dniach nic nie wypada.'), findsOneWidget);
+    expect(find.text('PO TERMINIE · 0'), findsOneWidget);
   });
 
   testWidgets('groups the clients under their labels with the count', (tester) async {
@@ -108,8 +110,8 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(find.text('2 klientów do obsłużenia'), findsOneWidget);
-    expect(find.text('PO TERMINIE'), findsOneWidget);
-    expect(find.text('NAJBLIŻSZE 60 DNI'), findsOneWidget);
+    expect(find.text('PO TERMINIE · 1'), findsOneWidget);
+    expect(find.text('NAJBLIŻSZE 60 DNI · 1'), findsOneWidget);
     expect(find.text('Nysa'), findsOneWidget);
     expect(find.text('po terminie 12 dni'), findsOneWidget);
     expect(find.text('za 5 dni'), findsOneWidget);
@@ -119,13 +121,14 @@ void main() {
     );
   });
 
-  testWidgets('hides an empty group', (tester) async {
+  testWidgets('an empty group keeps its label and says why', (tester) async {
     when(() => cubit.state).thenReturn(const DueState(isLoading: false, upcoming: [anna]));
 
     await tester.pumpApp(subject());
 
     expect(find.text('1 klient do obsłużenia'), findsOneWidget);
-    expect(find.text('PO TERMINIE'), findsNothing);
+    expect(find.text('PO TERMINIE · 0'), findsOneWidget);
+    expect(find.text('Nikt nie jest po terminie.'), findsOneWidget);
   });
 
   testWidgets('Dzwoń opens the dialer, and only for a client with a phone', (tester) async {
