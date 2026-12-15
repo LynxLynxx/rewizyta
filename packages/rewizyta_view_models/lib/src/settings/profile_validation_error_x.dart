@@ -23,6 +23,8 @@ extension ProfileValidationErrorX on ProfileValidationError {
       ProfileValidationError.travelSpeedInvalid => l10n.validationTravelSpeedInvalid(
         Profile.maxTravelSpeedKmh,
       ),
+      ProfileValidationError.homeNotFound => l10n.validationHomeNotFound,
+      ProfileValidationError.homePending => l10n.validationHomePending,
     };
   }
 }

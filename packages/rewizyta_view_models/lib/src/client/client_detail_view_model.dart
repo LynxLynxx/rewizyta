@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/src/client/client_equipment_view_model.dart';
+import 'package:rewizyta_view_models/src/client/client_sms_view_model.dart';
 import 'package:rewizyta_view_models/src/client/client_visit_view_model.dart';
 import 'package:rewizyta_view_models/src/due/due_status_view_model.dart';
 import 'package:rewizyta_view_models/src/formatters/address_formatter.dart';
@@ -24,11 +25,16 @@ final class const ClientDetailViewModel({
 
   /// When the client's open booking starts, null without one.
   final DateTime? bookingAt,
+
+  /// What the SMS sheet starts from.
+  final ClientSmsViewModel? sms,
 }) with Equatable {
   /// [equipment] may include soft-deleted rows: they leave the status and the
   /// equipment list but still name the work in the [history] of [visits].
+  /// [profile] fills the SMS template; null before the first pull.
   factory fromDomain(
     Client client, {
+    Profile? profile,
     List<Equipment> equipment = const [],
     List<ServiceType> serviceTypes = const [],
     List<Visit> visits = const [],
@@ -66,6 +72,12 @@ final class const ClientDetailViewModel({
           ),
       ],
       bookingAt: booking?.startsAt,
+      sms: ClientSmsViewModel.fromDomain(
+        profile,
+        client: client,
+        equipment: live,
+        serviceTypes: serviceTypes,
+      ),
     );
   }
 
@@ -81,5 +93,6 @@ final class const ClientDetailViewModel({
     equipment,
     history,
     bookingAt,
+    sms,
   ];
 }

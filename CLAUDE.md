@@ -93,7 +93,9 @@ format → analyze matters; `melos run check` does it right.
    the docs for the rest. Run it before making anything public.
 6. **SMS and e-mail are sent by the server, never by the phone or the browser.**
    The app only writes `reminders` rows; edge functions render, send and
-   record delivery through gateway adapters.
+   record delivery through gateway adapters. The one hand-off: the client
+   card's SMS sheet prefills the phone's own messaging app, and the user
+   sends it from their number themselves.
 7. **Polish is the product language.** User-facing strings go in
    `packages/rewizyta_localization/lib/l10n/app_pl.arb` and are read through
    `context.l10n`. No hardcoded UI strings. Code, comments, commit messages

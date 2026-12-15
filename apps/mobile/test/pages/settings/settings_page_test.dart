@@ -144,6 +144,129 @@ void main() {
     verify(() => cubit.update(slotMinutes: '45')).called(1);
   });
 
+  group('home', () {
+    final field = find.widgetWithText(TextFormField, 'ul. Polna 3, Łańcut');
+    final locate = find.widgetWithText(OutlinedButton, 'Ustaw');
+
+    testWidgets('without a home says where the route starts; Ustaw waits for an address', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(loaded);
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+
+      expect(find.text('Bez tego trasa zaczyna się od pierwszej wizyty.'), findsOneWidget);
+      expect(find.text('Usuń'), findsNothing);
+      expect(tester.widget<OutlinedButton>(locate).onPressed, isNull);
+    });
+
+    testWidgets('the typed address goes to the cubit, and Ustaw locates it', (tester) async {
+      when(() => cubit.state).thenReturn(loaded.copyWith(homeAddress: 'ul. Polna 3'));
+      when(() => cubit.locateHome()).thenAnswer((_) async {});
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+      await tester.enterText(find.widgetWithText(TextFormField, 'ul. Polna 3'), 'ul. Polna 5');
+      // The field scrolls itself into view; let that finish before the tap.
+      await tester.pumpAndSettle();
+      await scrollTo(tester, locate);
+      await tester.tap(locate);
+
+      verify(() => cubit.update(homeAddress: 'ul. Polna 5')).called(1);
+      verify(() => cubit.locateHome()).called(1);
+    });
+
+    testWidgets('a set home says so and Usuń clears it', (tester) async {
+      when(() => cubit.state)
+          .thenReturn(loaded.copyWith(home: const Optional((lat: 50.0, lng: 22.0))));
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+      await tester.tap(find.text('Usuń'));
+
+      expect(find.text('Trasa zaczyna się i kończy w ustawionym miejscu.'), findsOneWidget);
+      verify(() => cubit.clearHome()).called(1);
+    });
+
+    testWidgets('a found address empties the field and the form keeps its place', (
+      tester,
+    ) async {
+      final typed = loaded.copyWith(homeAddress: 'ul. Polna 3');
+      whenListen(
+        cubit,
+        Stream.value(
+          typed.copyWith(
+            homeAddress: '',
+            homeFieldVersion: 1,
+            home: const Optional((lat: 50.0, lng: 22.0)),
+          ),
+        ),
+        initialState: typed,
+      );
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+      final offset = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      await tester.pump();
+
+      expect(find.widgetWithText(TextFormField, 'ul. Polna 3'), findsNothing);
+      expect(find.text('Trasa zaczyna się i kończy w ustawionym miejscu.'), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels,
+        offset,
+      );
+    });
+
+    testWidgets('an address typed but never set is named under the field', (tester) async {
+      when(() => cubit.state).thenReturn(
+        loaded.copyWith(
+          homeAddress: 'ul. Polna 3',
+          error: const Optional(ProfileValidationError.homePending),
+        ),
+      );
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+
+      expect(find.textContaining('Naciśnij „Ustaw”'), findsOneWidget);
+    });
+
+    testWidgets('an address not found is named under the field', (tester) async {
+      when(() => cubit.state).thenReturn(
+        loaded.copyWith(error: const Optional(ProfileValidationError.homeNotFound)),
+      );
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, field);
+
+      expect(find.textContaining('Nie znaleźliśmy tego adresu.'), findsOneWidget);
+    });
+
+    testWidgets('a lookup in progress spins in Ustaw, is read aloud and holds Usuń', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(
+        loaded.copyWith(
+          homeAddress: 'ul. Polna 3',
+          isLocatingHome: true,
+          home: const Optional((lat: 50.0, lng: 22.0)),
+        ),
+      );
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, find.bySemanticsLabel('Sprawdzam adres'));
+
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Sprawdzam adres')),
+        isSemantics(label: 'Sprawdzam adres', isLiveRegion: true),
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Ustaw'), findsNothing);
+      expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Usuń')).onPressed, isNull);
+    });
+  });
+
   testWidgets('shows the service verdict under the field it belongs to', (tester) async {
     when(() => cubit.state)
         .thenReturn(loaded.copyWith(error: const Optional(ProfileValidationError.phoneInvalid)));

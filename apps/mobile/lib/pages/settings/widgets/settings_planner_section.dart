@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/pages/settings/widgets/settings_home_field.dart';
 import 'package:rewizyta/pages/settings/widgets/settings_text_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -19,6 +20,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
           color: context.colorScheme.onSurfaceVariant,
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
         ),
+        const SettingsHomeField(),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.sm,

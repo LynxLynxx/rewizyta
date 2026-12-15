@@ -35,4 +35,11 @@ enum ProfileValidationError() {
 
   /// Not a whole number from 5 to `Profile.maxTravelSpeedKmh`.
   travelSpeedInvalid,
+
+  /// The geocoder found no place in Poland for the home address.
+  homeNotFound,
+
+  /// A home address was typed but never located, so saving would drop it.
+  /// The form's verdict, not the service's: the service never sees the text.
+  homePending,
 }

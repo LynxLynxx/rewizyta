@@ -167,7 +167,7 @@ final class ClientsServiceImpl(
             // next trigger asks again. Offline, each candidate fails once a run.
             continue;
           }
-          if (location == null || !_isInPoland(location)) {
+          if (location == null || !isInPoland(location)) {
             _notFound.add(key);
           } else {
             await _saveLocation(id, query, location);
@@ -206,17 +206,12 @@ final class ClientsServiceImpl(
   /// name, phone or note. `ul. Polna 3, 37-100 Łańcut`; null without any
   /// address part. No ", Polska": with it, an address the geocoder can't
   /// find comes back as the middle of Poland instead of nothing (seen on an
-  /// Android emulator); [_isInPoland] rejects matches abroad instead.
+  /// Android emulator); [isInPoland] rejects matches abroad instead.
   static String? _query(Client client) {
     final town = cleanText('${client.postalCode ?? ''} ${client.town ?? ''}');
     final parts = [?cleanText(client.addressLine), ?town];
     return parts.isEmpty ? null : parts.join(', ');
   }
-
-  /// A same-named place abroad would wreck the route order silently, so a
-  /// doubtful match counts as not found.
-  static bool _isInPoland(LatLng location) =>
-      location.lat >= 49.0 && location.lat <= 54.9 && location.lng >= 14.1 && location.lng <= 24.2;
 
   @override
   Future<void> deleteClient(String id) async {

@@ -18,6 +18,8 @@ class MockVisitsService() extends Mock implements VisitsService;
 
 class MockAppointmentsService() extends Mock implements AppointmentsService;
 
+class MockProfileService() extends Mock implements ProfileService;
+
 void main() {
   final now = DateTime.utc(2026);
   final jan = Client(id: 'c1', name: 'Jan', phone: '+48601234567', createdAt: now, updatedAt: now);
@@ -43,6 +45,7 @@ void main() {
   late MockCatalogService catalogService;
   late MockVisitsService visitsService;
   late MockAppointmentsService appointmentsService;
+  late MockProfileService profileService;
   late StreamController<Client> client;
   late StreamController<List<Equipment>> equipment;
   late StreamController<List<ServiceType>> serviceTypes;
@@ -56,6 +59,7 @@ void main() {
     catalogService,
     visitsService,
     appointmentsService,
+    profileService,
     now: () => today,
   );
 
@@ -92,6 +96,7 @@ void main() {
     catalogService = MockCatalogService();
     visitsService = MockVisitsService();
     appointmentsService = MockAppointmentsService();
+    profileService = MockProfileService();
     client = StreamController<Client>.broadcast();
     equipment = StreamController<List<Equipment>>.broadcast();
     serviceTypes = StreamController<List<ServiceType>>.broadcast();
@@ -106,6 +111,8 @@ void main() {
     when(() => visitsService.watchByClient('c1')).thenAnswer((_) => visits.stream);
     when(() => visitsService.watchItemsByClient('c1')).thenAnswer((_) => visitItems.stream);
     when(() => appointmentsService.watchOpenBooking('c1')).thenAnswer((_) => booking.stream);
+    // No profile pulled yet, unless a test says otherwise.
+    when(profileService.watch).thenAnswer((_) => Stream.value(null));
   });
 
   tearDown(() async {
@@ -256,6 +263,81 @@ void main() {
       isA<ClientDetailState>().having((s) => s.client?.history, 'history', isEmpty),
     ],
   );
+
+  group('profile', () {
+    final pulled = Profile(
+      userId: 'u1',
+      businessName: 'Kominiarstwo Nowak',
+      smsTemplate: 'Dzień dobry {imie}. {firma}',
+      reminderOffsetsDays: const [30, 7],
+      smsBalance: 0,
+      timezone: 'Europe/Warsaw',
+      workStart: '08:00:00',
+      workEnd: '16:00:00',
+      slotsPerDay: 8,
+      slotMinutes: 60,
+      travelSpeedKmh: 40,
+      routeMode: RouteMode.nearestNeighbour,
+      createdAt: now,
+      updatedAt: now,
+    );
+    late StreamController<Profile?> profile;
+
+    setUp(() {
+      profile = StreamController<Profile?>.broadcast();
+      when(profileService.watch).thenAnswer((_) => profile.stream);
+    });
+
+    tearDown(() => profile.close());
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'waits for the profile stream to say whether there is a profile',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => <ClientDetailState>[],
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'a profile that fails to read opens the card without a template',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        await Future<void>.delayed(Duration.zero);
+        profile.addError(StateError('unknown route_mode'));
+      },
+      expect: () => [stateOf(jan)],
+      errors: () => isEmpty,
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'follows the profile into the SMS template',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        await Future<void>.delayed(Duration.zero);
+        profile.add(null);
+        await Future<void>.delayed(Duration.zero);
+        profile.add(pulled);
+      },
+      expect: () => [
+        stateOf(jan),
+        isA<ClientDetailState>().having(
+          (s) => s.client?.sms?.template,
+          'template',
+          'Dzień dobry {imie}. {firma}',
+        ),
+      ],
+    );
+  });
 
   group('restoreVisit', () {
     test('restores through the service', () async {

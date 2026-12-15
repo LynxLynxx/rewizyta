@@ -8,13 +8,15 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// The client card and its visit history. Watches the rows, so an edit
-/// shows up when the form or the visit sheet closes.
+/// shows up when the form or the visit sheet closes, and the profile, whose
+/// SMS template the SMS sheet starts from.
 class ClientDetailCubit(
   final ClientsService _clientsService,
   final EquipmentService _equipmentService,
   final CatalogService _catalogService,
   final VisitsService _visitsService,
-  final AppointmentsService _appointmentsService, {
+  final AppointmentsService _appointmentsService,
+  final ProfileService _profileService, {
   DateTime Function()? now,
 }) extends Cubit<ClientDetailState>
     with
@@ -31,6 +33,8 @@ class ClientDetailCubit(
   List<VisitItem>? _visitItems;
   bool _hasBookingState = false;
   Appointment? _booking;
+  bool _hasProfileState = false;
+  Profile? _profile;
 
   void init(String id) {
     subscribe(#client, _clientsService.watchClient(id), (client) {
@@ -61,6 +65,23 @@ class ClientDetailCubit(
       _booking = booking;
       _emitClient();
     }, onError: _onError);
+    // Null until the first pull brings the profile; the stream says so at
+    // once, so the card never waits on the network. A profile that fails to
+    // read only costs the SMS template, never the card.
+    subscribe(
+      #profile,
+      _profileService.watch(),
+      (profile) {
+        _hasProfileState = true;
+        _profile = profile;
+        _emitClient();
+      },
+      onError: (Object _, StackTrace _) {
+        _hasProfileState = true;
+        _profile = null;
+        _emitClient();
+      },
+    );
   }
 
   /// The "Cofnij" after a visit is deleted on the visit sheet.
@@ -85,6 +106,7 @@ class ClientDetailCubit(
       cancelSubscription(#visits);
       cancelSubscription(#visitItems);
       cancelSubscription(#booking);
+      cancelSubscription(#profile);
       emitSignal(ClientDetailSignal.deleted);
     } on Exception catch (error) {
       emitError(LocalizedException.create(error));
@@ -104,7 +126,8 @@ class ClientDetailCubit(
         serviceTypes == null ||
         visits == null ||
         visitItems == null ||
-        !_hasBookingState) {
+        !_hasBookingState ||
+        !_hasProfileState) {
       return;
     }
     emit(
@@ -116,6 +139,7 @@ class ClientDetailCubit(
           visits: visits,
           visitItems: visitItems,
           booking: _booking,
+          profile: _profile,
           today: calendarDay(_now()),
         ),
       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -19,6 +21,8 @@ void main() {
     reminderOffsetsDays: const [30, 7],
     smsBalance: 0,
     timezone: 'Europe/Warsaw',
+    homeLat: 50.0,
+    homeLng: 22.0,
     workStart: '08:00:00',
     workEnd: '16:00:00',
     slotsPerDay: 8,
@@ -184,24 +188,25 @@ void main() {
     });
   });
 
-  group('save', () {
-    void stubSave([Future<Profile> Function()? answer]) {
-      when(
-        () => service.save(
-          businessName: any(named: 'businessName'),
-          ownerName: any(named: 'ownerName'),
-          phone: any(named: 'phone'),
-          smsTemplate: any(named: 'smsTemplate'),
-          reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
-          workStart: any(named: 'workStart'),
-          workEnd: any(named: 'workEnd'),
-          slotsPerDay: any(named: 'slotsPerDay'),
-          slotMinutes: any(named: 'slotMinutes'),
-          travelSpeedKmh: any(named: 'travelSpeedKmh'),
-        ),
-      ).thenAnswer((_) => (answer ?? () async => profile)());
-    }
+  void stubSave([Future<Profile> Function()? answer]) {
+    when(
+      () => service.save(
+        businessName: any(named: 'businessName'),
+        ownerName: any(named: 'ownerName'),
+        phone: any(named: 'phone'),
+        smsTemplate: any(named: 'smsTemplate'),
+        reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
+        workStart: any(named: 'workStart'),
+        workEnd: any(named: 'workEnd'),
+        slotsPerDay: any(named: 'slotsPerDay'),
+        slotMinutes: any(named: 'slotMinutes'),
+        travelSpeedKmh: any(named: 'travelSpeedKmh'),
+        home: any(named: 'home'),
+      ),
+    ).thenAnswer((_) => (answer ?? () async => profile)());
+  }
 
+  group('save', () {
     test('sends what was typed and signals saved', () async {
       stubSave();
       final cubit = await loaded();
@@ -225,6 +230,8 @@ void main() {
           slotsPerDay: 8,
           slotMinutes: 60,
           travelSpeedKmh: 55,
+          // Untouched, the loaded home is saved again, never dropped.
+          home: (lat: 50.0, lng: 22.0),
         ),
       ).called(1);
       expect(cubit.state.isSaving, isFalse);
@@ -240,6 +247,9 @@ void main() {
 
       verifyNever(
         () => service.save(
+          businessName: any(named: 'businessName'),
+          ownerName: any(named: 'ownerName'),
+          phone: any(named: 'phone'),
           smsTemplate: any(named: 'smsTemplate'),
           reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
           workStart: any(named: 'workStart'),
@@ -247,6 +257,7 @@ void main() {
           slotsPerDay: any(named: 'slotsPerDay'),
           slotMinutes: any(named: 'slotMinutes'),
           travelSpeedKmh: any(named: 'travelSpeedKmh'),
+          home: any(named: 'home'),
         ),
       );
     });
@@ -281,6 +292,229 @@ void main() {
 
       expect(errors.single, isA<LocalizedProfileNotFoundException>());
       expect(cubit.state.isSaving, isFalse);
+    });
+  });
+
+  group('home', () {
+    test('init loads the home from the profile', () async {
+      final cubit = await loaded();
+
+      expect(cubit.state.home, (lat: 50.0, lng: 22.0));
+      expect(cubit.state.canLocateHome, isFalse);
+    });
+
+    test('locateHome makes the typed address the home and empties the field', () async {
+      when(() => service.locateHome('ul. Polna 3, Łańcut')).thenAnswer(
+        (_) async => (lat: 50.07, lng: 22.23),
+      );
+      final cubit = await loaded();
+      cubit.update(homeAddress: 'ul. Polna 3, Łańcut');
+      expect(cubit.state.canLocateHome, isTrue);
+
+      await cubit.locateHome();
+
+      expect(cubit.state.home, (lat: 50.07, lng: 22.23));
+      expect(cubit.state.homeAddress, isEmpty);
+      expect(cubit.state.isLocatingHome, isFalse);
+      // Only the address field reads its value again; the form keeps its
+      // place on the screen.
+      expect(cubit.state.homeFieldVersion, 1);
+      expect(cubit.state.fieldsVersion, 0);
+    });
+
+    group('while the lookup runs', () {
+      late Completer<LatLng> lookup;
+
+      setUp(() {
+        lookup = Completer<LatLng>();
+        when(() => service.locateHome(any())).thenAnswer((_) => lookup.future);
+      });
+
+      test('nothing can be saved or looked up again', () async {
+        final cubit = await loaded();
+        cubit.update(homeAddress: 'ul. Polna 3');
+
+        final running = cubit.locateHome();
+        expect(cubit.state.isLocatingHome, isTrue);
+        expect(cubit.state.canSave, isFalse);
+        expect(cubit.state.canLocateHome, isFalse);
+        await cubit.locateHome();
+
+        lookup.complete((lat: 50.07, lng: 22.23));
+        await running;
+        verify(() => service.locateHome('ul. Polna 3')).called(1);
+      });
+
+      test('an address typed meanwhile stays, and the found home is set', () async {
+        final cubit = await loaded();
+        cubit.update(homeAddress: 'ul. Polna 3');
+
+        final running = cubit.locateHome();
+        cubit.update(homeAddress: 'ul. Polna 5');
+        lookup.complete((lat: 50.07, lng: 22.23));
+        await running;
+
+        expect(cubit.state.home, (lat: 50.07, lng: 22.23));
+        expect(cubit.state.homeAddress, 'ul. Polna 5');
+        expect(cubit.state.homeFieldVersion, 0);
+      });
+
+      test('a not-found answer stays off an address typed meanwhile', () async {
+        final cubit = await loaded();
+        cubit.update(homeAddress: 'ul. Polna 3');
+
+        final running = cubit.locateHome();
+        cubit.update(homeAddress: 'ul. Polna 3, Łańcut');
+        lookup.completeError(
+          const ProfileValidationException(ProfileValidationError.homeNotFound),
+        );
+        await running;
+
+        expect(cubit.state.error, isNull);
+        expect(cubit.state.isLocatingHome, isFalse);
+        expect(cubit.state.homeAddress, 'ul. Polna 3, Łańcut');
+      });
+
+      test('clearHome waits for it, so the found home is not undone unseen', () async {
+        final cubit = await loaded();
+        cubit.update(homeAddress: 'ul. Polna 3');
+
+        final running = cubit.locateHome();
+        cubit.clearHome();
+        expect(cubit.state.home, (lat: 50.0, lng: 22.0));
+        lookup.complete((lat: 50.07, lng: 22.23));
+        await running;
+
+        expect(cubit.state.home, (lat: 50.07, lng: 22.23));
+      });
+    });
+
+    test('no lookup starts while a save runs', () async {
+      final saving = Completer<Profile>();
+      stubSave(() => saving.future);
+      final cubit = await loaded();
+
+      final save = cubit.save();
+      cubit.update(homeAddress: 'ul. Polna 3');
+      expect(cubit.state.canLocateHome, isFalse);
+      await cubit.locateHome();
+      saving.complete(profile);
+      await save;
+
+      verifyNever(() => service.locateHome(any()));
+    });
+
+    test("an address not found is the field's verdict and keeps the home", () async {
+      when(
+        () => service.locateHome(any()),
+      ).thenThrow(const ProfileValidationException(ProfileValidationError.homeNotFound));
+      final cubit = await loaded();
+      cubit.update(homeAddress: 'Nigdzie');
+
+      await cubit.locateHome();
+
+      expect(cubit.state.error, ProfileValidationError.homeNotFound);
+      expect(cubit.state.home, (lat: 50.0, lng: 22.0));
+      expect(cubit.state.homeAddress, 'Nigdzie');
+    });
+
+    test('an unavailable geocoder goes to the error channel', () async {
+      when(() => service.locateHome(any())).thenThrow(const GeocoderUnavailableException());
+      final cubit = await loaded();
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+      cubit.update(homeAddress: 'ul. Polna 3');
+
+      await cubit.locateHome();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors.single, isA<LocalizedGeocoderUnavailableException>());
+      expect(cubit.state.isLocatingHome, isFalse);
+    });
+
+    test('locateHome does nothing without an address', () async {
+      final cubit = await loaded();
+
+      await cubit.locateHome();
+
+      verifyNever(() => service.locateHome(any()));
+    });
+
+    test('clearHome drops the home, so the save clears it', () async {
+      stubSave();
+      final cubit = await loaded();
+
+      cubit.clearHome();
+      await cubit.save();
+
+      expect(cubit.state.home, isNull);
+      verify(
+        () => service.save(
+          home: null,
+          businessName: any(named: 'businessName'),
+          ownerName: any(named: 'ownerName'),
+          phone: any(named: 'phone'),
+          smsTemplate: any(named: 'smsTemplate'),
+          reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
+          workStart: any(named: 'workStart'),
+          workEnd: any(named: 'workEnd'),
+          slotsPerDay: any(named: 'slotsPerDay'),
+          slotMinutes: any(named: 'slotMinutes'),
+          travelSpeedKmh: any(named: 'travelSpeedKmh'),
+        ),
+      ).called(1);
+    });
+
+    test('a located home is what the save writes', () async {
+      stubSave();
+      when(() => service.locateHome(any())).thenAnswer((_) async => (lat: 50.07, lng: 22.23));
+      final cubit = await loaded();
+      cubit.update(homeAddress: 'ul. Polna 3');
+
+      await cubit.locateHome();
+      await cubit.save();
+
+      verify(
+        () => service.save(
+          home: (lat: 50.07, lng: 22.23),
+          businessName: any(named: 'businessName'),
+          ownerName: any(named: 'ownerName'),
+          phone: any(named: 'phone'),
+          smsTemplate: any(named: 'smsTemplate'),
+          reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
+          workStart: any(named: 'workStart'),
+          workEnd: any(named: 'workEnd'),
+          slotsPerDay: any(named: 'slotsPerDay'),
+          slotMinutes: any(named: 'slotMinutes'),
+          travelSpeedKmh: any(named: 'travelSpeedKmh'),
+        ),
+      ).called(1);
+    });
+
+    test('a typed address never located blocks the save with a verdict', () async {
+      stubSave();
+      final cubit = await loaded();
+      cubit.update(homeAddress: 'ul. Polna 3');
+
+      await cubit.save();
+
+      expect(cubit.state.error, ProfileValidationError.homePending);
+      verifyNever(
+        () => service.save(
+          businessName: any(named: 'businessName'),
+          ownerName: any(named: 'ownerName'),
+          phone: any(named: 'phone'),
+          smsTemplate: any(named: 'smsTemplate'),
+          reminderOffsetsDays: any(named: 'reminderOffsetsDays'),
+          workStart: any(named: 'workStart'),
+          workEnd: any(named: 'workEnd'),
+          slotsPerDay: any(named: 'slotsPerDay'),
+          slotMinutes: any(named: 'slotMinutes'),
+          travelSpeedKmh: any(named: 'travelSpeedKmh'),
+          home: any(named: 'home'),
+        ),
+      );
     });
   });
 }

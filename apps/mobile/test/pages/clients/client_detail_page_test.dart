@@ -8,6 +8,7 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
+import 'package:rewizyta/pages/sms/sms_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -189,15 +190,38 @@ void main() {
     expect(find.text('Dojazd'), findsNothing);
   });
 
-  testWidgets('Zadzwoń and SMS hand the number to the system apps', (tester) async {
+  testWidgets('Zadzwoń hands the number to the phone app', (tester) async {
     when(() => cubit.state).thenReturn(_withPhone);
 
     await tester.pumpApp(subject());
     await tester.tap(find.text('Zadzwoń'));
-    await tester.tap(find.text('SMS'));
     await tester.pump();
 
-    expect(launcher.launched, ['tel:+48601234567', 'sms:+48601234567']);
+    expect(launcher.launched, ['tel:+48601234567']);
+  });
+
+  testWidgets('SMS opens the sheet with the template filled for the client', (tester) async {
+    when(() => cubit.state).thenReturn(
+      const ClientDetailState(
+        client: ClientDetailViewModel(
+          id: 'c1',
+          name: 'Jan',
+          phone: '+48601234567',
+          phoneLabel: '601 234 567',
+          addressLabel: null,
+          note: null,
+          sms: ClientSmsViewModel(template: 'Dzień dobry {imie}', clientName: 'Jan'),
+        ),
+      ),
+    );
+
+    await tester.pumpApp(subject());
+    await tester.tap(find.text('SMS'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SmsSheet), findsOneWidget);
+    expect(find.text('Dzień dobry Jan'), findsOneWidget);
+    expect(launcher.launched, isEmpty);
   });
 
   testWidgets('Zapisz wizytę is pinned below the card', (tester) async {

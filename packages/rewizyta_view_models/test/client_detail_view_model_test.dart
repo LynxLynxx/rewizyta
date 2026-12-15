@@ -43,6 +43,59 @@ void main() {
     expect(ClientDetailViewModel.fromDomain(client, today: now).bookingAt, isNull);
   });
 
+  test('fills the SMS from the profile and the live equipment, deleted rows left out', () {
+    final komin = ServiceType(
+      id: 's',
+      name: 'Komin',
+      cycleMonths: 12,
+      createdAt: now,
+      updatedAt: now,
+    );
+    final vm = ClientDetailViewModel.fromDomain(
+      Client(id: '1', name: 'Jan', createdAt: now, updatedAt: now),
+      profile: Profile(
+        userId: 'u1',
+        smsTemplate: 'Dzień dobry {imie}, {usluga} – {termin}',
+        reminderOffsetsDays: const [7],
+        smsBalance: 0,
+        timezone: 'Europe/Warsaw',
+        workStart: '08:00:00',
+        workEnd: '16:00:00',
+        slotsPerDay: 8,
+        slotMinutes: 60,
+        travelSpeedKmh: 40,
+        routeMode: RouteMode.nearestNeighbour,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      serviceTypes: [komin],
+      equipment: [
+        Equipment(
+          id: 'deleted',
+          clientId: '1',
+          serviceTypeId: 's',
+          nextDueAt: DateTime.utc(2026, 3),
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: now,
+        ),
+        Equipment(
+          id: 'live',
+          clientId: '1',
+          serviceTypeId: 's',
+          nextDueAt: DateTime.utc(2026, 10, 14),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ],
+      today: now,
+    );
+
+    expect(vm.sms?.template, 'Dzień dobry {imie}, {usluga} – {termin}');
+    expect(vm.sms?.service?.id, 's');
+    expect(vm.sms?.dueLabel, '14.10.2026');
+  });
+
   test('leaves missing fields null', () {
     final vm = ClientDetailViewModel.fromDomain(
       Client(id: '1', name: 'Jan', createdAt: now, updatedAt: now),

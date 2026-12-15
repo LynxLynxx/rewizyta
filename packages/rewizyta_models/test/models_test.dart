@@ -217,6 +217,20 @@ void main() {
       expect(profile.copyWith(), profile);
     });
 
+    test('moves and clears the home', () {
+      final moved = profile.copyWith(
+        homeLat: const Optional(50.0),
+        homeLng: const Optional(22.0),
+      );
+      expect((moved.homeLat, moved.homeLng), (50.0, 22.0));
+
+      final cleared = profile.copyWith(
+        homeLat: const Optional.empty(),
+        homeLng: const Optional.empty(),
+      );
+      expect((cleared.homeLat, cleared.homeLng), (null, null));
+    });
+
     test('changes the editable fields and leaves the rest', () {
       final changed = profile.copyWith(
         businessName: const Optional('Inna'),

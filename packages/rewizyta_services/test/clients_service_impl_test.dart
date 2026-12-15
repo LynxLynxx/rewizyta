@@ -14,8 +14,6 @@ class MockEquipmentService() extends Mock implements EquipmentService;
 
 class MockVisitsService() extends Mock implements VisitsService;
 
-class MockGeocodingService() extends Mock implements GeocodingService;
-
 /// Rows in memory; [watchAll] shows what [upsert] left, as the database does.
 final class FakeClientsRepository() implements ClientsRepository {
   final rows = <String, Client>{};

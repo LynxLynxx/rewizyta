@@ -19,6 +19,13 @@ void main() {
     );
   });
 
+  test('create maps an unavailable geocoder', () {
+    expect(
+      LocalizedException.create(const GeocoderUnavailableException()),
+      const LocalizedGeocoderUnavailableException(),
+    );
+  });
+
   testWidgets('every auth failure has its own message; offline needs the internet', (
     tester,
   ) async {

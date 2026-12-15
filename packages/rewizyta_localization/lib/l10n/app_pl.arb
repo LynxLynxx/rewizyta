@@ -63,7 +63,7 @@
   },
   "clientSms": "SMS",
   "@clientSms": {
-    "description": "Opens the phone's messaging app with the client's number, on the client card."
+    "description": "Client card: opens the SMS sheet, prefilled from the template; also the sheet's title."
   },
   "clientLaunchFailed": "Nie udało się otworzyć aplikacji telefonu.",
   "@clientLaunchFailed": {
@@ -471,7 +471,7 @@
   },
   "settingsSmsCount": "{characters, plural, one{1 znak} few{{characters} znaki} many{{characters} znaków} other{{characters} znaku}} · {segments} SMS",
   "@settingsSmsCount": {
-    "description": "Settings: length of the template under the preview; {segments} is how many SMS it takes.",
+    "description": "Settings and the SMS sheet: length of the text; {segments} is how many SMS it takes.",
     "placeholders": {
       "characters": {
         "type": "int"
@@ -538,6 +538,34 @@
   "@settingsTravelSpeed": {
     "description": "Settings: label of the travel speed field."
   },
+  "settingsHome": "Skąd wyruszasz",
+  "@settingsHome": {
+    "description": "Settings, Plan dnia: label of the home address field; the day's route starts and ends there."
+  },
+  "settingsHomeHint": "ul. Polna 3, Łańcut",
+  "@settingsHomeHint": {
+    "description": "Settings: placeholder of the home address field. A made-up address."
+  },
+  "settingsHomeLocate": "Ustaw",
+  "@settingsHomeLocate": {
+    "description": "Settings: looks up the typed home address and makes it the home."
+  },
+  "settingsHomeLocating": "Sprawdzam adres",
+  "@settingsHomeLocating": {
+    "description": "Settings: read aloud while the home address is looked up."
+  },
+  "settingsHomeSet": "Trasa zaczyna się i kończy w ustawionym miejscu.",
+  "@settingsHomeSet": {
+    "description": "Settings: a home is set. Only its coordinates are kept, so the address is not shown."
+  },
+  "settingsHomeUnset": "Bez tego trasa zaczyna się od pierwszej wizyty.",
+  "@settingsHomeUnset": {
+    "description": "Settings: no home is set."
+  },
+  "settingsHomeClear": "Usuń",
+  "@settingsHomeClear": {
+    "description": "Settings: clears the home, once saved."
+  },
   "settingsSave": "Zapisz ustawienia",
   "@settingsSave": {
     "description": "Settings: the save button."
@@ -593,6 +621,14 @@
         "type": "int"
       }
     }
+  },
+  "validationHomeNotFound": "Nie znaleźliśmy tego adresu. Dopisz miejscowość albo kod pocztowy.",
+  "@validationHomeNotFound": {
+    "description": "Settings: the geocoder found no place in Poland for the home address."
+  },
+  "validationHomePending": "Naciśnij „Ustaw”, żeby sprawdzić adres, albo wyczyść pole.",
+  "@validationHomePending": {
+    "description": "Settings: a home address was typed but never located when saving."
   },
   "moreAccount": "Konto",
   "@moreAccount": {
@@ -716,6 +752,10 @@
   "errorProfileNotFound": "Ustawienia nie dotarły jeszcze na telefon. Spróbuj, gdy będzie zasięg.",
   "@errorProfileNotFound": {
     "description": "Snackbar message when the account's profile is not on the phone yet."
+  },
+  "errorGeocoderUnavailable": "Nie udało się sprawdzić adresu. Spróbuj ponownie, gdy będzie internet.",
+  "@errorGeocoderUnavailable": {
+    "description": "Snackbar message when the phone's geocoder can't answer (offline, or none on the device)."
   },
   "errorClientNotFound": "Nie znaleziono klienta.",
   "@errorClientNotFound": {
@@ -1255,6 +1295,18 @@
   "directionsOpenMaps": "Otwórz w mapach",
   "@directionsOpenMaps": {
     "description": "Dojazd sheet: hands the client's address to the phone's maps app."
+  },
+  "smsText": "Treść",
+  "@smsText": {
+    "description": "SMS sheet: label of the editable text, prefilled from the template in Ustawienia."
+  },
+  "smsSentFromPhone": "Wyślesz go z aplikacji Wiadomości, ze swojego numeru.",
+  "@smsSentFromPhone": {
+    "description": "SMS sheet: the app only prefills the text; the phone's messaging app sends it."
+  },
+  "smsOpenMessages": "Otwórz w Wiadomościach",
+  "@smsOpenMessages": {
+    "description": "SMS sheet: hands the number and the text to the phone's messaging app."
   },
   "directionsCopyAddress": "Kopiuj adres",
   "@directionsCopyAddress": {
