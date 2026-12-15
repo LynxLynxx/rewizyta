@@ -11,13 +11,15 @@
 # A strip chip reads "{weekday} {dd.MM}, {n} wizyt…", so it is matched without
 # the date. A row, a week card and the toggle's segments read as merged nodes,
 # hence the .* around the name, the count and "Tydzień".
+# An empty state is a card read as one node (title and hint), so it is
+# matched by its first line: "(?s)Wolne\\..*".
 appId: org.rsapps.rewizyta
 name: Today - a booking for tomorrow on the strip, the day and the week
 ---
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Wolne."
+    visible: "(?s)Wolne\\..*"
     timeout: 30000
 - assertVisible: "Otwórz terminy"
 
@@ -48,12 +50,12 @@ name: Today - a booking for tomorrow on the strip, the day and the week
 # The card covers the tab bar (root navigator): back to the list, then Dziś
 - back
 - tapOn: "(?s)Dziś.*"
-- assertVisible: "Wolne."
+- assertVisible: "(?s)Wolne\\..*"
 
 # Tomorrow's chip has the visit; selecting it shows the row
 - tapOn: "(?s).*, 1 wizyt.*"
 - assertVisible: "(?s).*Jan Kowalski.*"
-- assertNotVisible: "Wolne."
+- assertNotVisible: "(?s)Wolne\\..*"
 
 # Dojazd from the row's client card: the sheet shows the address and copies it
 - tapOn: "(?s).*Jan Kowalski.*"

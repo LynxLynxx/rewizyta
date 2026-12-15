@@ -7,6 +7,8 @@
 # Form fields are matched by their label: the label is merged with the field
 # for screen readers, so a field's text is "label\nplaceholder" ((?s) spans
 # the line break). A list tile is likewise "name\naddress".
+# An empty state is a card read as one node (title and hint), so it is
+# matched by its first line: "(?s)Wolne\\..*".
 appId: org.rsapps.rewizyta
 name: Clients - add, edit, delete, undo, search
 ---
@@ -14,11 +16,11 @@ name: Clients - add, edit, delete, undo, search
     clearState: true
 # A cold start of a debug build on a CI emulator takes longer than assertVisible waits.
 - extendedWaitUntil:
-    visible: "Wolne."
+    visible: "(?s)Wolne\\..*"
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze klientów."
+- assertVisible: "(?s)Nie masz jeszcze klientów\\..*"
 
 # Add
 - tapOn: "Dodaj klienta"
@@ -74,7 +76,7 @@ name: Clients - add, edit, delete, undo, search
     timeout: 10000
 - tapOn: "Usuń klienta"
 - assertVisible: "Usunięto klienta."
-- assertVisible: "Nie masz jeszcze klientów."
+- assertVisible: "(?s)Nie masz jeszcze klientów\\..*"
 - tapOn: "Cofnij"
 - assertVisible: "(?s)Jan Kowalski jr.*"
 
@@ -83,7 +85,7 @@ name: Clients - add, edit, delete, undo, search
 - inputText: "234567"
 - assertVisible: "(?s)Jan Kowalski jr.*"
 - inputText: "x"
-- assertVisible: "Nikogo nie znaleziono."
+- assertVisible: "(?s)Nikogo nie znaleziono\\..*"
 
 # The due list: the last visit (14.10.2025) puts the next one on 14.10.2026,
 # so the client is overdue from then on.

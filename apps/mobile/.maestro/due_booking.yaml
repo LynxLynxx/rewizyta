@@ -8,17 +8,19 @@
 # Tomorrow, the second day chip, always has its whole grid (see booking.yaml).
 # The row's tags read as one merged node with the name, hence the .* around
 # "umówiony"; the button is its own node.
+# An empty state is a card read as one node (title and hint), so it is
+# matched by its first line: "(?s)Wolne\\..*".
 appId: org.rsapps.rewizyta
 name: Due list - book from the row
 ---
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Wolne."
+    visible: "(?s)Wolne\\..*"
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze klientów."
+- assertVisible: "(?s)Nie masz jeszcze klientów\\..*"
 
 # An overdue client
 - tapOn: "Dodaj klienta"
