@@ -7,17 +7,19 @@
 # hour chip. The status tag and the booking tag read as one merged node
 # ("bez terminu\numówiony pt 13.11, 08:00"), hence the leading .* in the
 # tag assertions.
+# An empty state is a card read as one node (title and hint), so it is
+# matched by its first line: "(?s)Wolne\\..*".
 appId: org.rsapps.rewizyta
 name: Booking - book, move, cancel
 ---
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Wolne."
+    visible: "(?s)Wolne\\..*"
     timeout: 30000
 # The app opens on Dziś.
 - tapOn: "(?s)Klienci.*"
-- assertVisible: "Nie masz jeszcze klientów."
+- assertVisible: "(?s)Nie masz jeszcze klientów\\..*"
 
 # A client to book
 - tapOn: "Dodaj klienta"
