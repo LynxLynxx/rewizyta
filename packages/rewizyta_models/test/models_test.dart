@@ -219,8 +219,8 @@ void main() {
 
     test('moves and clears the home', () {
       final moved = profile.copyWith(
-        homeLat: const Optional(50.0),
-        homeLng: const Optional(22.0),
+        homeLat: const Optional(50),
+        homeLng: const Optional(22),
       );
       expect((moved.homeLat, moved.homeLng), (50.0, 22.0));
 
