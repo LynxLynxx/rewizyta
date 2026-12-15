@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/common/launch_external.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
+import 'package:rewizyta/pages/sms/sms_sheet.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -44,7 +45,11 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: () => launchExternal(context, Uri(scheme: 'sms', path: client.phone)),
+                  onPressed: () => SmsSheet.show(
+                    context,
+                    phone: client.phone!,
+                    text: client.sms?.text(context.l10n) ?? '',
+                  ),
                   icon: const Icon(Icons.sms_outlined),
                   label: Text(context.l10n.clientSms),
                 ),

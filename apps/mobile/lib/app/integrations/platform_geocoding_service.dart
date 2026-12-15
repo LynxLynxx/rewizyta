@@ -29,7 +29,10 @@ final class PlatformGeocodingService() implements GeocodingService {
 /// answering: a `PlatformException`, a `MissingPluginException` or no answer
 /// within [timeout]. The timeout is load-bearing: on Android 13+ the plugin
 /// (5.1.0) drops the geocoder's error callback, so a failed lookup never
-/// completes on its own.
+/// completes on its own. On iOS an address with no match is not null but
+/// unavailable: geocoding_darwin (1.0.3) reports every CLGeocoder error,
+/// "no result" included, as the same `GeocodeAddressError` and hands Dart no
+/// error code, so it cannot be told from a failed lookup.
 @visibleForTesting
 Future<LatLng?> locationFrom(
   Future<List<Location>> Function() lookUp, {

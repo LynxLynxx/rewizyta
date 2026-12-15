@@ -23,6 +23,8 @@ class MockSyncStateRepository() extends Mock implements SyncStateRepository;
 
 class MockProfilesRepository() extends Mock implements ProfilesRepository;
 
+class MockGeocodingService() extends Mock implements GeocodingService;
+
 class MockSyncApi() extends Mock implements SyncApi;
 
 class MockReportingService() extends Mock implements ReportingService;

@@ -9,6 +9,7 @@ void main() {
   final pulled = DateTime.utc(2026, 9, 28, 10);
   final now = DateTime.utc(2026, 12, 9, 10);
   late MockProfilesRepository repository;
+  late MockGeocodingService geocoding;
   late ProfileServiceImpl service;
 
   final profile = Profile(
@@ -34,7 +35,8 @@ void main() {
 
   setUp(() {
     repository = MockProfilesRepository();
-    service = ProfileServiceImpl(repository, now: () => now);
+    geocoding = MockGeocodingService();
+    service = ProfileServiceImpl(repository, geocoding, now: () => now);
     when(repository.watch).thenAnswer((_) => Stream.value(profile));
     when(() => repository.upsert(any())).thenAnswer((_) async {});
   });
@@ -50,6 +52,7 @@ void main() {
     int slotsPerDay = 6,
     int slotMinutes = 45,
     int travelSpeedKmh = 50,
+    LatLng? home = (lat: 52.23, lng: 21.01),
   }) => service.save(
     businessName: businessName,
     ownerName: ownerName,
@@ -61,6 +64,7 @@ void main() {
     slotsPerDay: slotsPerDay,
     slotMinutes: slotMinutes,
     travelSpeedKmh: travelSpeedKmh,
+    home: home,
   );
 
   Matcher invalid(ProfileValidationError error) => throwsA(
@@ -69,6 +73,42 @@ void main() {
 
   test('watch passes the repository through', () async {
     expect(await service.watch().first, profile);
+  });
+
+  group('locateHome', () {
+    test('returns where the trimmed address is', () async {
+      when(() => geocoding.locate('ul. Polna 3, Łańcut')).thenAnswer(
+        (_) async => (lat: 50.07, lng: 22.23),
+      );
+
+      expect(await service.locateHome('  ul. Polna 3, Łańcut '), (lat: 50.07, lng: 22.23));
+      verifyNever(() => repository.upsert(any()));
+    });
+
+    test('an address with no match, or one abroad, is not found', () async {
+      when(() => geocoding.locate('Nigdzie')).thenAnswer((_) async => null);
+      when(() => geocoding.locate('Paris')).thenAnswer((_) async => (lat: 48.86, lng: 2.35));
+
+      await expectLater(
+        service.locateHome('Nigdzie'),
+        invalid(ProfileValidationError.homeNotFound),
+      );
+      await expectLater(service.locateHome('Paris'), invalid(ProfileValidationError.homeNotFound));
+    });
+
+    test('a blank address is not found and never reaches the geocoder', () async {
+      await expectLater(service.locateHome('  '), invalid(ProfileValidationError.homeNotFound));
+      verifyZeroInteractions(geocoding);
+    });
+
+    test('an unavailable geocoder passes through', () async {
+      when(() => geocoding.locate(any())).thenThrow(const GeocoderUnavailableException());
+
+      await expectLater(
+        service.locateHome('ul. Polna 3'),
+        throwsA(isA<GeocoderUnavailableException>()),
+      );
+    });
   });
 
   group('save', () {
@@ -89,7 +129,16 @@ void main() {
       expect(saved.smsBalance, 12);
       expect(saved.smsSenderName, 'KOMINIARZ');
       expect(saved.homeLat, 52.23);
+      expect(saved.homeLng, 21.01);
       expect(verify(() => repository.upsert(captureAny())).captured.single, saved);
+    });
+
+    test('writes a new home, and null clears it', () async {
+      final moved = await save(home: (lat: 50.0, lng: 22.0));
+      expect((moved.homeLat, moved.homeLng), (50.0, 22.0));
+
+      final cleared = await save(home: null);
+      expect((cleared.homeLat, cleared.homeLng), (null, null));
     });
 
     test('blank names and phone clear them', () async {

@@ -26,6 +26,19 @@ final class const SettingsState({
   final String slotMinutes = '',
   final String travelSpeed = '',
 
+  /// Where the day starts and ends; null starts it at the first stop. Saved
+  /// with the rest.
+  final LatLng? home,
+
+  /// An address typed to become the [home], until "Ustaw" locates it.
+  final String homeAddress = '',
+  final bool isLocatingHome = false,
+
+  /// Bumped when a lookup empties [homeAddress], so the address field alone
+  /// reads its value again; re-keying the whole form would scroll it to the
+  /// top.
+  final int homeFieldVersion = 0,
+
   /// The service's verdict on the last save; cleared by the next edit.
   final ProfileValidationError? error,
 
@@ -40,9 +53,12 @@ final class const SettingsState({
 
   int? get travelSpeedNumber => int.tryParse(travelSpeed.trim());
 
+  bool get canLocateHome => !isSaving && !isLocatingHome && homeAddress.trim().isNotEmpty;
+
   bool get canSave =>
       hasProfile &&
       !isSaving &&
+      !isLocatingHome &&
       template.trim().isNotEmpty &&
       offsets.isNotEmpty &&
       slotsPerDayNumber != null &&
@@ -63,6 +79,10 @@ final class const SettingsState({
     String? slotsPerDay,
     String? slotMinutes,
     String? travelSpeed,
+    Optional<LatLng>? home,
+    String? homeAddress,
+    bool? isLocatingHome,
+    int? homeFieldVersion,
     Optional<ProfileValidationError>? error,
     int? fieldsVersion,
   }) {
@@ -80,6 +100,10 @@ final class const SettingsState({
       slotsPerDay: slotsPerDay ?? this.slotsPerDay,
       slotMinutes: slotMinutes ?? this.slotMinutes,
       travelSpeed: travelSpeed ?? this.travelSpeed,
+      home: home.dataOr(this.home),
+      homeAddress: homeAddress ?? this.homeAddress,
+      isLocatingHome: isLocatingHome ?? this.isLocatingHome,
+      homeFieldVersion: homeFieldVersion ?? this.homeFieldVersion,
       error: error.dataOr(this.error),
       fieldsVersion: fieldsVersion ?? this.fieldsVersion,
     );
@@ -100,6 +124,10 @@ final class const SettingsState({
     slotsPerDay,
     slotMinutes,
     travelSpeed,
+    home,
+    homeAddress,
+    isLocatingHome,
+    homeFieldVersion,
     error,
     fieldsVersion,
   ];

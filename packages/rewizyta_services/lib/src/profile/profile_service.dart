@@ -8,7 +8,15 @@ abstract interface class ProfileService() {
   /// brings it.
   Stream<Profile?> watch();
 
-  /// Writes the editable settings in one outbox transaction. Names are
+  /// Where [address] is, through the phone's geocoder, for the home the day
+  /// starts and ends at. Only the address goes to the geocoder; nothing is
+  /// written. Throws [ProfileValidationException] with
+  /// [ProfileValidationError.homeNotFound] when nothing in Poland matches and
+  /// [GeocoderUnavailableException] when the geocoder can't answer (offline).
+  Future<LatLng> locateHome(String address);
+
+  /// Writes the editable settings in one outbox transaction. [home] replaces
+  /// the stored one; null clears it. Names are
   /// trimmed (blank clears one), [phone] is normalised to E.164 (blank clears
   /// it), [reminderOffsetsDays] is deduplicated and sorted descending, and
   /// [workStart] and [workEnd] are `HH:MM`. Throws [ProfileNotFoundException]
@@ -25,5 +33,6 @@ abstract interface class ProfileService() {
     required int slotsPerDay,
     required int slotMinutes,
     required int travelSpeedKmh,
+    required LatLng? home,
   });
 }

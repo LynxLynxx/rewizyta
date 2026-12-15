@@ -9,6 +9,12 @@ const roadFactor = 1.3;
 
 const _earthRadiusKm = 6371.0;
 
+/// Whether [location] lies in Poland's bounding box. The geocoder may match a
+/// same-named place abroad, which would wreck the route order silently, so a
+/// match outside counts as not found.
+bool isInPoland(LatLng location) =>
+    location.lat >= 49.0 && location.lat <= 54.9 && location.lng >= 14.1 && location.lng <= 24.2;
+
 /// Estimated road distance in km: the haversine (great-circle) distance times
 /// [roadFactor]. An estimate for ordering and fit, not a route.
 double roadKm(LatLng from, LatLng to) {

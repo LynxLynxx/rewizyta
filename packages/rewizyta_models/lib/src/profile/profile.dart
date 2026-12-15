@@ -9,7 +9,7 @@ enum RouteMode() {
 
 /// The account's settings, one row per account, keyed by the auth user id
 /// (docs/BACKEND_SCHEMA.md, "profiles"). The server creates it at sign-up and
-/// the pull brings it to the phone; nothing on the phone edits it yet (M7).
+/// the pull brings it to the phone; Ustawienia edits it.
 ///
 /// Every column the pull sends is kept, the server-owned ones too
 /// ([smsSenderName], [smsBalance], [paidUntil]): an incremental pull sends the
@@ -47,12 +47,15 @@ final class const Profile({
 
   /// The columns the settings editor owns. The server's ([smsSenderName],
   /// [smsBalance], [paidUntil]) and the identity ones stay as they are.
+  /// [routeMode] stays too: nothing on the phone reads it.
   Profile copyWith({
     Optional<String>? businessName,
     Optional<String>? ownerName,
     Optional<String>? phone,
     String? smsTemplate,
     List<int>? reminderOffsetsDays,
+    Optional<double>? homeLat,
+    Optional<double>? homeLng,
     String? workStart,
     String? workEnd,
     int? slotsPerDay,
@@ -70,8 +73,8 @@ final class const Profile({
       reminderOffsetsDays: reminderOffsetsDays ?? this.reminderOffsetsDays,
       smsBalance: smsBalance,
       timezone: timezone,
-      homeLat: homeLat,
-      homeLng: homeLng,
+      homeLat: homeLat.dataOr(this.homeLat),
+      homeLng: homeLng.dataOr(this.homeLng),
       workStart: workStart ?? this.workStart,
       workEnd: workEnd ?? this.workEnd,
       slotsPerDay: slotsPerDay ?? this.slotsPerDay,

@@ -1,17 +1,31 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/profile/profile_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
-final class ProfileServiceImpl(final ProfilesRepository _repository, {DateTime Function()? now})
-    implements ProfileService {
+final class ProfileServiceImpl(
+  final ProfilesRepository _repository,
+  final GeocodingService _geocoding, {
+  DateTime Function()? now,
+}) implements ProfileService {
   static final _time = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)$');
 
   final DateTime Function() _now = now ?? DateTime.timestamp;
 
   @override
   Stream<Profile?> watch() => _repository.watch();
+
+  @override
+  Future<LatLng> locateHome(String address) async {
+    final query = cleanText(address);
+    final location = query == null ? null : await _geocoding.locate(query);
+    if (location == null || !isInPoland(location)) {
+      throw const ProfileValidationException(ProfileValidationError.homeNotFound);
+    }
+    return location;
+  }
 
   @override
   Future<Profile> save({
@@ -25,6 +39,7 @@ final class ProfileServiceImpl(final ProfilesRepository _repository, {DateTime F
     required int slotsPerDay,
     required int slotMinutes,
     required int travelSpeedKmh,
+    required LatLng? home,
   }) async {
     final profile = await _repository.watch().first;
     if (profile == null) throw const ProfileNotFoundException();
@@ -67,6 +82,8 @@ final class ProfileServiceImpl(final ProfilesRepository _repository, {DateTime F
       slotsPerDay: slotsPerDay,
       slotMinutes: slotMinutes,
       travelSpeedKmh: travelSpeedKmh,
+      homeLat: Optional(home?.lat),
+      homeLng: Optional(home?.lng),
       updatedAt: _now(),
     );
     await _repository.upsert(saved);

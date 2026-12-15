@@ -198,10 +198,13 @@ Planning is on the phone, from the profile's settings, with no paid API:
   schema defaults while there is none (no backend, or before the first
   pull). A pulled change re-plans an open Dziś or booking sheet. A new
   booking takes the slot length current when it is made, a moved one keeps
-  its own, so bookings made before the first pull keep 60 minutes. The
-  editor is M7. There is no route-mode field yet: Dziś never reorders on its own, a drag writes
+  its own, so bookings made before the first pull keep 60 minutes.
+  Ustawienia edits them (2026-12-09; the home 2026-12-14: a typed address
+  geocoded once through `ProfileService.locateHome`, Poland's bounding box as
+  for clients, and only the coordinates kept). There is no route-mode setting
+  (dropped 2026-12-14): Dziś never reorders on its own, a drag writes
   `route_position` and "Ułóż trasę najkrócej" overwrites it on demand, which
-  covers both modes below until M7 needs a setting.
+  covers both modes below.
 - **Capacity.** A day has `slots_per_day` slots, taken by planned, done and
   no-show appointments (cancelled ones neither take a slot nor appear); booking
   shows how many are left and refuses (with an override) when the day is full
@@ -226,10 +229,10 @@ Planning is on the phone, from the profile's settings, with no paid API:
   per local day), only for rows whose position changes and nothing when the
   order would not change. `manual` mode keeps the technician's drag-and-drop
   order and only shows the distances. "Optimise" can always be re-run; it
-  never moves a fixed appointment. Until the phone reads `route_mode` (M7),
-  Dziś behaves as `manual` plus the button: nothing reorders on its own, a
-  drag writes the order, and "Ułóż trasę najkrócej" runs `nearest_neighbour`
-  on demand.
+  never moves a fixed appointment. The phone does not read `route_mode`
+  (the setting was dropped on 2026-12-14): Dziś behaves as `manual` plus the
+  button: nothing reorders on its own, a drag writes the order, and "Ułóż
+  trasę najkrócej" runs `nearest_neighbour` on demand.
 - **Geocoding.** `ClientsService.locateClients()` gives clients their
   `lat`/`lng` through `GeocodingService`: the phone's own geocoder (Google's
   on Android, Apple's on iOS, through the `geocoding` plugin), no paid API
@@ -248,7 +251,7 @@ Planning is on the phone, from the profile's settings, with no paid API:
   transaction, only if the client is still live, unlocated and at the same
   address. Dziś shows the
   day's km (`DayPlan.routeKm`) only when every stop is located and there is
-  a leg; without a home (M7) the first stop has no leg.
+  a leg; without a home the first stop has no leg.
 - **Proposals.** When booking a due client, the planner suggests the days in
   the next two weeks with a free slot whose existing stops are closest to
   the client, so the technician clusters a village on one day. Exactly
@@ -259,8 +262,9 @@ Planning is on the phone, from the profile's settings, with no paid API:
   still take their slot, except the open booking, which is being moved. A
   day's distance is the `roadKm` to its nearest located stop of another client
   (done and no-show stops count); nearest first, ties to the earlier day, at
-  most three. A client without coordinates gets none, and so does an empty day
-  until there is a home (M7). The sheet opens without waiting for them.
+  most three. A client without coordinates gets none, and so does an empty
+  day, also with a home (proposals from home are not built). The sheet opens
+  without waiting for them.
 - **Directions.** Dojazd hands the client's address, and only the address, to
   the phone's maps app: `geo:0,0?q=…` on Android (the user picks the app),
   Apple Maps' `daddr` on iOS; no routing API.

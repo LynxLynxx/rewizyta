@@ -40,6 +40,17 @@ void main() {
   List<String> ids(DayPlan plan) => [for (final stop in plan.stops) stop.appointment.id];
   List<double?> legs(DayPlan plan) => [for (var i = 0; i < plan.stops.length; i++) plan.legKm(i)];
 
+  test('isInPoland takes the bounding box, edges included, and nothing abroad', () {
+    expect(isInPoland((lat: 50.0, lng: 22.0)), isTrue);
+    expect(isInPoland((lat: 49.0, lng: 14.1)), isTrue);
+    expect(isInPoland((lat: 54.9, lng: 24.2)), isTrue);
+    expect(isInPoland((lat: 48.99, lng: 20.0)), isFalse);
+    expect(isInPoland((lat: 54.91, lng: 20.0)), isFalse);
+    expect(isInPoland((lat: 52.0, lng: 14.09)), isFalse);
+    expect(isInPoland((lat: 52.0, lng: 24.21)), isFalse);
+    expect(isInPoland((lat: 48.86, lng: 2.35)), isFalse);
+  });
+
   group('roadKm', () {
     test('is the haversine distance times the road factor', () {
       expect(roadKm(home, (lat: 0, lng: 1)), closeTo(144.553, 0.001));

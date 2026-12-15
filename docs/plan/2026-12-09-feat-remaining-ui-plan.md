@@ -19,7 +19,9 @@ win (`docs/DESIGN_BRIEF.md`, "Where the prototype and the docs disagree").
 Przywracanie, Logowanie (sign in, sign up, confirm, new password), Dziś (day and
 week), Terminy, Klienci, Klient, Nowy klient / edycja, Zapisz wizytę, Umów
 termin, Dojazd, Więcej, Usługi i cykle (with Usługa and Nowa branża), Podsumowanie
-miesiąca, Konto (sign out only), Ustawienia (data, template, offsets, planner).
+miesiąca, Konto (sign out only), Ustawienia (data, template, offsets, planner,
+home location), the SMS sheet on Klient (A1 and A5, 2026-12-14:
+`docs/plan/2026-12-14-feat-sms-sheet-home-location-plan.md`).
 
 ## Still to build
 
@@ -27,11 +29,11 @@ miesiąca, Konto (sign out only), Ustawienia (data, template, offsets, planner).
 
 | # | Piece | Where | Waits for | Size |
 |---|---|---|---|---|
-| A1 | Ustawienia: home location and route mode | `/more/settings`, "Plan dnia" | Geocoding adapter exists (`GeocodingService`); a field for the address, a "Użyj lokalizacji" action, and a `route_mode` switch. Nothing reads `route_mode` yet, so decide first whether it ships (YAGNI) or `DayPlanService` learns it | S–M |
+| A1 | ~~Ustawienia: home location and route mode~~ Done 2026-12-14: home only; route mode and "Użyj lokalizacji" dropped | `/more/settings`, "Plan dnia" | Geocoding adapter exists (`GeocodingService`); a field for the address, a "Użyj lokalizacji" action, and a `route_mode` switch. Nothing reads `route_mode` yet, so decide first whether it ships (YAGNI) or `DayPlanService` learns it | S–M |
 | A2 | Konto: e-mail line, "Hasło do konta" | `/more/account` | An `AuthService.changePassword` and a "secure password change" re-auth step (Supabase hosted auth settings, M5 item) | M |
 | A3 | Konto / Ustawienia: "Eksportuj dane", "Usuń konto" | `/more/account` | App-side adapters for the `export-account` and `delete-account` functions (both exist server-side); needs the network (disabled offline with "Wymaga internetu"); share sheet for the ZIP; re-auth, confirmation word, local wipe, then Logowanie. Journey 7 | L |
 | A4 | "Eksportuj klienta" on Klient | `/clients/:id` | A3's export adapter with `client_id` | S |
-| A5 | SMS sheet on Klient | sheet | Today the SMS button opens the system messaging app (`sms:`). The design's sheet is prefilled from the template, editable, with length and count. Reuses `smsPreview` and `SmsLength` from Ustawienia. Decide whether a phone-sent SMS belongs at all (hard rule 6 says the server sends reminders; this would only prefill the system app) | S |
+| A5 | ~~SMS sheet on Klient~~ Done 2026-12-14: prefills, the messaging app sends | sheet | Today the SMS button opens the system messaging app (`sms:`). The design's sheet is prefilled from the template, editable, with length and count. Reuses `smsPreview` and `SmsLength` from Ustawienia. Decide whether a phone-sent SMS belongs at all (hard rule 6 says the server sends reminders; this would only prefill the system app) | S |
 
 ### B. New screens
 
@@ -57,7 +59,7 @@ miesiąca, Konto (sign out only), Ustawienia (data, template, offsets, planner).
 
 ## Order
 
-1. **A5 and A1, if kept** – small, no backend. Decide A1's `route_mode` and A5's
+1. ~~**A5 and A1, if kept**~~ Done 2026-12-14 – small, no backend. Decide A1's `route_mode` and A5's
    purpose first; either may be dropped.
 2. **C1, C2, C3** – the offline banner and its helpers. Pure client work, and A2,
    A3 and B3 all depend on the "needs internet" state.
