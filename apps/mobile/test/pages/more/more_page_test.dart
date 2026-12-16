@@ -1,6 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
@@ -10,9 +9,9 @@ import 'package:rewizyta/pages/settings/settings_page.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta/router/routes/routing/more_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
-import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
-import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+import '../../helpers/pump_app.dart';
 
 class MockCatalogCubit() extends MockCubit<CatalogState> implements CatalogCubit;
 
@@ -40,14 +39,7 @@ void main() {
     final router = AppRouterFactory.create(initialLocation: const MoreRoute().location);
     addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
 
     // The app bar title and the tab.
@@ -70,14 +62,7 @@ void main() {
     final router = AppRouterFactory.create(initialLocation: const MoreRoute().location);
     addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Podsumowanie miesiąca'));
     await tester.pump();
@@ -98,14 +83,7 @@ void main() {
     final router = AppRouterFactory.create(initialLocation: const MoreRoute().location);
     addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ustawienia'));
     await tester.pump();

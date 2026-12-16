@@ -19,6 +19,8 @@ export 'src/common/app_bloc_observer.dart';
 export 'src/common/bloc_error_emitter_mixin.dart';
 export 'src/common/bloc_signal_emitter_mixin.dart';
 export 'src/common/subscription_manager_mixin.dart';
+export 'src/connection/connection_cubit.dart';
+export 'src/connection/connection_state.dart';
 export 'src/due/due_cubit.dart';
 export 'src/due/due_state.dart';
 export 'src/month/month_summary_cubit.dart';

@@ -12,6 +12,19 @@
   "@undo": {
     "description": "Snackbar action that undoes a soft delete."
   },
+  "offlineBanner": "Bez zasięgu. Wszystko działa.",
+  "@offlineBanner": {
+    "description": "Dark banner above every tab while the phone is offline: reassures, never blocks."
+  },
+  "offlinePending": "{count} do wysłania",
+  "@offlinePending": {
+    "description": "At the end of the offline banner: changes waiting to sync; left out at 0. 'do wysłania' does not change with the count.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "clientsTitle": "Klienci",
   "@clientsTitle": {
     "description": "App bar title of the client list."

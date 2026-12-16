@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -13,15 +14,24 @@ const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   ...GlobalMaterialLocalizations.delegates,
 ];
 
-class const App({required final GoRouter router, super.key}) extends StatelessWidget {
+/// Provides [connection] to every page: the shell's offline banner and the
+/// confirmations read it. Its owner closes it.
+class const App({
+  required final GoRouter router,
+  required final ConnectionCubit connection,
+  super.key,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      onGenerateTitle: (context) => context.l10n.appTitle,
-      theme: AppTheme.light(),
-      localizationsDelegates: appLocalizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      routerConfig: router,
+    return BlocProvider.value(
+      value: connection,
+      child: MaterialApp.router(
+        onGenerateTitle: (context) => context.l10n.appTitle,
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        routerConfig: router,
+      ),
     );
   }
 }

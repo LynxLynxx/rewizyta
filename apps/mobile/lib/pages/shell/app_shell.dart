@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/pages/shell/widgets/offline_banner.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -21,6 +22,8 @@ enum AppTab() {
 /// the active one in ink, 600, under a 3 px accent bar (`docs/DESIGN_BRIEF.md`,
 /// "The app"). Colours and label styles come from the theme's `navigationBarTheme`.
 ///
+/// Offline, every tab's page sits under the [OfflineBanner].
+///
 /// Back on a tab root other than Dziś goes to Dziś; back on Dziś leaves the
 /// app (`docs/APP_FLOW.md`). go_router pops a route pushed inside a tab first.
 class const AppShell({
@@ -38,7 +41,7 @@ class const AppShell({
         if (!didPop) onSelect(AppTab.today);
       },
       child: Scaffold(
-        body: child,
+        body: OfflineBanner(child: child),
         bottomNavigationBar: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: context.colorScheme.outlineVariant)),
