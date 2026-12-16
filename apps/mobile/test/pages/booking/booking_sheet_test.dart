@@ -232,6 +232,21 @@ void main() {
     expect(find.text('Umówiono wizytę.'), findsOneWidget);
   });
 
+  testWidgets('offline, a booked signal says when it goes out', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+    await tester.pumpApp(
+      opened(),
+      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    signals.add(BookingSignal.booked);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Umówiono wizytę. Wyślemy, gdy wróci zasięg.'), findsOneWidget);
+  });
+
   testWidgets('a cancelled signal closes the sheet and says so', (tester) async {
     when(() => cubit.state).thenReturn(loaded);
     await tester.pumpApp(opened());

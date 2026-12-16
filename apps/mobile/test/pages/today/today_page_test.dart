@@ -123,14 +123,7 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
     return router;
   }
@@ -668,6 +661,19 @@ void main() {
 
       verify(() => cubit.optimise()).called(1);
       expect(find.text('Trasa ułożona'), findsOneWidget);
+    });
+
+    testWidgets('offline, says when the new order goes out', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(
+        subject(),
+        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      );
+      signals.add(const RouteOptimised());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Trasa ułożona. Wyślemy, gdy wróci zasięg.'), findsOneWidget);
     });
 
     testWidgets('names the km it saves', (tester) async {

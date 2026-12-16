@@ -7,7 +7,6 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/clients/clients_page.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
-import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -105,7 +104,9 @@ void main() {
     expect(find.text('Jan Kowalski'), findsNothing);
   });
 
-  testWidgets('a client deleted on its card comes back with Cofnij', (tester) async {
+  testWidgets('a client deleted on its card, out of signal since, comes back with Cofnij', (
+    tester,
+  ) async {
     when(() => cubit.state).thenReturn(const ClientsState(isLoading: false, items: [jan]));
     when(() => cubit.restoreClient('1')).thenAnswer((_) async {});
     final router = GoRouter(
@@ -128,21 +129,16 @@ void main() {
     );
     addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    final connection = connectionCubit();
+    await tester.pumpWidget(App(router: router, connection: connection));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jan Kowalski'));
     await tester.pumpAndSettle();
+    when(() => connection.state).thenReturn(const AppConnectionState(isOffline: true));
     await tester.tap(find.text('delete'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Usunięto klienta.'), findsOneWidget);
+    expect(find.text('Usunięto klienta. Wyślemy, gdy wróci zasięg.'), findsOneWidget);
     await tester.tap(find.text('Cofnij'));
     verify(() => cubit.restoreClient('1')).called(1);
   });

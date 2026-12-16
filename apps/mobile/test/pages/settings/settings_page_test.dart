@@ -8,10 +8,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/settings/settings_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
-import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
-import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -306,38 +304,43 @@ void main() {
     verify(() => cubit.save()).called(1);
   });
 
-  testWidgets('a saved signal confirms and closes the screen', (tester) async {
-    when(() => cubit.state).thenReturn(loaded);
-    final router = GoRouter(
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const Scaffold(body: Text('Więcej')),
+  for (final (isOffline, toast) in [
+    (false, 'Zapisano.'),
+    (true, 'Zapisano. Wyślemy, gdy wróci zasięg.'),
+  ]) {
+    testWidgets('a saved signal confirms and closes the screen (offline: $isOffline)', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(loaded);
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const Scaffold(body: Text('Więcej')),
+          ),
+          GoRoute(
+            path: '/settings',
+            builder: (context, state) =>
+                BlocProvider<SettingsCubit>.value(value: cubit, child: const SettingsView()),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        App(
+          router: router,
+          connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
         ),
-        GoRoute(
-          path: '/settings',
-          builder: (context, state) =>
-              BlocProvider<SettingsCubit>.value(value: cubit, child: const SettingsView()),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
-    unawaited(router.push('/settings'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsView), findsOneWidget);
+      );
+      unawaited(router.push('/settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsView), findsOneWidget);
 
-    signals.add(SettingsSignal.saved);
-    await tester.pumpAndSettle();
+      signals.add(SettingsSignal.saved);
+      await tester.pumpAndSettle();
 
-    expect(find.byType(SettingsView), findsNothing);
-    expect(find.text('Zapisano.'), findsOneWidget);
-  });
+      expect(find.byType(SettingsView), findsNothing);
+      expect(find.text(toast), findsOneWidget);
+    });
+  }
 }

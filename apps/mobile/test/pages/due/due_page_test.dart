@@ -162,14 +162,7 @@ void main() {
     );
     addTearDown(router.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jan Kowalski'));
     await tester.pumpAndSettle();

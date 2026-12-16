@@ -25,6 +25,15 @@
       }
     }
   },
+  "offlineConfirmation": "{confirmation}. Wyślemy, gdy wróci zasięg.",
+  "@offlineConfirmation": {
+    "description": "Snackbar after a change saved offline: the usual confirmation without its full stop (like 'Zapisano wizytę'), then when it goes out.",
+    "placeholders": {
+      "confirmation": {
+        "type": "String"
+      }
+    }
+  },
   "clientsTitle": "Klienci",
   "@clientsTitle": {
     "description": "App bar title of the client list."

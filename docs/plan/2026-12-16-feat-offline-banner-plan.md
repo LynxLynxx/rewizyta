@@ -77,7 +77,7 @@ text scale; no banner without a backend; a resume re-checks the connection.
 
 ### Phase 2: Offline confirmations and docs
 
-**Status:** Not started
+**Status:** Done
 
 **Scope:** one helper in `apps/mobile/lib/common/` that shows a write's
 confirmation and, offline, adds "Wyślemy, gdy wróci zasięg."; every
