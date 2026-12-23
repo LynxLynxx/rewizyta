@@ -1,7 +1,7 @@
 import 'package:equatable/equatable.dart';
 
-/// What the offline banner and the confirmations read. `App` because Flutter
-/// already has a `ConnectionState`.
+/// What the offline banner and the confirmations read. `AppConnectionState`
+/// because Flutter already has a `ConnectionState`.
 final class const AppConnectionState({
   final bool isOffline = false,
 

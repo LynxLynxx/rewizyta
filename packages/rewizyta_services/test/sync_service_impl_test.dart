@@ -1164,6 +1164,20 @@ void main() {
       });
     });
 
+    test('a failed connection check is reported and keeps the last state', () async {
+      await service.init();
+      online.add(false);
+      await pumpEventQueue();
+
+      online.addError(StateError('check failed'));
+      await pumpEventQueue();
+
+      expect(service.status.isOnline, isFalse);
+      verify(
+        () => reporting.recordError(any(that: isA<StateError>()), any(), reason: 'connectivity'),
+      ).called(1);
+    });
+
     test('the status is online until the phone reports otherwise, then follows it', () async {
       await service.init();
       final seen = <bool>[];

@@ -7,7 +7,7 @@ extension WriteConfirmation on ScaffoldMessengerState {
   /// Offline the toast adds that the change goes out once the connection is
   /// back (`docs/APP_FLOW.md`, "Cross-cutting behaviour").
   ///
-  /// Reads the connection as the toast shows, from the messenger's own context:
+  /// Reads the connection when called (a queued toast keeps that wording), from the messenger's own context:
   /// that one is still there after the page or the sheet has closed.
   void showWriteConfirmation(String text, {VoidCallback? onUndo}) {
     final l10n = context.l10n;
@@ -18,6 +18,8 @@ extension WriteConfirmation on ScaffoldMessengerState {
       SnackBar(
         content: Text(isOffline ? l10n.offlineConfirmation(sentence) : text),
         action: onUndo == null ? null : SnackBarAction(label: l10n.undo, onPressed: onUndo),
+        // A toast with an action would otherwise stay and hold back the next one.
+        persist: false,
       ),
     );
   }

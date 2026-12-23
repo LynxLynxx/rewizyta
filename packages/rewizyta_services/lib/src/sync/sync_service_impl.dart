@@ -89,11 +89,18 @@ final class SyncServiceImpl(
         }),
       )
       ..add(
-        _online.listen((isOnline) {
-          final wasOnline = _status.status.isOnline;
-          _status.status = _status.status.copyWith(isOnline: isOnline);
-          if (isOnline && !wasOnline) unawaited(sync());
-        }),
+        _online.listen(
+          (isOnline) {
+            final wasOnline = _status.status.isOnline;
+            _status.status = _status.status.copyWith(isOnline: isOnline);
+            if (isOnline && !wasOnline) unawaited(sync());
+          },
+          // A failed check keeps the last known state; unhandled, it would be
+          // recorded as a crash.
+          onError: (Object error, StackTrace st) {
+            unawaited(_reporting.recordError(error, st, reason: 'connectivity'));
+          },
+        ),
       )
       ..add(_repository.watchOutbox().listen(_onOutbox));
   }

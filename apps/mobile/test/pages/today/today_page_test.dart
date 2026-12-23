@@ -370,6 +370,26 @@ void main() {
       verify(() => cubit.undoNoShow('a1')).called(1);
     });
 
+    testWidgets('offline, a no show says when it goes out and keeps Cofnij', (tester) async {
+      showing([busyDay]);
+      when(() => cubit.undoNoShow(any())).thenAnswer((_) async {});
+
+      await tester.pumpApp(
+        subject(),
+        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      );
+      signals.add(const NoShowMarked('a1'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Oznaczono: nie było klienta. Wyślemy, gdy wróci zasięg.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cofnij'));
+
+      verify(() => cubit.undoNoShow('a1')).called(1);
+    });
+
     group('Zapisz wizytę', () {
       late MockVisitFormCubit visitCubit;
 

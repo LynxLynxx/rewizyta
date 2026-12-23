@@ -51,4 +51,13 @@ void main() {
       expect(undone, 1);
     });
   }
+
+  testWidgets('a toast with Cofnij goes away on its own', (tester) async {
+    await confirm(tester, 'Usunięto wizytę.', isOffline: false, onUndo: () {});
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsNothing);
+  });
 }

@@ -28,6 +28,31 @@ void main() {
       temp.deleteSync(recursive: true);
     });
 
+    test('without a backend, a phone with no network still counts as online', () async {
+      // As the plugin does, the current state arrives on listen.
+      const connectivity = EventChannel('dev.fluttercommunity.plus/connectivity_status');
+      messenger.setMockStreamHandler(
+        connectivity,
+        MockStreamHandler.inline(onListen: (_, events) => events.success(['none'])),
+      );
+      addTearDown(() => messenger.setMockStreamHandler(connectivity, null));
+      await Dependencies.instance.init(
+        config: const AppConfig(
+          supabaseUrl: '',
+          supabaseKey: '',
+          sentryDsn: '',
+          posthogApiKey: '',
+          posthogHost: '',
+        ),
+      );
+      final sync = GetIt.instance<SyncService>();
+
+      await sync.init();
+      await pumpEventQueue();
+
+      expect(sync.status.isOnline, isTrue);
+    });
+
     test('without a backend, every registration resolves', () async {
       await Dependencies.instance.init(
         config: const AppConfig(
