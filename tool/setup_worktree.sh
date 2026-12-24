@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 
-for file in .env .env.staging .env.production .claude/settings.local.json; do
+for file in .env .env.staging .env.production supabase/.env supabase/functions/.env \
+  .claude/settings.local.json; do
   if [ -f "$main/$file" ] && [ ! -e "$file" ]; then
     mkdir -p "$(dirname "$file")"
     cp "$main/$file" "$file"
@@ -22,8 +23,12 @@ done
 if [ -d "$main/docs/private" ] && [ ! -e docs/private ]; then
   # This repo is public: copy only where git ignores the result.
   if git check-ignore -q --no-index docs/private/BUSINESS.md; then
+    # Copy aside (inside .git), then rename: an interrupted run leaves no half copy.
+    tmp="$(git rev-parse --absolute-git-dir)/private-notes.tmp"
+    rm -rf "$tmp"
+    cp -Rp "$main/docs/private" "$tmp"
     mkdir -p docs
-    cp -Rp "$main/docs/private" docs/private
+    mv "$tmp" docs/private
     echo "copied docs/private"
   else
     echo "docs/private not copied: this branch does not git-ignore it" >&2
