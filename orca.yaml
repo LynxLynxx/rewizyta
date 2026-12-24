@@ -1,0 +1,3 @@
+# Orca (https://onorca.dev) runs this in every worktree it creates.
+scripts:
+  setup: bash tool/setup_worktree.sh

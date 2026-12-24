@@ -1,0 +1,7 @@
+# Git-ignored files Claude Code copies into the worktrees it creates.
+# Then run tool/setup_worktree.sh there for packages and generated code.
+.env
+.env.staging
+.env.production
+.claude/settings.local.json
+docs/private/
