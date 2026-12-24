@@ -29,6 +29,10 @@ melos run hooks          # installs the pre-commit secrets scan; do this once
 melos run check          # what CI runs
 ```
 
+In an extra git worktree, `bash tool/setup_worktree.sh` does the bootstrap and code
+generation and copies your `.env` files and
+`docs/private/` over from the main checkout.
+
 `melos run hooks` is not optional: the repository is public, and the hook blocks a
 commit that contains a credential, a real phone number or an e-mail address. See
 "What must never be committed" below.
