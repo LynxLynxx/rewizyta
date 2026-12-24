@@ -125,6 +125,22 @@ void main() {
     expect(find.text('Przywrócono domyślne usługi.'), findsOneWidget);
   });
 
+  testWidgets('offline, the restored signal says when it goes out', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+
+    await tester.pumpApp(
+      subject(),
+      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+    );
+    signals.add(CatalogSignal.defaultsRestored);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Przywrócono domyślne usługi. Wyślemy, gdy wróci zasięg.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Dodaj branżę asks for a name, then adds the trade', (tester) async {
     when(() => cubit.state).thenReturn(const CatalogState(isLoading: false));
 

@@ -465,16 +465,20 @@ reported, retried like a failed call and shown as `SyncFailure.local`, so the
 restore screen says so instead of spinning. The session is checked
 again right before each call, so no row goes out under another session. Triggers: a session appearing (app
 start, sign-in); the connection returning (`connectivity_plus`, any network
-up after none); a local write (the newest outbox id rising, 2 s after the
+up after none, checked again on every resume because iOS drops the changes
+made in the background); a local write (the newest outbox id rising, 2 s after the
 last one; the count alone misses a write that replaces a pending entry). A
 failed run retries after 5 s, doubling to 5 min; any trigger runs sooner. A
 sign-out cancels the timers, and a response that arrives after it is
 dropped. `SyncStatusObserver` holds the pending count, whether a run is
-going, the last error and the restored account, for the offline banner and
-the restore gate.
+going, the connection (`isOnline`, true until the phone reports otherwise and
+always true without a backend), the last error and the restored account. The
+restore gate reads it, and the app-wide `ConnectionCubit` maps it for the
+offline banner and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
+behaviour").
 Not built yet: the periodic background run (`workmanager`, ~15 min,
-Android) and the banner. Nothing is ever dropped from the outbox except an
-acknowledged entry.
+Android). Nothing is ever dropped from the outbox except an acknowledged
+entry.
 
 ### Why this is enough
 

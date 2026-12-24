@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/booking/widgets/booking_form.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -38,14 +39,10 @@ class _BookingSheetViewState()
   @override
   void handleSignal(BookingSignal signal) {
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(switch (signal) {
-          BookingSignal.booked => l10n.bookingBooked,
-          BookingSignal.cancelled => l10n.bookingCancelled,
-        }),
-      ),
-    );
+    ScaffoldMessenger.of(context).showWriteConfirmation(switch (signal) {
+      BookingSignal.booked => l10n.bookingBooked,
+      BookingSignal.cancelled => l10n.bookingCancelled,
+    });
     Navigator.of(context).pop();
   }
 

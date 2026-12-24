@@ -15,7 +15,8 @@ import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 /// `online` is the connection as the app sees it (`connectivity_plus`), true
-/// when any network is up; a return to true after false starts a run.
+/// when any network is up, and is kept in the status as `isOnline`; a return
+/// to true after false starts a run.
 final class SyncServiceImpl(
   final SyncApi _api,
   final SyncRepository _repository,
@@ -51,7 +52,6 @@ final class SyncServiceImpl(
   Timer? _writeTimer;
   Timer? _retryTimer;
   int _failures = 0;
-  bool _wasOffline = false;
 
   /// The newest outbox id seen; null until the outbox first reports.
   int? _newestId;
@@ -89,14 +89,18 @@ final class SyncServiceImpl(
         }),
       )
       ..add(
-        _online.listen((isOnline) {
-          if (!isOnline) {
-            _wasOffline = true;
-          } else if (_wasOffline) {
-            _wasOffline = false;
-            unawaited(sync());
-          }
-        }),
+        _online.listen(
+          (isOnline) {
+            final wasOnline = _status.status.isOnline;
+            _status.status = _status.status.copyWith(isOnline: isOnline);
+            if (isOnline && !wasOnline) unawaited(sync());
+          },
+          // A failed check keeps the last known state; unhandled, it would be
+          // recorded as a crash.
+          onError: (Object error, StackTrace st) {
+            unawaited(_reporting.recordError(error, st, reason: 'connectivity'));
+          },
+        ),
       )
       ..add(_repository.watchOutbox().listen(_onOutbox));
   }

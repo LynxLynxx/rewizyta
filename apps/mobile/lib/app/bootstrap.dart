@@ -59,6 +59,11 @@ Future<void> bootstrap(AppConfig config) async {
 
     // No backend, no gate: the app opens on Dziś as before.
     final session = config.hasSupabase ? Dependencies.instance.get<SessionCubit>() : null;
-    runApp(App(router: AppRouterFactory.create(session: session)));
+    runApp(
+      App(
+        router: AppRouterFactory.create(session: session),
+        connection: Dependencies.instance.get<ConnectionCubit>(),
+      ),
+    );
   }, (error, stack) => unawaited(reporting?.recordError(error, stack, fatal: true)));
 }

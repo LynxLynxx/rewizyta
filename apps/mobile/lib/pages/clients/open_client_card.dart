@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
@@ -13,10 +14,5 @@ Future<void> openClientCard(
   final l10n = context.l10n;
   final deleted = await ClientDetailRoute(id: id).push<bool>(context);
   if (deleted != true) return;
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(l10n.clientDeleted),
-      action: SnackBarAction(label: l10n.undo, onPressed: onUndo),
-    ),
-  );
+  messenger.showWriteConfirmation(l10n.clientDeleted, onUndo: onUndo);
 }

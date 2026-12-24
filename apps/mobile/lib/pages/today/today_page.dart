@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/today/widgets/today_body.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -47,16 +48,16 @@ class _TodayViewState()
   void handleSignal(TodaySignal signal) {
     final l10n = context.l10n;
     final cubit = context.read<TodayCubit>();
-    ScaffoldMessenger.of(context).showSnackBar(switch (signal) {
-      RouteOptimised() => SnackBar(content: Text(l10n.todayRouteOptimised)),
-      NoShowMarked(:final appointmentId) => SnackBar(
-        content: Text(l10n.todayNoShowMarked),
-        action: SnackBarAction(
-          label: l10n.undo,
-          onPressed: () => cubit.undoNoShow(appointmentId),
-        ),
-      ),
-    });
+    final messenger = ScaffoldMessenger.of(context);
+    switch (signal) {
+      case RouteOptimised():
+        messenger.showWriteConfirmation(l10n.todayRouteOptimised);
+      case NoShowMarked(:final appointmentId):
+        messenger.showWriteConfirmation(
+          l10n.todayNoShowMarked,
+          onUndo: () => cubit.undoNoShow(appointmentId),
+        );
+    }
   }
 
   @override

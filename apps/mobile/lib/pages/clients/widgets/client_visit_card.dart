@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -18,11 +19,9 @@ class const ClientVisitCard({
     final l10n = context.l10n;
     final deleted = await VisitSheet.show(context, clientId: clientId, visitId: visit.id);
     if (deleted != true) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(l10n.visitDeleted),
-        action: SnackBarAction(label: l10n.undo, onPressed: () => cubit.restoreVisit(visit.id)),
-      ),
+    messenger.showWriteConfirmation(
+      l10n.visitDeleted,
+      onUndo: () => cubit.restoreVisit(visit.id),
     );
   }
 

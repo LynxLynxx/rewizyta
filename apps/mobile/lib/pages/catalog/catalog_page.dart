@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/catalog/widgets/catalog_body.dart';
 import 'package:rewizyta/pages/catalog/widgets/trade_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -35,8 +36,7 @@ class _CatalogViewState()
   void handleSignal(CatalogSignal signal) {
     switch (signal) {
       case CatalogSignal.defaultsRestored:
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.l10n.catalogDefaultsRestored)));
+        ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.catalogDefaultsRestored);
     }
   }
 

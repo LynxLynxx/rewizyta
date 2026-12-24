@@ -123,14 +123,7 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pumpAndSettle();
     return router;
   }
@@ -372,6 +365,26 @@ void main() {
       signals.add(const NoShowMarked('a1'));
       await tester.pumpAndSettle();
       expect(find.text('Oznaczono: nie było klienta.'), findsOneWidget);
+      await tester.tap(find.text('Cofnij'));
+
+      verify(() => cubit.undoNoShow('a1')).called(1);
+    });
+
+    testWidgets('offline, a no show says when it goes out and keeps Cofnij', (tester) async {
+      showing([busyDay]);
+      when(() => cubit.undoNoShow(any())).thenAnswer((_) async {});
+
+      await tester.pumpApp(
+        subject(),
+        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      );
+      signals.add(const NoShowMarked('a1'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Oznaczono: nie było klienta. Wyślemy, gdy wróci zasięg.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Cofnij'));
 
       verify(() => cubit.undoNoShow('a1')).called(1);
@@ -668,6 +681,19 @@ void main() {
 
       verify(() => cubit.optimise()).called(1);
       expect(find.text('Trasa ułożona'), findsOneWidget);
+    });
+
+    testWidgets('offline, says when the new order goes out', (tester) async {
+      showing([busyDay]);
+
+      await tester.pumpApp(
+        subject(),
+        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      );
+      signals.add(const RouteOptimised());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Trasa ułożona. Wyślemy, gdy wróci zasięg.'), findsOneWidget);
     });
 
     testWidgets('names the km it saves', (tester) async {

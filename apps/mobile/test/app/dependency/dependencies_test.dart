@@ -28,6 +28,31 @@ void main() {
       temp.deleteSync(recursive: true);
     });
 
+    test('without a backend, a phone with no network still counts as online', () async {
+      // As the plugin does, the current state arrives on listen.
+      const connectivity = EventChannel('dev.fluttercommunity.plus/connectivity_status');
+      messenger.setMockStreamHandler(
+        connectivity,
+        MockStreamHandler.inline(onListen: (_, events) => events.success(['none'])),
+      );
+      addTearDown(() => messenger.setMockStreamHandler(connectivity, null));
+      await Dependencies.instance.init(
+        config: const AppConfig(
+          supabaseUrl: '',
+          supabaseKey: '',
+          sentryDsn: '',
+          posthogApiKey: '',
+          posthogHost: '',
+        ),
+      );
+      final sync = GetIt.instance<SyncService>();
+
+      await sync.init();
+      await pumpEventQueue();
+
+      expect(sync.status.isOnline, isTrue);
+    });
+
     test('without a backend, every registration resolves', () async {
       await Dependencies.instance.init(
         config: const AppConfig(
@@ -46,6 +71,7 @@ void main() {
       );
 
       expect(resolved.whereType<SessionCubit>(), hasLength(1));
+      expect(resolved.whereType<ConnectionCubit>(), hasLength(1));
       expect(resolved.whereType<SignInCubit>(), hasLength(1));
       expect(resolved.whereType<RestoreCubit>(), hasLength(1));
       expect(resolved.whereType<SyncService>(), hasLength(1));
@@ -54,7 +80,7 @@ void main() {
       expect(resolved.whereType<NoopAuthApi>(), hasLength(1));
       // The factories' cubits are the caller's to close; reset closes the singletons.
       for (final cubit in resolved.whereType<BlocBase<Object?>>()) {
-        if (cubit is! SessionCubit) await cubit.close();
+        if (cubit is! SessionCubit && cubit is! ConnectionCubit) await cubit.close();
       }
     });
   });

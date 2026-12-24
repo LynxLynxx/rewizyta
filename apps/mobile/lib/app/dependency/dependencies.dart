@@ -162,10 +162,8 @@ final class Dependencies._() extends DependencyProvider {
         get<UserSessionObserver>(),
         get<SyncStatusObserver>(),
         get<ReportingService>(),
-        // Without a backend nothing listens.
-        online: get<AppConfig>().hasSupabase
-            ? isOnline(Connectivity().onConnectivityChanged)
-            : const Stream.empty(),
+        // Without a backend nothing listens, so the offline banner never shows.
+        online: get<AppConfig>().hasSupabase ? isOnline(Connectivity()) : const Stream.empty(),
       ),
       dispose: (service) => service.dispose(),
     );
@@ -235,6 +233,10 @@ final class Dependencies._() extends DependencyProvider {
   void _registerBlocs() {
     registerLazySingleton<SessionCubit>(
       () => SessionCubit(get<AuthService>(), get<SyncService>())..init(),
+      dispose: (cubit) => cubit.close(),
+    );
+    registerLazySingleton<ConnectionCubit>(
+      () => ConnectionCubit(get<SyncService>())..init(),
       dispose: (cubit) => cubit.close(),
     );
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));

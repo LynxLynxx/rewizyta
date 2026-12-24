@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/clients/client_form_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -43,6 +45,42 @@ void main() {
     await tester.scrollUntilVisible(save, 200, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
   });
+
+  for (final (created, isOffline, toast) in [
+    (true, false, 'Dodano klienta.'),
+    (false, false, 'Zapisano.'),
+    (true, true, 'Dodano klienta. Wyślemy, gdy wróci zasięg.'),
+    (false, true, 'Zapisano. Wyślemy, gdy wróci zasięg.'),
+  ]) {
+    testWidgets('the saved signal closes the form with "$toast"', (tester) async {
+      final signals = StreamController<ClientFormSaved>.broadcast();
+      addTearDown(signals.close);
+      when(() => cubit.state).thenReturn(const ClientFormState());
+      when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (context, state) => const Scaffold()),
+          GoRoute(path: '/form', builder: (context, state) => subject()),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        App(
+          router: router,
+          connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+        ),
+      );
+      final popped = router.push<String>('/form');
+      await tester.pumpAndSettle();
+
+      signals.add(ClientFormSaved(id: '1', created: created));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ClientFormView), findsNothing);
+      expect(await popped, created ? '1' : null);
+      expect(find.text(toast), findsOneWidget);
+    });
+  }
 
   testWidgets('an edit shows the loaded fields and saves through the cubit', (tester) async {
     when(() => cubit.state).thenReturn(

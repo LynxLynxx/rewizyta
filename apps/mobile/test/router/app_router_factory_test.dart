@@ -15,11 +15,11 @@ import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta/router/routes/routing/restore_route.dart';
 import 'package:rewizyta/router/routes/routing/sign_in_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
-import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
-import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+import '../helpers/pump_app.dart';
 
 class MockAuthService() extends Mock implements AuthService;
 
@@ -83,14 +83,7 @@ void main() {
   Future<GoRouter> pumpRouter(WidgetTester tester, {SessionCubit? session}) async {
     final router = AppRouterFactory.create(session: session);
     addTearDown(router.dispose);
-    await tester.pumpWidget(
-      MaterialApp.router(
-        theme: AppTheme.light(),
-        localizationsDelegates: appLocalizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        routerConfig: router,
-      ),
-    );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await tester.pump();
     return router;
   }

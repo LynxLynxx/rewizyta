@@ -133,6 +133,10 @@ void main() {
       expect([unregistered.pushToken, unregistered.pushProvider], [null, null]);
       const restored = SyncStatus(restoredUserId: 'user-1', lastError: SyncFailure.offline);
       expect(restored.copyWith(isSyncing: true).restoredUserId, 'user-1');
+      expect(restored.isOnline, isTrue);
+      final offline = restored.copyWith(isOnline: false);
+      expect(offline, isNot(restored));
+      expect(offline.copyWith(pendingCount: 1).isOnline, isFalse);
       expect(restored.copyWith(restoredUserId: const Optional.empty()).restoredUserId, isNull);
     });
 

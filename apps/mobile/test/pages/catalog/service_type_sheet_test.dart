@@ -106,36 +106,44 @@ void main() {
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
   });
 
-  testWidgets('Zapisz saves, and the saved signal closes the sheet', (tester) async {
-    when(() => cubit.state).thenReturn(boiler);
-    // The editor's Scaffold, which the snackbar shows on.
-    await tester.pumpApp(
-      Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              isScrollControlled: true,
-              builder: (sheetContext) => BlocProvider<ServiceTypeFormCubit>.value(
-                value: cubit,
-                child: const ServiceTypeSheetView(),
+  for (final (isOffline, toast) in [
+    (false, 'Zapisano.'),
+    (true, 'Zapisano. Wyślemy, gdy wróci zasięg.'),
+  ]) {
+    testWidgets('Zapisz saves, and the saved signal closes the sheet (offline: $isOffline)', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(boiler);
+      // The editor's Scaffold, which the snackbar shows on.
+      await tester.pumpApp(
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (sheetContext) => BlocProvider<ServiceTypeFormCubit>.value(
+                  value: cubit,
+                  child: const ServiceTypeSheetView(),
+                ),
               ),
+              child: const Text('open'),
             ),
-            child: const Text('open'),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+        connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Zapisz'));
-    verify(cubit.save).called(1);
+      await tester.tap(find.text('Zapisz'));
+      verify(cubit.save).called(1);
 
-    signals.add(ServiceTypeFormSignal.saved);
-    await tester.pumpAndSettle();
+      signals.add(ServiceTypeFormSignal.saved);
+      await tester.pumpAndSettle();
 
-    expect(find.byType(ServiceTypeSheetView), findsNothing);
-    expect(find.text('Zapisano.'), findsOneWidget);
-  });
+      expect(find.byType(ServiceTypeSheetView), findsNothing);
+      expect(find.text(toast), findsOneWidget);
+    });
+  }
 }

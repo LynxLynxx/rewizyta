@@ -1164,6 +1164,51 @@ void main() {
       });
     });
 
+    test('a failed connection check is reported and keeps the last state', () async {
+      await service.init();
+      online.add(false);
+      await pumpEventQueue();
+
+      online.addError(StateError('check failed'));
+      await pumpEventQueue();
+
+      expect(service.status.isOnline, isFalse);
+      verify(
+        () => reporting.recordError(any(that: isA<StateError>()), any(), reason: 'connectivity'),
+      ).called(1);
+    });
+
+    test('the status is online until the phone reports otherwise, then follows it', () async {
+      await service.init();
+      final seen = <bool>[];
+      final subscription = service.watchStatus().listen((s) => seen.add(s.isOnline));
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+
+      online
+        ..add(false)
+        ..add(false)
+        ..add(true);
+      await pumpEventQueue();
+
+      expect(seen, [true, false, true]);
+    });
+
+    test('a run and the outbox keep the status offline', () async {
+      session.session = user;
+      await service.init();
+      online.add(false);
+      outbox.add((count: 1, lastId: 1));
+      await pumpEventQueue();
+
+      await service.sync();
+
+      expect(
+        service.status,
+        const SyncStatus(pendingCount: 1, isOnline: false, restoredUserId: 'user-1'),
+      );
+    });
+
     test('a local write runs a sync after the debounce; a count change alone does not', () {
       fakeAsync((async) {
         session.session = user;

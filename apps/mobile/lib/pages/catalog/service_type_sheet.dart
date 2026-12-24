@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/catalog/widgets/service_type_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -51,8 +52,7 @@ class _ServiceTypeSheetViewState()
   void handleSignal(ServiceTypeFormSignal signal) {
     switch (signal) {
       case ServiceTypeFormSignal.saved:
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(context.l10n.catalogSaved)));
+        ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.catalogSaved);
         Navigator.of(context).pop();
     }
   }

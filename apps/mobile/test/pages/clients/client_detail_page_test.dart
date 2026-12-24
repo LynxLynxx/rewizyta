@@ -459,25 +459,33 @@ void main() {
         await Dependencies.instance.reset;
       });
 
-      testWidgets('and a delete there offers the undo', (tester) async {
-        when(() => cubit.state).thenReturn(withHistory);
-        when(() => cubit.restoreVisit('v1')).thenAnswer((_) async {});
+      for (final (isOffline, toast) in [
+        (false, 'Usunięto wizytę.'),
+        (true, 'Usunięto wizytę. Wyślemy, gdy wróci zasięg.'),
+      ]) {
+        testWidgets('and a delete there offers the undo (offline: $isOffline)', (tester) async {
+          when(() => cubit.state).thenReturn(withHistory);
+          when(() => cubit.restoreVisit('v1')).thenAnswer((_) async {});
 
-        await tester.pumpApp(subject());
-        await tester.tap(find.text('02.10.2026'));
-        await tester.pumpAndSettle();
+          await tester.pumpApp(
+            subject(),
+            connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+          );
+          await tester.tap(find.text('02.10.2026'));
+          await tester.pumpAndSettle();
 
-        expect(find.byType(VisitSheetView), findsOneWidget);
-        verify(() => visitCubit.init('c1', visitId: 'v1')).called(1);
+          expect(find.byType(VisitSheetView), findsOneWidget);
+          verify(() => visitCubit.init('c1', visitId: 'v1')).called(1);
 
-        visitSignals.add(VisitFormSignal.deleted);
-        await tester.pumpAndSettle();
+          visitSignals.add(VisitFormSignal.deleted);
+          await tester.pumpAndSettle();
 
-        expect(find.byType(VisitSheetView), findsNothing);
-        expect(find.text('Usunięto wizytę.'), findsOneWidget);
-        await tester.tap(find.text('Cofnij'));
-        verify(() => cubit.restoreVisit('v1')).called(1);
-      });
+          expect(find.byType(VisitSheetView), findsNothing);
+          expect(find.text(toast), findsOneWidget);
+          await tester.tap(find.text('Cofnij'));
+          verify(() => cubit.restoreVisit('v1')).called(1);
+        });
+      }
     });
   });
 }

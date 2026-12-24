@@ -28,7 +28,8 @@ Status today (2026-12-03): with a backend configured, Logowanie stands in
 front of the app (sign in, create an account, reset the password), the
 restore screen brings an account's data back after a sign-in on a new phone
 (and replaces another account's data on a shared one), and the app syncs in
-the background while signed in (no banner yet); the tab bar has Dziś (the
+the background while signed in, with a banner on every tab while the phone is
+offline; the tab bar has Dziś (the
 start screen: Dzień with the strip, banner, next-stop card with Dojazd, rows,
 drag and "Ułóż trasę", and Tydzień; the route, leg ("~km, ~min") and saved km
 show once the day's clients are located by the platform geocoder), Terminy,
@@ -179,10 +180,14 @@ each path is a budget: a change that adds a step needs a reason.
 
 - **Offline.** Every screen works without signal. Without one, a dark banner
   under the status bar says "Bez zasięgu. Wszystko działa." with the count of
-  changes waiting to sync ("2 do wysłania", from `SyncStatusObserver`);
-  nothing blocks on it. Every action taken offline confirms with a toast that
-  it goes out "gdy wróci zasięg". Actions that need the server (buy, export, delete account, promo code) say
-  "Wymaga internetu" and stay disabled until online.
+  changes waiting to sync ("2 do wysłania", left out at zero); nothing blocks
+  on it. It is on the tabs only, not on Klient, the forms or the sheets.
+  A change saved offline confirms with the usual toast plus "Wyślemy, gdy
+  wróci zasięg." (`showWriteConfirmation`). Both read the app-wide
+  `ConnectionCubit`; a build without a backend never shows them, because it
+  sends nothing. Actions that need the server (buy, export, delete account,
+  promo code) say "Wymaga internetu" and stay disabled until online (not built
+  yet: it comes with export and delete account).
 - **Empty states.** Every list has one that says what to do next ("Dodaj
   pierwszego klienta", "Wolne." + "Otwórz terminy").
 - **Toasts** sit at the bottom, ink with paper text, for 3.4 s. Errors reach
