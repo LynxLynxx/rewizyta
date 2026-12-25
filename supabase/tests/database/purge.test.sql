@@ -232,7 +232,7 @@ select results_eq(
       union all select id from public.appointments union all select id from public.visits
       union all select id from public.visit_items union all select id from public.devices
       union all select id from public.reminders) r
-    where id::text like '%a0_' order by id$$,
+    where id::text like '_0000000-0000-4000-8000-000000000a0_' order by id$$,
   $$values ('10000000-0000-4000-8000-000000000a02'), ('10000000-0000-4000-8000-000000000a03'),
     ('20000000-0000-4000-8000-000000000a02'), ('30000000-0000-4000-8000-000000000a02'),
     ('30000000-0000-4000-8000-000000000a03'), ('40000000-0000-4000-8000-000000000a03'),
