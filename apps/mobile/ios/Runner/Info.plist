@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSContactsUsageDescription</key>
-	<string>Rewizyta wpisze do formularza imię, telefon i adres kontaktu, który wybierzesz.</string>
+	<string>Rewizyta pokaże Twoje kontakty, żeby można było zaznaczyć klientów. Zapisze tylko zaznaczonych.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
