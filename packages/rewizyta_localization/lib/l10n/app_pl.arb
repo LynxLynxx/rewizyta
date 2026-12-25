@@ -1337,5 +1337,115 @@
   "directionsAddressCopied": "Skopiowano adres.",
   "@directionsAddressCopied": {
     "description": "Snackbar after 'Kopiuj adres'."
+  },
+  "moreOnboarding": "Pierwsze uruchomienie",
+  "@moreOnboarding": {
+    "description": "Row on Więcej that opens the first-run screen."
+  },
+  "onboardingTitle": "Dzień dobry. Zacznijmy od Ciebie.",
+  "@onboardingTitle": {
+    "description": "First run: heading of the profile step."
+  },
+  "onboardingProfileHint": "Te dane trafią do podpisu w SMS-ach do klientów.",
+  "@onboardingProfileHint": {
+    "description": "First run: under the heading, what the name, business and phone are used for."
+  },
+  "onboardingTrades": "Czym się zajmujesz",
+  "@onboardingTrades": {
+    "description": "First run: label of the trade choice."
+  },
+  "onboardingSkip": "Pomiń",
+  "@onboardingSkip": {
+    "description": "First run: leaves the step without filling it in."
+  },
+  "onboardingNext": "Dalej",
+  "@onboardingNext": {
+    "description": "First run: button that moves to the next step."
+  },
+  "onboardingStart": "Zaczynamy",
+  "@onboardingStart": {
+    "description": "First run: button that finishes it."
+  },
+  "onboardingStep": "KROK {step} Z {total}",
+  "@onboardingStep": {
+    "description": "First run: progress label above the heading.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingSourceTitle": "Skąd weźmiemy klientów?",
+  "@onboardingSourceTitle": {
+    "description": "First run: heading of the step choosing how to add clients."
+  },
+  "onboardingSourceHint": "Wystarczy imię i telefon. Adresy uzupełnisz przy wizytach.",
+  "@onboardingSourceHint": {
+    "description": "First run: under the heading of the client source step."
+  },
+  "onboardingSourceContacts": "Z kontaktów w telefonie",
+  "@onboardingSourceContacts": {
+    "description": "First run: option that imports clients from the phone's contacts."
+  },
+  "onboardingSourceContactsHint": "Zaznaczysz, kto jest klientem",
+  "@onboardingSourceContactsHint": {
+    "description": "First run: second line of the contacts option."
+  },
+  "onboardingSourceManual": "Wpiszę ręcznie",
+  "@onboardingSourceManual": {
+    "description": "First run: option to type clients in by hand."
+  },
+  "onboardingSourceManualHint": "Po jednym, przy okazji wizyt",
+  "@onboardingSourceManualHint": {
+    "description": "First run: second line of the manual option."
+  },
+  "contactsImport": "Import z kontaktów",
+  "@contactsImport": {
+    "description": "Action that starts importing clients from the phone's contacts."
+  },
+  "contactsImportTitle": "Kontakty z telefonu",
+  "@contactsImportTitle": {
+    "description": "Title of the contact import screen."
+  },
+  "contactsImportHint": "Zaznacz tylko klientów. Reszty nie ruszamy.",
+  "@contactsImportHint": {
+    "description": "Contact import: above the list; only the ticked contacts are saved."
+  },
+  "contactsImportLoading": "Wczytuję kontakty z telefonu…",
+  "@contactsImportLoading": {
+    "description": "Contact import: while the phone's contacts are being read."
+  },
+  "contactsImportEmpty": "W telefonie nie ma kontaktów z numerem.",
+  "@contactsImportEmpty": {
+    "description": "Contact import: the phone has no contact with a number."
+  },
+  "contactsImportInBook": "już w bazie",
+  "@contactsImportInBook": {
+    "description": "Contact import: marks a contact that is already a client."
+  },
+  "contactsImportSelect": "Zaznacz kontakty",
+  "@contactsImportSelect": {
+    "description": "Contact import: the button's text while nothing is ticked."
+  },
+  "contactsImportAdd": "{count, plural, one{Dodaj 1 kontakt} few{Dodaj {count} kontakty} many{Dodaj {count} kontaktów} other{Dodaj {count} kontaktu}}",
+  "@contactsImportAdd": {
+    "description": "Contact import: the button that adds the ticked contacts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contactsImportAdded": "{count, plural, one{Dodano 1 klienta. Adresy uzupełnisz przy wizycie.} few{Dodano {count} klientów. Adresy uzupełnisz przy wizycie.} many{Dodano {count} klientów. Adresy uzupełnisz przy wizycie.} other{Dodano {count} klientów. Adresy uzupełnisz przy wizycie.}}",
+  "@contactsImportAdded": {
+    "description": "Snackbar after the contact import.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
