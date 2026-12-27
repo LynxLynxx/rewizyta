@@ -50,7 +50,8 @@ class const _TradeChip({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return FilterChip(
+    // RawChip stays enabled without onSelected; a FilterChip would fade the label.
+    return RawChip(
       // A minimum, not a height, so large text still fits: 48 with the padding.
       label: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 32),

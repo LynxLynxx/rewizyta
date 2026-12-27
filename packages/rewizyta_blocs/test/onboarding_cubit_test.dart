@@ -163,4 +163,25 @@ void main() {
     verifyNever(catalogService.ensureDefaults);
     expect(signals, [OnboardingSignal.finished]);
   });
+
+  test('while skip is pending, another skip, submit or toggle does nothing', () async {
+    final ensure = Completer<void>();
+    when(catalogService.ensureDefaults).thenAnswer((_) => ensure.future);
+    owns([chimney]);
+    await cubit.init();
+
+    final first = cubit.skip();
+    expect(cubit.state.isSaving, isTrue);
+    await cubit.skip();
+    await cubit.submit();
+    cubit.toggleTrade(TradeTemplate.gas);
+    expect(cubit.state.pickedTrades, isEmpty);
+    ensure.complete();
+    await first;
+    await flush();
+
+    verify(catalogService.ensureDefaults).called(1);
+    verifyNever(() => catalogService.copyDefaults(any()));
+    expect(signals, [OnboardingSignal.finished]);
+  });
 }

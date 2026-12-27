@@ -65,7 +65,12 @@ class _OnboardingViewState()
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(l10n.onboardingTitle, style: context.textTheme.headlineMedium),
+                    Semantics(
+                      header: true,
+                      // Android marks a heading by its level alone.
+                      headingLevel: 1,
+                      child: Text(l10n.onboardingTitle, style: context.textTheme.headlineMedium),
+                    ),
                     const SizedBox(height: AppSpacing.lg),
                     FieldLabel(label: l10n.onboardingTrades),
                     const OnboardingTradeChips(),

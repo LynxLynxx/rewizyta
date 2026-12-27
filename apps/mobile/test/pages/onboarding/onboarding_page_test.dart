@@ -50,8 +50,8 @@ void main() {
     await tester.pumpApp(view());
   }
 
-  FilterChip chip(WidgetTester tester, String label) =>
-      tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
+  RawChip chip(WidgetTester tester, String label) =>
+      tester.widget<RawChip>(find.widgetWithText(RawChip, label));
 
   FilledButton startButton(WidgetTester tester) =>
       tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Zaczynamy'));
@@ -73,7 +73,7 @@ void main() {
   testWidgets('a chip is at least 48 high, without the tap target padding', (tester) async {
     await pumpView(tester, loaded);
 
-    final material = find.descendant(of: find.byType(FilterChip).first, matching: find.byType(Ink));
+    final material = find.descendant(of: find.byType(RawChip).first, matching: find.byType(Ink));
     expect(tester.getSize(material).height, greaterThanOrEqualTo(48));
   });
 
@@ -97,6 +97,7 @@ void main() {
 
     expect(chip(tester, 'Kominiarz').selected, isTrue);
     expect(chip(tester, 'Kominiarz').onSelected, isNull);
+    expect(chip(tester, 'Kominiarz').isEnabled, isTrue);
     expect(chip(tester, 'Serwisant gazowy').selected, isTrue);
     expect(chip(tester, 'Serwisant gazowy').onSelected, isNotNull);
 

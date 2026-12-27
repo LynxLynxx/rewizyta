@@ -33,9 +33,9 @@ class OnboardingCubit(final CatalogService _catalogService)
     }
   }
 
-  /// Ignored for an owned trade.
+  /// Ignored for an owned trade and while saving.
   void toggleTrade(TradeTemplate trade) {
-    if (state.ownedTrades.contains(trade)) return;
+    if (state.isSaving || state.ownedTrades.contains(trade)) return;
     final picked = state.pickedTrades;
     emit(
       state.copyWith(
