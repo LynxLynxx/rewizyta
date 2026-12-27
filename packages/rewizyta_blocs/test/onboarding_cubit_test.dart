@@ -239,6 +239,8 @@ void main() {
     cubit.toggleTrade(TradeTemplate.gas);
     expect(cubit.state.pickedTrades, isEmpty);
     expect(cubit.state.canSubmit, isFalse);
+    // The flag alone blocks it, picked trades or not.
+    expect(cubit.state.copyWith(pickedTrades: {TradeTemplate.gas}).canSubmit, isFalse);
     await cubit.submit();
     verifyNever(() => catalogService.copyDefaults(any()));
 

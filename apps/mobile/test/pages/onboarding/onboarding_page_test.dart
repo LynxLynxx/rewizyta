@@ -216,7 +216,15 @@ void main() {
   });
 
   testWidgets('after a failed trades read only skip works', (tester) async {
-    await pumpView(tester, const OnboardingState(isLoading: false, tradesFailed: true));
+    await pumpView(
+      tester,
+      const OnboardingState(
+        isLoading: false,
+        tradesFailed: true,
+        // A pick, so that only the flag keeps Start disabled.
+        pickedTrades: {TradeTemplate.gas},
+      ),
+    );
 
     for (final label in ['Kominiarz', 'Serwisant gazowy', 'Serwisant kotłów']) {
       expect(chip(tester, label).onSelected, isNull);
