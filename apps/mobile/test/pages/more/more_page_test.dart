@@ -1,10 +1,12 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/catalog/catalog_page.dart';
 import 'package:rewizyta/pages/month/month_page.dart';
+import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta/pages/settings/settings_page.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta/router/routes/routing/more_route.dart';
@@ -18,6 +20,8 @@ class MockCatalogCubit() extends MockCubit<CatalogState> implements CatalogCubit
 class MockSettingsCubit() extends MockCubit<SettingsState> implements SettingsCubit;
 
 class MockMonthSummaryCubit() extends MockCubit<MonthSummaryState> implements MonthSummaryCubit;
+
+class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
 /// Registers into the get_it instance that `Dependencies` resolves from;
 /// `register*` is protected to subclasses.
@@ -92,5 +96,36 @@ void main() {
     expect(find.byType(SettingsView), findsOneWidget);
     expect(router.state.uri.path, '/more/settings');
     verify(settings.init).called(1);
+  });
+
+  testWidgets('Pierwsze uruchomienie is the last row and covers the tabs', (tester) async {
+    final onboarding = MockOnboardingCubit();
+    when(() => onboarding.state).thenReturn(const OnboardingState(isLoading: false));
+    when(onboarding.init).thenAnswer((_) async {});
+    when(() => onboarding.errorStream).thenAnswer((_) => const Stream.empty());
+    when(() => onboarding.signalStream).thenAnswer((_) => const Stream.empty());
+    _TestDependencies().factory<OnboardingCubit>(() => onboarding);
+    final router = AppRouterFactory.create(initialLocation: const MoreRoute().location);
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Pierwsze uruchomienie')).dy,
+      greaterThan(tester.getTopLeft(find.text('Konto')).dy),
+    );
+    await tester.tap(find.text('Pierwsze uruchomienie'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OnboardingView), findsOneWidget);
+    expect(router.state.uri.path, '/onboarding');
+    expect(find.byType(NavigationBar), findsNothing);
+    verify(onboarding.init).called(1);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(router.state.uri.path, '/more');
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }
