@@ -26,12 +26,21 @@ wait_gone() {
   done
 }
 
+# adb keeps listing a killed emulator as offline for a moment; get-state says
+# "not found" only once it has left `adb devices`.
+listed() {
+  [[ "$("$adb" -s "$device" get-state 2>&1)" != *"not found"* ]]
+}
+
+stopped=
 if on_adb; then
+  stopped=1
   "$adb" -s "$device" emu kill >&2 || true
   wait_gone
 fi
 # Still booting (not on adb yet), or `emu kill` did not take.
 if alive; then
+  stopped=1
   kill "$pid" || true
   wait_gone
 fi
@@ -42,5 +51,15 @@ fi
 if alive || on_adb; then
   echo "qa_stop: the QA emulator ($device) is still running" >&2
   exit 1
+fi
+if [ -n "$stopped" ]; then
+  for _ in $(seq 30); do
+    listed || break
+    sleep 1
+  done
+  if listed; then
+    echo "qa_stop: $device is still listed by adb" >&2
+    exit 1
+  fi
 fi
 rm -f "$pid_file"
