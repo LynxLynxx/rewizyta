@@ -8,9 +8,11 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 import '../../helpers/emit_states.dart';
+import '../../helpers/expect_field_wiring.dart';
 import '../../helpers/pump_app.dart';
 
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
@@ -146,5 +148,84 @@ void main() {
     await tester.pump();
 
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  const withProfile = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    businessName: 'Kominiarstwo Testowe',
+    ownerName: 'Anna',
+    phone: '+48 601 234 567',
+  );
+
+  testWidgets('with a profile the hint and fields sit above the trades', (tester) async {
+    await pumpView(tester, withProfile);
+
+    final tops = [
+      for (final text in [
+        'Dzień dobry. Zacznijmy od Ciebie.',
+        'Te dane trafią do podpisu w SMS-ach do klientów.',
+        'Firma',
+        'Imię i nazwisko',
+        'Telefon do klientów',
+        'Czym się zajmujesz',
+      ])
+        tester.getTopLeft(find.text(text)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expect(find.text('np. Kominiarstwo Nowak'), findsOneWidget);
+    expect(find.text('600 000 000'), findsOneWidget);
+    for (final field in find.byType(TextFormField).evaluate()) {
+      expect(field.size!.height, greaterThanOrEqualTo(50));
+    }
+    await expectFieldWiring(tester, {
+      'Kominiarstwo Testowe': (value) => cubit.update(businessName: value),
+      'Anna': (value) => cubit.update(ownerName: value),
+      '+48 601 234 567': (value) => cubit.update(phone: value),
+    });
+  });
+
+  testWidgets('without a profile there are no fields', (tester) async {
+    await pumpView(tester, loaded);
+
+    expect(find.byType(TextFormField), findsNothing);
+    for (final text in [
+      'Te dane trafią do podpisu w SMS-ach do klientów.',
+      'Firma',
+      'Imię i nazwisko',
+      'Telefon do klientów',
+    ]) {
+      expect(find.text(text), findsNothing);
+    }
+  });
+
+  testWidgets('an invalid phone is said under its field', (tester) async {
+    final states = emitStates(cubit, withProfile);
+    await tester.pumpApp(view());
+
+    states.add(withProfile.copyWith(error: const Optional(ProfileValidationError.phoneInvalid)));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(TextFormField).last,
+        matching: find.text('Nieprawidłowy numer telefonu.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('after a failed trades read only skip works', (tester) async {
+    await pumpView(tester, const OnboardingState(isLoading: false, tradesFailed: true));
+
+    for (final label in ['Kominiarz', 'Serwisant gazowy', 'Serwisant kotłów']) {
+      expect(chip(tester, label).onSelected, isNull);
+    }
+    await tester.tap(find.text('Serwisant gazowy'));
+    verifyNever(() => cubit.toggleTrade(TradeTemplate.gas));
+    expect(startButton(tester).onPressed, isNull);
+
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.skip).called(1);
   });
 }
