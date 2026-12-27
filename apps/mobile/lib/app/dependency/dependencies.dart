@@ -241,6 +241,7 @@ final class Dependencies._() extends DependencyProvider {
     );
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
+    registerFactory<OnboardingCubit>(() => OnboardingCubit(get<CatalogService>()));
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
     registerFactory<ClientsCubit>(
