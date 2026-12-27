@@ -226,7 +226,7 @@ void main() {
   });
 
   test('after a failed trades read nothing can be picked or started, but skip works', () async {
-    final trades = StreamController<List<Trade>>();
+    final trades = StreamController<List<Trade>>.broadcast();
     addTearDown(trades.close);
     when(catalogService.watchTrades).thenAnswer((_) => trades.stream);
     has(profile);
@@ -386,6 +386,22 @@ void main() {
 
     verifyNever(save);
     expect(signals, [OnboardingSignal.finished]);
+  });
+
+  test('a profile gone by submit goes to the error channel and copies nothing', () async {
+    has(profile);
+    await cubit.init();
+    cubit.toggleTrade(TradeTemplate.gas);
+    has(null);
+
+    await cubit.submit();
+    await flush();
+
+    verifyNever(save);
+    verifyNever(() => catalogService.copyDefaults(any()));
+    expect(errors, hasLength(1));
+    expect(signals, isEmpty);
+    expect(cubit.state.isSaving, isFalse);
   });
 
   test('skip never saves the profile', () async {
