@@ -421,6 +421,100 @@ void main() {
       ).called(1);
     });
   });
+  group('importContacts', () {
+    late FakeClientsRepository rows;
+    late ClientsServiceImpl importing;
+
+    setUp(() {
+      rows = FakeClientsRepository();
+      importing = ClientsServiceImpl(
+        rows,
+        equipment,
+        visits,
+        transaction,
+        geocoding,
+        now: () => now,
+      );
+    });
+
+    void store({DateTime? deletedAt}) => rows.rows['c1'] = Client(
+      id: 'c1',
+      name: 'Jan',
+      phone: '+48601234567',
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: deletedAt,
+    );
+
+    test('adds the contacts in one transaction, addresses kept', () async {
+      final added = await importing.importContacts(const [
+        PickedContact(
+          name: ' Anna Testowa ',
+          phone: '601 234 567',
+          addressLine: 'ul. Polna 3',
+          postalCode: '37-100',
+          town: 'Łańcut',
+        ),
+        PickedContact(name: 'Bez Numeru'),
+      ]);
+
+      expect(added, 2);
+      expect(transaction.runs, 1);
+      final anna = rows.rows.values.firstWhere((c) => c.name == 'Anna Testowa');
+      expect(
+        [anna.phone, anna.addressLine, anna.postalCode, anna.town],
+        ['+48601234567', 'ul. Polna 3', '37-100', 'Łańcut'],
+      );
+      expect(rows.rows, hasLength(2));
+    });
+
+    test('skips a number already in the book in another spelling', () async {
+      store();
+
+      final added = await importing.importContacts(const [
+        PickedContact(name: 'Janek', phone: '601 234 567'),
+      ]);
+
+      expect(added, 0);
+      expect(rows.rows.keys, ['c1']);
+    });
+
+    test('adds a number repeated in the list once', () async {
+      final added = await importing.importContacts(const [
+        PickedContact(name: 'Jan', phone: '601 234 567'),
+        PickedContact(name: 'Jan praca', phone: '+48 601-234-567'),
+      ]);
+
+      expect(added, 1);
+      expect(rows.rows.values.single.name, 'Jan');
+    });
+
+    test("adds a deleted client's number again", () async {
+      store(deletedAt: now);
+
+      final added = await importing.importContacts(const [
+        PickedContact(name: 'Jan', phone: '601 234 567'),
+      ]);
+
+      expect(added, 1);
+      expect(rows.rows, hasLength(2));
+    });
+
+    test('throws on an invalid phone', () async {
+      await expectLater(
+        importing.importContacts(const [PickedContact(name: 'Jan', phone: '601 234')]),
+        throwsA(
+          isA<ClientValidationException>().having(
+            (e) => e.error,
+            'error',
+            ClientValidationError.phoneInvalid,
+          ),
+        ),
+      );
+      expect(rows.rows, isEmpty);
+    });
+  });
+
   group('locateClients', () {
     final created = DateTime.utc(2026);
     const polna = 'ul. Polna 3, 37-100 Łańcut';

@@ -6,4 +6,7 @@ final class const NoopContactsService() implements ContactsService {
 
   @override
   Future<PickedContact?> pickContact() async => null;
+
+  @override
+  Future<List<PickedContact>?> listContacts() async => null;
 }

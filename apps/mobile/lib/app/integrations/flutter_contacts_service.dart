@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 
-/// The system contact picker through flutter_contacts. Only the picked
-/// contact is read; its device id is not kept.
+/// The system contact picker and the contact book through flutter_contacts.
+/// Device contact ids are not kept.
 final class const FlutterContactsService() implements ContactsService {
   /// The picker needs no permission, but on Android reading the picked
   /// contact's phone and address does. iOS hands them over without one.
@@ -22,6 +22,16 @@ final class const FlutterContactsService() implements ContactsService {
       properties: {ContactProperty.phone, ContactProperty.address},
     );
     return contact == null ? null : pickedContactFrom(contact);
+  }
+
+  @override
+  Future<List<PickedContact>?> listContacts() async {
+    final status = await FlutterContacts.permissions.request(PermissionType.read);
+    if (status != PermissionStatus.granted && status != PermissionStatus.limited) return null;
+    final contacts = await FlutterContacts.getAll(
+      properties: {ContactProperty.phone, ContactProperty.address},
+    );
+    return contacts.map(pickedContactFrom).toList();
   }
 }
 
