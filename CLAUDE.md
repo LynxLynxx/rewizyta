@@ -24,7 +24,7 @@ when you change the thing they describe.
 | `packages/rewizyta_shared` | `DependencyProvider` (get_it wrapper), `Optional`. Leaf, pure Dart. | get_it |
 | `apps/website` | The app's public website, not a web version of the app. Until launch the waitlist (sign-up form, promo code, `/potwierdz/`, `/wypisz/`, privacy); from launch the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms). | Jaspr 0.23, static mode, jaspr_router, own lockfile |
 | `supabase/` | Backend: `schemas/` (the database as deployed, declarative SQL per area; read this), `migrations/` (generated from it; what every database runs), `functions/` (Deno/TS edge functions), `config.toml`. | Supabase CLI |
-| `tool/` | `check_layering.sh`, `format.sh` (used by the melos scripts), `setup_worktree.sh` (also the Orca setup hook). | bash |
+| `tool/` | `check_layering.sh`, `format.sh` (used by the melos scripts), `setup_worktree.sh` (also the Orca setup hook), `qa_start.sh` / `qa_stop.sh` (the QA emulator, see "Project facts"). | bash |
 | `docs/` | Design documents. | Markdown |
 
 Melos 8 with a pub workspace at the root: the app and every `packages/rewizyta_*`
@@ -66,6 +66,19 @@ supabase start / db reset / functions serve     # from the repo root (the CLI fi
 Generated files (`*.g.dart`, `*.drift.dart`, `lib/generated/`) are git-ignored.
 Run `melos run gen && melos run l10n` after pulling. The order gen → l10n →
 format → analyze matters; `melos run check` does it right.
+
+## Project facts
+
+- Base branch: main
+- Verify: `flutter pub get && melos run gen && melos run l10n && melos run format && melos run analyze && melos run layering && melos run test`
+- QA start: `bash tool/qa_start.sh` (Android emulator, debug build without `.env`; prints the device id, `emulator-5580`, as its last line; needs the generated code, so run Verify first)
+- QA stop: `bash tool/qa_stop.sh`
+- QA driver: Maestro
+- QA reports: `docs/qa/runs/issue-<N>/`
+- E2E: Maestro — `MAESTRO_CLI_NO_ANALYTICS=1 maestro --device emulator-5580 test apps/mobile/.maestro/<file>.yaml` (rebuild and install first: `cd apps/mobile && flutter build apk --debug && flutter install --debug -d emulator-5580`)
+- E2E dir: `apps/mobile/.maestro/`
+- Design: none
+- Never: `.env`, `.env.staging`, `.env.production`, hosted Supabase, deploys
 
 ## Hard rules
 

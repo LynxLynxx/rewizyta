@@ -44,7 +44,7 @@ rewizyta/
 │                    _blocs (flutter_bloc), _view_models, _widgets (theme), _localization,
 │                    _shared (get_it).
 ├── supabase/        Backend: SQL migrations, edge functions, local config.
-├── tool/            Layering audit and format helper used by the melos scripts.
+├── tool/            Layering audit and format helper used by the melos scripts; QA emulator start/stop.
 ├── docs/            Design documents.
 └── pubspec.yaml     Melos workspace root and scripts.
 ```
