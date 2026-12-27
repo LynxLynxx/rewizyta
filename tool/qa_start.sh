@@ -25,11 +25,16 @@ fail_boot() { tail -n 30 "$log" >&2; fail "$1; see $log, then run bash tool/qa_s
 adb_qa() { "$adb" -s "$device" "$@"; }
 
 main() {
-  local tool pid i
+  local tool pid i running packages
   for tool in "$emulator" "$adb" "$avdmanager"; do
     [ -x "$tool" ] || fail "missing Android SDK tool: $tool"
   done
 
+  # Empty when nothing on the port answers.
+  running=$(adb_qa emu avd name 2>/dev/null | tr -d '\r' | head -n 1 || true)
+  if [ -n "$running" ] && [ "$running" != "$avd" ]; then
+    fail "$device is taken by another AVD, $running; close that emulator first"
+  fi
   pid=$(cat "$pid_file" 2>/dev/null || true)
   if adb_qa get-state >/dev/null 2>&1 ||
     { [ -n "$pid" ] && [[ "$(ps -p "$pid" -o command= 2>/dev/null || true)" == *"$avd"* ]]; }; then
@@ -65,10 +70,15 @@ main() {
   done
   sleep 60
 
-  adb_qa uninstall "$app" || true # not installed on a new AVD
+  # An update would keep the database; a new AVD has nothing to uninstall.
+  packages=$(adb_qa shell pm list packages | tr -d '\r')
+  if [[ $'\n'"$packages"$'\n' == *$'\n'"package:$app"$'\n'* ]]; then
+    adb_qa uninstall "$app"
+  fi
   adb_qa install "$apk"
   adb_qa shell am start -W -n "$app/.MainActivity"
   sleep 30
+  adb_qa shell pidof "$app" >/dev/null || fail "$app is not running 30 s after launch"
 }
 
 main >&2
