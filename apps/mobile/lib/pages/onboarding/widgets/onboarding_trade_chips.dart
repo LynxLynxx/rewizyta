@@ -9,14 +9,18 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const OnboardingTradeChips({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (owned, picked) = context
-        .select<OnboardingCubit, (Set<TradeTemplate>, Set<TradeTemplate>)>(
-          (cubit) => (cubit.state.ownedTrades, cubit.state.pickedTrades),
+    final (owned, picked, failed) = context
+        .select<OnboardingCubit, (Set<TradeTemplate>, Set<TradeTemplate>, bool)>(
+          (cubit) => (
+            cubit.state.ownedTrades,
+            cubit.state.pickedTrades,
+            cubit.state.tradesFailed,
+          ),
         );
     return _TradeChips(
       owned: owned,
       picked: picked,
-      onToggle: (trade) => context.read<OnboardingCubit>().toggleTrade(trade),
+      onToggle: failed ? null : (trade) => context.read<OnboardingCubit>().toggleTrade(trade),
     );
   }
 }
@@ -24,7 +28,7 @@ class const OnboardingTradeChips({super.key}) extends StatelessWidget {
 class const _TradeChips({
   required final Set<TradeTemplate> owned,
   required final Set<TradeTemplate> picked,
-  required final ValueChanged<TradeTemplate> onToggle,
+  required final ValueChanged<TradeTemplate>? onToggle,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -36,7 +40,7 @@ class const _TradeChips({
           _TradeChip(
             label: trade.localizedName(context.l10n),
             selected: owned.contains(trade) || picked.contains(trade),
-            onSelected: owned.contains(trade) ? null : (_) => onToggle(trade),
+            onSelected: owned.contains(trade) || onToggle == null ? null : (_) => onToggle!(trade),
           ),
       ],
     );

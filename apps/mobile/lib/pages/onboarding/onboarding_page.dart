@@ -5,14 +5,15 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_actions.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_profile_fields.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_trade_chips.dart';
 import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Pierwsze uruchomienie (`/onboarding`): pick the trades, or skip and take
-/// all of them. Either way Dziś follows.
+/// Pierwsze uruchomienie (`/onboarding`): business details and trades, or skip
+/// and take all of the trades. Either way Dziś follows.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -71,7 +72,7 @@ class _OnboardingViewState()
                       headingLevel: 1,
                       child: Text(l10n.onboardingTitle, style: context.textTheme.headlineMedium),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    const OnboardingProfileFields(),
                     FieldLabel(label: l10n.onboardingTrades),
                     const OnboardingTradeChips(),
                   ],

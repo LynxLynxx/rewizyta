@@ -1,0 +1,34 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+
+/// One labelled field of the first-run screen, writing into [OnboardingCubit].
+class const OnboardingProfileField({
+  required final String label,
+  required final String Function(OnboardingState state) valueOf,
+  required final void Function(OnboardingCubit cubit, String value) onChanged,
+  final String? hint,
+  final String? errorText,
+  final TextInputType? keyboardType,
+  final TextCapitalization textCapitalization = TextCapitalization.none,
+  final bool isMono = false,
+  super.key,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return LabeledField(
+      label: label,
+      child: TextFormField(
+        // Read once: selecting it would rebuild per keystroke.
+        // ignore: leancode_lint/avoid_context_read_in_build
+        initialValue: valueOf(context.read<OnboardingCubit>().state),
+        onChanged: (value) => onChanged(context.read<OnboardingCubit>(), value),
+        keyboardType: keyboardType,
+        textCapitalization: textCapitalization,
+        textInputAction: TextInputAction.next,
+        style: isMono ? context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono) : null,
+        decoration: InputDecoration(hintText: hint, errorText: errorText),
+      ),
+    );
+  }
+}
