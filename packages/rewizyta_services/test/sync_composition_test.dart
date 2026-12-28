@@ -49,6 +49,7 @@ void main() {
   late FakePushNotificationsService push;
   late UserSessionObserverImpl session;
   late SyncStatusObserverImpl status;
+  late CatalogServiceImpl catalog;
   late DevicesServiceImpl devices;
   late SyncServiceImpl sync;
 
@@ -74,6 +75,17 @@ void main() {
       reporting,
       platform: DevicePlatform.android,
     );
+    catalog = CatalogServiceImpl(
+      TradesRepositoryImpl(db),
+      serviceTypes,
+      equipment,
+      visits,
+      transaction,
+      session,
+      syncState,
+      status,
+      serviceTypeName: (template) => 'Kopia ${template.name}',
+    );
     sync = SyncServiceImpl(
       api,
       SyncRepositoryImpl(db),
@@ -82,16 +94,7 @@ void main() {
       visits,
       equipment,
       serviceTypes,
-      CatalogServiceImpl(
-        TradesRepositoryImpl(db),
-        serviceTypes,
-        equipment,
-        visits,
-        transaction,
-        session,
-        syncState,
-        serviceTypeName: (template) => 'Kopia ${template.name}',
-      ),
+      catalog,
       devices,
       session,
       status,
@@ -130,6 +133,79 @@ void main() {
               )
               .getSingle())
           .read<String>('s');
+
+  group('a new account', () {
+    Future<List<SyncStatus>> restoredStatuses() async {
+      final seen = <SyncStatus>[];
+      final subscription = sync.watchStatus().listen(seen.add);
+      addTearDown(subscription.cancel);
+      session.session = userA;
+      await sync.sync();
+      await pumpEventQueue();
+      return seen.where((status) => status.restoredUserId != null).toList();
+    }
+
+    Future<void> storePulled() async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.lastPulledAt, cursor);
+    }
+
+    test('S20: a first pull without a catalogue restores with needsOnboarding set', () async {
+      final restored = await restoredStatuses();
+
+      expect(restored.first.needsOnboarding, isTrue);
+      // The pull still seeds the catalogue, which clears the flag.
+      expect(restored.last.needsOnboarding, isFalse);
+    });
+
+    test('S21: a pull that brings service types restores without the flag, '
+        'and so does init on that phone', () async {
+      api.pullResponse = SyncPullResponse(
+        serverNow: DateTime.utc(2026, 12, 4, 10),
+        changes: {
+          'service_types': [
+            {
+              'id': typeId,
+              'name': 'Przegląd',
+              'trade_id': null,
+              'cycle_months': 12,
+              'default_price_grosze': null,
+              'template_key': null,
+              'sort_order': 0,
+              'is_archived': false,
+              'created_at': cursor,
+              'updated_at': cursor,
+              'deleted_at': null,
+            },
+          ],
+        },
+      );
+
+      final restored = await restoredStatuses();
+
+      expect(await ids('service_types'), [typeId]);
+      expect(restored.map((status) => status.needsOnboarding), everyElement(isFalse));
+      status.status = const SyncStatus(needsOnboarding: true);
+      await sync.init();
+      expect(status.status.restoredUserId, userA.userId);
+      expect(status.status.needsOnboarding, isFalse);
+    });
+
+    test('S23: init on a pulled, untouched phone sets the flag and copyDefaults clears it '
+        'with no sync running', () async {
+      await storePulled();
+      // No session: init() starts no run.
+      await sync.init();
+
+      expect(status.status.restoredUserId, userA.userId);
+      expect(status.status.needsOnboarding, isTrue);
+
+      await catalog.copyDefaults([TradeTemplate.gas]);
+
+      expect(status.status.needsOnboarding, isFalse);
+      expect(api.pushed, isEmpty);
+    });
+  });
 
   test('a contact import that fails adds nothing', () async {
     final clients = ClientsRepositoryImpl(db);

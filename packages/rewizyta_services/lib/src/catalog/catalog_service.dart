@@ -29,6 +29,12 @@ abstract interface class CatalogService() {
     bool isArchived = false,
   });
 
+  /// Whether the account never had a catalogue: no live service type, no
+  /// default (deleted ones included) and no default the server purged.
+  /// Read from the local database, so it means something only once the
+  /// first pull is stored.
+  Future<bool> isUntouched();
+
   /// Copies the whole default catalogue when the user has no service type yet.
   /// Stands in for onboarding's trade picker until that lands (M7). Signed in
   /// before the first sync has finished, does nothing: `SyncService` calls it

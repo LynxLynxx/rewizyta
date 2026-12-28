@@ -7,6 +7,7 @@ import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
+import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
 
@@ -17,7 +18,8 @@ final class CatalogServiceImpl(
   VisitsRepository visits,
   final TransactionRunner _transaction,
   final UserSessionObserver _session,
-  final SyncStateRepository _syncState, {
+  final SyncStateRepository _syncState,
+  final SyncStatusObserver _status, {
   required String Function(ServiceTypeTemplate template) serviceTypeName,
   DateTime Function()? now,
   Uuid? uuid,
@@ -122,17 +124,22 @@ final class CatalogServiceImpl(
   }
 
   @override
-  Future<void> ensureDefaults() async {
-    // The sync calls this again after every pull, once the account's rows are here.
-    if (!await _mayCopyDefaults()) return;
-    if ((await _serviceTypes.watchAll().first).isNotEmpty) return;
+  Future<bool> isUntouched() async {
+    if ((await _serviceTypes.watchAll().first).isNotEmpty) return false;
     // Deleted defaults are the user's choice: copying would bring them back
     // with a newer updated_at, on every phone.
     for (final template in ServiceTypeTemplate.values) {
-      if (await _serviceTypes.findByTemplate(template) != null) return;
+      if (await _serviceTypes.findByTemplate(template) != null) return false;
     }
     // Purged defaults were deleted ones too, a month ago.
-    if ((await _purgedDefaults()).isNotEmpty) return;
+    return (await _purgedDefaults()).isEmpty;
+  }
+
+  @override
+  Future<void> ensureDefaults() async {
+    // The sync calls this again after every pull, once the account's rows are here.
+    if (!await _mayCopyDefaults()) return;
+    if (!await isUntouched()) return;
     await copyDefaults(TradeTemplate.values);
   }
 
@@ -150,6 +157,7 @@ final class CatalogServiceImpl(
         }
       }
     });
+    _status.status = _status.status.copyWith(needsOnboarding: false);
   }
 
   @override

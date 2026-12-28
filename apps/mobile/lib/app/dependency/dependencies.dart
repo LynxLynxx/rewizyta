@@ -185,6 +185,7 @@ final class Dependencies._() extends DependencyProvider {
         get<TransactionRunner>(),
         get<UserSessionObserver>(),
         get<SyncStateRepository>(),
+        get<SyncStatusObserver>(),
         // A recreated service type takes the catalogue's name in the product
         // language, the one rows are written in.
         serviceTypeName: (template) =>

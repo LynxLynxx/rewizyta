@@ -93,6 +93,7 @@ void main() {
     serviceTypes = MockServiceTypesRepository();
     catalog = MockCatalogService();
     when(catalog.ensureDefaults).thenAnswer((_) async {});
+    when(catalog.isUntouched).thenAnswer((_) async => false);
     when(() => catalog.recordPurged(any())).thenAnswer((_) async {});
     when(() => catalog.recreateServiceTypes(any())).thenAnswer((_) async {});
     devices = MockDevicesService();
@@ -904,6 +905,24 @@ void main() {
       expect(service.isRestored, isTrue);
       session.session = const UserSession(userId: 'user-2');
       expect(service.isRestored, isFalse);
+    });
+
+    test('a purged device of a pull reaches the devices when isUntouched throws', () async {
+      session.session = user;
+      when(catalog.isUntouched).thenThrow(StateError('disk'));
+      when(() => api.pull(any())).thenAnswer(
+        (_) async => SyncPullResponse(
+          serverNow: serverNow,
+          purged: const {
+            'devices': ['d1'],
+          },
+        ),
+      );
+
+      await service.sync();
+
+      verify(() => devices.applyPurged(['d1'])).called(1);
+      expect(service.status.lastError, SyncFailure.local);
     });
 
     test('an owner without a completed pull is not restored', () async {
