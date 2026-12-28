@@ -5,10 +5,12 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Below the app bar: the spinner, or the add button over the searchable list.
+/// Below the app bar: the spinner, or the add and import buttons over the
+/// searchable list.
 class const ClientsBody({
   super.key,
   required final VoidCallback onAdd,
+  required final VoidCallback onImport,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
   @override
@@ -17,13 +19,14 @@ class const ClientsBody({
       (cubit) => (cubit.state.isLoading, cubit.state.isEmpty),
     );
     if (isLoading) return const Center(child: CircularProgressIndicator());
-    return _ClientsBody(isEmpty: isEmpty, onAdd: onAdd, onOpen: onOpen);
+    return _ClientsBody(isEmpty: isEmpty, onAdd: onAdd, onImport: onImport, onOpen: onOpen);
   }
 }
 
 class const _ClientsBody({
   required final bool isEmpty,
   required final VoidCallback onAdd,
+  required final VoidCallback onImport,
   required final ValueChanged<String> onOpen,
 }) extends StatelessWidget {
   @override
@@ -34,6 +37,10 @@ class const _ClientsBody({
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: FilledButton(onPressed: onAdd, child: Text(context.l10n.clientsAdd)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
+          child: OutlinedButton(onPressed: onImport, child: Text(context.l10n.contactsImport)),
         ),
         if (!isEmpty) const ClientsSearchField(),
         Expanded(
