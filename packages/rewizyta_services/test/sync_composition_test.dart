@@ -243,6 +243,8 @@ void main() {
       await copy!;
 
       expect(status.status.needsOnboarding, isFalse);
+      // The picked trade only: the flag was not cleared by seeding them all.
+      expect(await ids('trades'), hasLength(1));
     });
   });
 
