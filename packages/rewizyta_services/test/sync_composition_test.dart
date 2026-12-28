@@ -54,6 +54,18 @@ final class HookedServiceTypes(final ServiceTypesRepository _inner)
   Future<void> upsert(ServiceType serviceType) => _inner.upsert(serviceType);
 }
 
+/// The real runner; [onCommit] runs after each commit.
+final class HookedTransaction(final TransactionRunner _inner) implements TransactionRunner {
+  void Function()? onCommit;
+
+  @override
+  Future<T> run<T>(Future<T> Function() action) async {
+    final result = await _inner.run(action);
+    onCommit?.call();
+    return result;
+  }
+}
+
 /// `SyncServiceImpl` with the real repositories, transaction runner, catalogue
 /// and devices service on an in-memory database: what the fakes in
 /// sync_service_impl_test.dart cannot show, that a failure inside a run's
@@ -67,6 +79,7 @@ void main() {
   late AppDatabase db;
   late SyncStateRepositoryImpl syncState;
   late HookedServiceTypes serviceTypes;
+  late HookedTransaction syncTransaction;
   late EquipmentRepositoryImpl equipment;
   late FakeSyncApi api;
   late FakePushNotificationsService push;
@@ -82,6 +95,7 @@ void main() {
     serviceTypes = HookedServiceTypes(ServiceTypesRepositoryImpl(db));
     equipment = EquipmentRepositoryImpl(db);
     final transaction = TransactionRunnerImpl(db);
+    syncTransaction = HookedTransaction(transaction);
     final visits = VisitsRepositoryImpl(db);
     api = FakeSyncApi();
     push = FakePushNotificationsService()..token = 'test-token-1';
@@ -113,7 +127,7 @@ void main() {
       api,
       SyncRepositoryImpl(db),
       syncState,
-      transaction,
+      syncTransaction,
       visits,
       equipment,
       serviceTypes,
@@ -245,6 +259,20 @@ void main() {
       expect(status.status.needsOnboarding, isFalse);
       // The picked trade only: the flag was not cleared by seeding them all.
       expect(await ids('trades'), hasLength(1));
+    });
+
+    test('a sign-out while the restore commits seeds nothing', () async {
+      syncTransaction.onCommit = () {
+        if (status.status.restoredUserId != null) session.session = null;
+      };
+      session.session = userA;
+
+      await sync.sync();
+
+      expect(session.session, isNull);
+      expect(await ids('trades'), isEmpty);
+      expect(await ids('service_types'), isEmpty);
+      expect(await outbox(), isEmpty);
     });
   });
 

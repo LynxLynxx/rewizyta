@@ -335,6 +335,7 @@ final class SyncServiceImpl(
     // failed after its pull committed is retried; it returns at once while
     // any service type exists. A failure here fails the run like a local
     // fault: restored, the cursor kept, `SyncFailure.local` and a retry.
+    _ensureSignedIn(userId);
     await _catalog.ensureDefaults();
   }
 

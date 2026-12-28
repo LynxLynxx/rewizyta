@@ -937,6 +937,19 @@ void main() {
       expect(service.status.needsOnboarding, isFalse);
     });
 
+    test('init counts the account as not restored when isUntouched throws', () async {
+      syncState.values[SyncStateKey.userId] = 'user-1';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+      when(catalog.isUntouched).thenThrow(StateError('disk'));
+
+      await service.init();
+      session.session = user;
+
+      expect(service.status.restoredUserId, isNull);
+      expect(service.isRestored, isFalse);
+      verify(() => reporting.recordError(any(), any(), reason: 'sync init')).called(1);
+    });
+
     test('a failed read counts as not restored and the app still starts', () async {
       final failing = MockSyncStateRepository();
       when(() => failing.read(any())).thenThrow(StateError('disk'));
