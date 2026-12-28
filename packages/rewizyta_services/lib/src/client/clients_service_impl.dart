@@ -2,6 +2,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/contacts/contacts_service.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
 import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/visit/visits_service.dart';
@@ -129,6 +130,27 @@ final class ClientsServiceImpl(
         await _visits.saveVisit(clientId: client.id, doneAt: day, equipmentIds: equipmentIds);
       }
       return client;
+    });
+  }
+
+  @override
+  Future<int> importContacts(List<PickedContact> contacts) {
+    return _transaction.run(() async {
+      final taken = {for (final client in await _repository.watchAll().first) ?client.phone};
+      var added = 0;
+      for (final contact in contacts) {
+        final phone = normalizePhone(contact.phone);
+        if (phone != null && !taken.add(phone)) continue;
+        await saveClient(
+          name: contact.name,
+          phone: phone,
+          addressLine: contact.addressLine,
+          town: contact.town,
+          postalCode: contact.postalCode,
+        );
+        added++;
+      }
+      return added;
     });
   }
 

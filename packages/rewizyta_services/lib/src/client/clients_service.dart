@@ -1,4 +1,5 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_services/src/contacts/contacts_service.dart';
 
 /// Client bookkeeping. Validates, stamps timestamps and ids, and delegates
 /// persistence to the repository.
@@ -43,6 +44,13 @@ abstract interface class ClientsService() {
     String? note,
     required List<EquipmentDraft> equipment,
   });
+
+  /// Adds each of [contacts] as a client without equipment, in one
+  /// transaction, and returns how many were added. A contact whose phone,
+  /// as E.164, a live client or an earlier contact of the list already has
+  /// is skipped. Throws [ClientValidationException] as [saveClient] does,
+  /// and then adds nothing.
+  Future<int> importContacts(List<PickedContact> contacts);
 
   /// Looks up and saves the coordinates of live clients that have an address
   /// and none yet. Never awaited by the UI: the client form calls it after a

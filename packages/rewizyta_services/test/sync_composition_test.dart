@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
 import 'package:drift/native.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -9,6 +10,10 @@ import 'package:test/test.dart';
 import 'package:uuid/uuid.dart';
 
 import 'helpers/mocks.dart';
+
+class MockEquipmentService() extends Mock implements EquipmentService;
+
+class MockVisitsService() extends Mock implements VisitsService;
 
 /// The server, answering from what the test sets; records every push.
 final class FakeSyncApi() implements SyncApi {
@@ -125,6 +130,28 @@ void main() {
               )
               .getSingle())
           .read<String>('s');
+
+  test('a contact import that fails adds nothing', () async {
+    final clients = ClientsRepositoryImpl(db);
+    final service = ClientsServiceImpl(
+      clients,
+      MockEquipmentService(),
+      MockVisitsService(),
+      TransactionRunnerImpl(db),
+      MockGeocodingService(),
+    );
+
+    await expectLater(
+      service.importContacts(const [
+        PickedContact(name: 'Anna Testowa', phone: '601 234 567'),
+        PickedContact(name: ''),
+      ]),
+      throwsA(isA<ClientValidationException>()),
+    );
+
+    expect(await ids('clients'), isEmpty);
+    expect(await outbox(), isEmpty);
+  });
 
   group('a purge that fails inside its transaction', () {
     late ServiceType original;

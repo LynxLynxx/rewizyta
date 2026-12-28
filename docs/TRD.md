@@ -1138,8 +1138,9 @@ that the portal shows a card on the technician's instruction.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
   the first tap of "Wybierz z kontaktów", never at start; iOS hands them over
-  without a permission (`NSContactsUsageDescription` is set anyway). Only the
-  picked contact is read, and its device contact id is not stored.
+  without a permission. The contact import reads the whole contact book on the
+  phone and stores only the ticked contacts; for it iOS asks for permission
+  too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
   on first launch.
 - **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
