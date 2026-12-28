@@ -23,6 +23,7 @@ void main() {
   late FakeTransactionRunner transaction;
   late UserSessionObserverImpl session;
   late FakeSyncStateRepository syncState;
+  late SyncStatusObserverImpl status;
   late CatalogServiceImpl service;
 
   List<Trade> upsertedTrades() => verify(() => trades.upsert(captureAny())).captured.cast<Trade>();
@@ -49,6 +50,7 @@ void main() {
     transaction = FakeTransactionRunner();
     session = UserSessionObserverImpl();
     syncState = FakeSyncStateRepository();
+    status = SyncStatusObserverImpl();
     when(() => trades.find(any())).thenAnswer((_) async => null);
     when(() => trades.findByTemplate(any())).thenAnswer((_) async => null);
     when(() => serviceTypes.findByTemplate(any())).thenAnswer((_) async => null);
@@ -63,12 +65,16 @@ void main() {
       transaction,
       session,
       syncState,
+      status,
       serviceTypeName: (template) => 'Nazwa ${template.name}',
       now: () => now,
     );
   });
 
-  tearDown(() => session.dispose());
+  tearDown(() async {
+    await session.dispose();
+    await status.dispose();
+  });
 
   group('copyDefaults', () {
     test('a signed-in copy gets ids derived from the user id and the template key', () async {
@@ -120,6 +126,7 @@ void main() {
         transaction,
         session,
         syncState,
+        status,
         serviceTypeName: (template) => template.name,
       );
       clearInteractions(trades);
@@ -533,6 +540,51 @@ void main() {
     when(serviceTypes.watchAll).thenAnswer((_) => Stream.value([type]));
 
     expect(await service.watchServiceTypes().first, [type]);
+  });
+
+  group('isUntouched (S22)', () {
+    final type = ServiceType(
+      id: 's',
+      template: ServiceTypeTemplate.boilerService,
+      cycleMonths: 12,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    setUp(() => when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const [])));
+
+    test('is true with no type, no default and no purged default', () async {
+      expect(await service.isUntouched(), isTrue);
+    });
+
+    test('is false with a live type', () async {
+      when(serviceTypes.watchAll).thenAnswer((_) => Stream.value([type]));
+
+      expect(await service.isUntouched(), isFalse);
+    });
+
+    test('is false with only a soft-deleted default', () async {
+      when(
+        () => serviceTypes.findByTemplate(ServiceTypeTemplate.boilerService),
+      ).thenAnswer((_) async => type.copyWith(deletedAt: Optional(now)));
+
+      expect(await service.isUntouched(), isFalse);
+    });
+
+    test('is false with only a purged default id', () async {
+      syncState.values[SyncStateKey.purgedDefaultIds] = '["$chimneyInspectionId"]';
+
+      expect(await service.isUntouched(), isFalse);
+    });
+  });
+
+  test('a copy that throws leaves needsOnboarding set', () async {
+    status.status = const SyncStatus(needsOnboarding: true);
+    when(() => trades.upsert(any())).thenThrow(StateError('disk'));
+
+    await expectLater(service.copyDefaults([TradeTemplate.gas]), throwsStateError);
+
+    expect(status.status.needsOnboarding, isTrue);
   });
 
   group('ensureDefaults', () {

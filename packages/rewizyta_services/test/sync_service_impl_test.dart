@@ -93,6 +93,7 @@ void main() {
     serviceTypes = MockServiceTypesRepository();
     catalog = MockCatalogService();
     when(catalog.ensureDefaults).thenAnswer((_) async {});
+    when(catalog.isUntouched).thenAnswer((_) async => false);
     when(() => catalog.recordPurged(any())).thenAnswer((_) async {});
     when(() => catalog.recreateServiceTypes(any())).thenAnswer((_) async {});
     devices = MockDevicesService();
@@ -906,14 +907,47 @@ void main() {
       expect(service.isRestored, isFalse);
     });
 
+    test('a purged device of a pull reaches the devices when isUntouched throws', () async {
+      session.session = user;
+      when(catalog.isUntouched).thenThrow(StateError('disk'));
+      when(() => api.pull(any())).thenAnswer(
+        (_) async => SyncPullResponse(
+          serverNow: serverNow,
+          purged: const {
+            'devices': ['d1'],
+          },
+        ),
+      );
+
+      await service.sync();
+
+      verify(() => devices.applyPurged(['d1'])).called(1);
+      expect(service.status.lastError, SyncFailure.local);
+    });
+
     test('an owner without a completed pull is not restored', () async {
       syncState.values[SyncStateKey.userId] = 'user-1';
       session.session = user;
+      when(catalog.isUntouched).thenAnswer((_) async => true);
       when(() => api.pull(any())).thenAnswer((_) => Completer<SyncPullResponse>().future);
 
       await service.init();
 
       expect(service.isRestored, isFalse);
+      expect(service.status.needsOnboarding, isFalse);
+    });
+
+    test('init counts the account as not restored when isUntouched throws', () async {
+      syncState.values[SyncStateKey.userId] = 'user-1';
+      syncState.values[SyncStateKey.lastPulledAt] = '2026-12-03T10:00:00.000Z';
+      when(catalog.isUntouched).thenThrow(StateError('disk'));
+
+      await service.init();
+      session.session = user;
+
+      expect(service.status.restoredUserId, isNull);
+      expect(service.isRestored, isFalse);
+      verify(() => reporting.recordError(any(), any(), reason: 'sync init')).called(1);
     });
 
     test('a failed read counts as not restored and the app still starts', () async {
@@ -1005,13 +1039,16 @@ void main() {
     test('a wipe forgets the previous account before the pull lands', () async {
       syncState.values[SyncStateKey.userId] = 'user-0';
       syncState.values[SyncStateKey.lastPulledAt] = '2026-12-02T10:00:00.000Z';
+      when(catalog.isUntouched).thenAnswer((_) async => true);
       await service.init();
+      expect(service.status.needsOnboarding, isTrue);
       final pull = Completer<SyncPullResponse>();
       when(() => api.pull(any())).thenAnswer((_) => pull.future);
 
       session.session = user;
       await pumpEventQueue();
       expect(service.status.restoredUserId, isNull);
+      expect(service.status.needsOnboarding, isFalse);
       // "Wyloguj" mid-pull, then the previous account again: its data is gone.
       session.session = const UserSession(userId: 'user-0');
       expect(service.isRestored, isFalse);

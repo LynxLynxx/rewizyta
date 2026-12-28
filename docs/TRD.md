@@ -456,7 +456,10 @@ restore screen (`SyncService.wipeOtherAccount()`, which wipes through the
 next run) or signs out. A phone with no `user_id` (a fresh install) keeps
 its rows and pushes them. `SyncService.init()`, awaited before `runApp`,
 reads which account's first pull has completed here (`SyncStatus.restoredUserId`,
-set again when a pull commits and cleared by a wipe), so the router's
+set again when a pull commits and cleared by a wipe) and whether that account
+never had a catalogue (`SyncStatus.needsOnboarding`, from
+`CatalogService.isUntouched`, set in the same status change and cleared by
+`CatalogService.copyDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session
@@ -472,7 +475,8 @@ failed run retries after 5 s, doubling to 5 min; any trigger runs sooner. A
 sign-out cancels the timers, and a response that arrives after it is
 dropped. `SyncStatusObserver` holds the pending count, whether a run is
 going, the connection (`isOnline`, true until the phone reports otherwise and
-always true without a backend), the last error and the restored account. The
+always true without a backend), the last error, the restored account and
+`needsOnboarding`. The
 restore gate reads it, and the app-wide `ConnectionCubit` maps it for the
 offline banner and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
 behaviour").
