@@ -928,11 +928,13 @@ void main() {
     test('an owner without a completed pull is not restored', () async {
       syncState.values[SyncStateKey.userId] = 'user-1';
       session.session = user;
+      when(catalog.isUntouched).thenAnswer((_) async => true);
       when(() => api.pull(any())).thenAnswer((_) => Completer<SyncPullResponse>().future);
 
       await service.init();
 
       expect(service.isRestored, isFalse);
+      expect(service.status.needsOnboarding, isFalse);
     });
 
     test('a failed read counts as not restored and the app still starts', () async {
@@ -1024,13 +1026,16 @@ void main() {
     test('a wipe forgets the previous account before the pull lands', () async {
       syncState.values[SyncStateKey.userId] = 'user-0';
       syncState.values[SyncStateKey.lastPulledAt] = '2026-12-02T10:00:00.000Z';
+      when(catalog.isUntouched).thenAnswer((_) async => true);
       await service.init();
+      expect(service.status.needsOnboarding, isTrue);
       final pull = Completer<SyncPullResponse>();
       when(() => api.pull(any())).thenAnswer((_) => pull.future);
 
       session.session = user;
       await pumpEventQueue();
       expect(service.status.restoredUserId, isNull);
+      expect(service.status.needsOnboarding, isFalse);
       // "Wyloguj" mid-pull, then the previous account again: its data is gone.
       session.session = const UserSession(userId: 'user-0');
       expect(service.isRestored, isFalse);
