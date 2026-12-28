@@ -56,3 +56,15 @@ Not in the description, not counted as defects: the sheet has a drag handle with
 ## Cleanup
 
 The contact was deleted (contact and raw-contact queries return nothing), display settings are at defaults, and `bash tool/qa_stop.sh` exited 0.
+
+## Follow-up by the coordinator (same build)
+
+Made-up contacts added with `adb shell content insert`, all deleted afterwards. These close the items marked "not tried" or ⏭️ above, except Maestro, which is below.
+
+| Check | Result | Screenshot |
+|---|---|---|
+| Two contacts with numbers and one without: only the two are listed, in Polish order (Ł before Z), with a hairline between rows | ✅ | `r1-two-rows.png` |
+| 15 contacts: the sheet stops at about 92% of the screen, the list scrolls, title and button stay in place | ✅ | `r1-long-list.png` |
+| S13 with a book holding only a number-less contact | ✅ | `r1-empty-number-less.png` |
+| Refused permission again: the message was there on the first screenshot, so the slow spinner did not reproduce | ✅ | `r1-refused.png` (from the first pass) |
+| `maestro test apps/mobile/.maestro/clients.yaml` | ✅ exit 0 | |
