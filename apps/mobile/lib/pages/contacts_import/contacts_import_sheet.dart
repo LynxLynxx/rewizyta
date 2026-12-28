@@ -34,7 +34,10 @@ class _ContactsImportSheetViewState()
         ErrorHandlerStateMixin<ContactsImportCubit, ContactsImportSheetView>,
         SignalHandlerStateMixin<ContactsImportCubit, ContactsImported, ContactsImportSheetView> {
   @override
-  void handleSignal(ContactsImported signal) => Navigator.of(context).pop(signal.count);
+  void handleSignal(ContactsImported signal) {
+    // A sheet already closing must not pop the page under it.
+    if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop(signal.count);
+  }
 
   @override
   Widget build(BuildContext context) => const ContactsImportBody();
