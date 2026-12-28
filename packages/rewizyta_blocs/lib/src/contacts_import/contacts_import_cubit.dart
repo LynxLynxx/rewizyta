@@ -48,13 +48,14 @@ class ContactsImportCubit(
       emit(state.copyWith(isLoading: false, rows: rows));
     } on Exception catch (error) {
       if (isClosed) return;
-      emit(state.copyWith(isLoading: false));
+      emit(state.copyWith(isLoading: false, isFailed: true));
       emitError(LocalizedException.create(error));
     }
   }
 
-  /// Ignored for a row that is in the book.
+  /// Ignored for a row that is in the book, and while saving.
   void toggle(String phone) {
+    if (state.isSaving) return;
     if (!state.rows.any((row) => row.phone == phone && !row.isInBook)) return;
     final selected = {...state.selected};
     if (!selected.remove(phone)) selected.add(phone);

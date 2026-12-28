@@ -83,11 +83,27 @@ void main() {
   );
 
   blocTest<ContactsImportCubit, ContactsImportState>(
-    'init() stops loading when the contacts cannot be read',
+    'init() marks the read failed when the contacts cannot be read',
     setUp: () => when(contacts.listContacts).thenThrow(Exception('boom')),
     build: build,
     act: (cubit) => cubit.init(),
-    expect: () => [const ContactsImportState(isLoading: false)],
+    expect: () => [const ContactsImportState(isLoading: false, isFailed: true)],
+  );
+
+  blocTest<ContactsImportCubit, ContactsImportState>(
+    'init() marks the read failed when the clients cannot be read',
+    setUp: () => when(clients.watchClients).thenAnswer((_) => Stream.error(Exception('boom'))),
+    build: build,
+    act: (cubit) => cubit.init(),
+    expect: () => [const ContactsImportState(isLoading: false, isFailed: true)],
+  );
+
+  blocTest<ContactsImportCubit, ContactsImportState>(
+    'toggle() does nothing while saving',
+    build: build,
+    seed: () => loaded.copyWith(isSaving: true),
+    act: (cubit) => cubit.toggle(janRow.phone),
+    expect: () => <ContactsImportState>[],
   );
 
   blocTest<ContactsImportCubit, ContactsImportState>(

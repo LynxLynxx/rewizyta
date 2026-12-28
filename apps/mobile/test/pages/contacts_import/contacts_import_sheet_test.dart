@@ -72,6 +72,21 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
   });
 
+  testWidgets('a failed read: the error, no list, no main button', (tester) async {
+    when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false, isFailed: true));
+
+    await tester.pumpApp(subject());
+
+    final error = find.text('Coś poszło nie tak');
+    expect(
+      tester.getTopLeft(error).dx,
+      tester.getTopLeft(find.text('Zaznacz tylko klientów. Reszty nie ruszamy.')).dx,
+    );
+    expect(find.text('W telefonie nie ma kontaktów z numerem.'), findsNothing);
+    expect(find.byType(ListView), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
   testWidgets('no contact with a number: the hint, the message, a disabled button', (tester) async {
     when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false));
 
@@ -204,6 +219,19 @@ void main() {
 
       expect(isDone, isTrue);
       expect(result, isNull);
+    });
+
+    testWidgets('an import ending while the sheet closes leaves the opener', (tester) async {
+      await open(tester);
+
+      await tester.tap(find.text('Anuluj'));
+      await tester.pump();
+      signals.add(const ContactsImported(count: 3));
+      await tester.pumpAndSettle();
+
+      expect(find.text('open'), findsOneWidget);
+      expect(result, isNull);
+      expect(tester.takeException(), isNull);
     });
   });
 }
