@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
@@ -31,6 +32,28 @@ final class FakeSyncApi() implements SyncApi {
   Future<SyncPullResponse> pull(DateTime? since) async => pullResponse;
 }
 
+/// The real repository; [onFindByTemplate] runs after each template lookup.
+final class HookedServiceTypes(final ServiceTypesRepository _inner)
+    implements ServiceTypesRepository {
+  void Function(ServiceTypeTemplate template)? onFindByTemplate;
+
+  @override
+  Stream<List<ServiceType>> watchAll() => _inner.watchAll();
+
+  @override
+  Future<ServiceType?> find(String id) => _inner.find(id);
+
+  @override
+  Future<ServiceType?> findByTemplate(ServiceTypeTemplate template) async {
+    final found = await _inner.findByTemplate(template);
+    onFindByTemplate?.call(template);
+    return found;
+  }
+
+  @override
+  Future<void> upsert(ServiceType serviceType) => _inner.upsert(serviceType);
+}
+
 /// `SyncServiceImpl` with the real repositories, transaction runner, catalogue
 /// and devices service on an in-memory database: what the fakes in
 /// sync_service_impl_test.dart cannot show, that a failure inside a run's
@@ -43,7 +66,7 @@ void main() {
   final t0 = DateTime.utc(2026, 11);
   late AppDatabase db;
   late SyncStateRepositoryImpl syncState;
-  late ServiceTypesRepositoryImpl serviceTypes;
+  late HookedServiceTypes serviceTypes;
   late EquipmentRepositoryImpl equipment;
   late FakeSyncApi api;
   late FakePushNotificationsService push;
@@ -56,7 +79,7 @@ void main() {
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     syncState = SyncStateRepositoryImpl(db);
-    serviceTypes = ServiceTypesRepositoryImpl(db);
+    serviceTypes = HookedServiceTypes(ServiceTypesRepositoryImpl(db));
     equipment = EquipmentRepositoryImpl(db);
     final transaction = TransactionRunnerImpl(db);
     final visits = VisitsRepositoryImpl(db);
@@ -204,6 +227,22 @@ void main() {
 
       expect(status.status.needsOnboarding, isFalse);
       expect(api.pushed, isEmpty);
+    });
+
+    test('a copy made while the sync asks isUntouched leaves the flag clear', () async {
+      Future<void>? copy;
+      serviceTypes.onFindByTemplate = (template) {
+        if (template != ServiceTypeTemplate.gasInstallationCheck) return;
+        // The root zone, as a tap has: the copy never joins the caller's transaction.
+        copy ??= Zone.root.run(() => catalog.copyDefaults([TradeTemplate.chimney]));
+      };
+      // No init(): its session listener would queue a second run that clears the flag.
+      session.session = userA;
+
+      await sync.sync();
+      await copy!;
+
+      expect(status.status.needsOnboarding, isFalse);
     });
   });
 

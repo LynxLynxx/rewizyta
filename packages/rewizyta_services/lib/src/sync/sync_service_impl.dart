@@ -316,15 +316,19 @@ final class SyncServiceImpl(
     });
     _applyDevicesPurged(response.purged);
     _report(skipped);
-    final needsOnboarding = await _catalog.isUntouched();
-    _ensureSignedIn(userId);
-    // Committed: the phone holds this account's data, even when the push of
-    // this run failed. The gate leaves the restore screen. One change, so no
-    // reader sees a restored account without its onboarding flag.
-    _status.status = _status.status.copyWith(
-      restoredUserId: Optional(userId),
-      needsOnboarding: needsOnboarding,
-    );
+    // One transaction with the status change: a copy made meanwhile commits
+    // after it, so its cleared flag is never overwritten.
+    await _transaction.run(() async {
+      final needsOnboarding = await _catalog.isUntouched();
+      _ensureSignedIn(userId);
+      // Committed: the phone holds this account's data, even when the push of
+      // this run failed. The gate leaves the restore screen. One change, so no
+      // reader sees a restored account without its onboarding flag.
+      _status.status = _status.status.copyWith(
+        restoredUserId: Optional(userId),
+        needsOnboarding: needsOnboarding,
+      );
+    });
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
     // now, if the pull brought none. After every pull, so a seeding that

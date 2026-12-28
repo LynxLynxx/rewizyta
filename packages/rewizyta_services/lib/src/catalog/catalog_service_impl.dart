@@ -124,7 +124,8 @@ final class CatalogServiceImpl(
   }
 
   @override
-  Future<bool> isUntouched() async {
+  // One transaction, so a copy cannot commit between the reads.
+  Future<bool> isUntouched() => _transaction.run(() async {
     if ((await _serviceTypes.watchAll().first).isNotEmpty) return false;
     // Deleted defaults are the user's choice: copying would bring them back
     // with a newer updated_at, on every phone.
@@ -133,7 +134,7 @@ final class CatalogServiceImpl(
     }
     // Purged defaults were deleted ones too, a month ago.
     return (await _purgedDefaults()).isEmpty;
-  }
+  });
 
   @override
   Future<void> ensureDefaults() async {

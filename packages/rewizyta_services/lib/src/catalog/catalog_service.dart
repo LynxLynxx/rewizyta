@@ -50,7 +50,7 @@ abstract interface class CatalogService() {
   /// Signed in before the first pull has finished, throws
   /// [CatalogNotSyncedException]: a copy made then would carry a newer
   /// `updated_at` than the account's own rows with the same ids and
-  /// overwrite them.
+  /// overwrite them. A copy clears `SyncStatus.needsOnboarding`.
   Future<void> copyDefaults(Iterable<TradeTemplate> trades);
 
   /// Remembers which of [ids], rows the server purged, are the signed-in
