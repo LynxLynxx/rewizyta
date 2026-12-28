@@ -270,6 +270,9 @@ final class Dependencies._() extends DependencyProvider {
         get<ContactsService>(),
       ),
     );
+    registerFactory<ContactsImportCubit>(
+      () => ContactsImportCubit(get<ContactsService>(), get<ClientsService>()),
+    );
     registerFactory<VisitFormCubit>(
       () => VisitFormCubit(get<EquipmentService>(), get<CatalogService>(), get<VisitsService>()),
     );
