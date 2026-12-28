@@ -36,7 +36,7 @@ void main() {
         Client(
           id: 'c1',
           name: 'Zofia Testowa',
-          phone: '+48100000002',
+          phone: '100 000 002',
           createdAt: DateTime.utc(2026),
           updatedAt: DateTime.utc(2026),
         ),
@@ -82,21 +82,25 @@ void main() {
     verify: (_) => verifyNever(clients.watchClients),
   );
 
-  blocTest<ContactsImportCubit, ContactsImportState>(
-    'init() marks the read failed when the contacts cannot be read',
-    setUp: () => when(contacts.listContacts).thenThrow(Exception('boom')),
-    build: build,
-    act: (cubit) => cubit.init(),
-    expect: () => [const ContactsImportState(isLoading: false, isFailed: true)],
-  );
+  for (final (source, fail) in <(String, void Function())>[
+    ('contacts', () => when(contacts.listContacts).thenThrow(Exception('boom'))),
+    (
+      'clients',
+      () => when(clients.watchClients).thenAnswer((_) => Stream.error(Exception('boom'))),
+    ),
+  ]) {
+    test('init() marks the read failed and reports it when the $source cannot be read', () async {
+      fail();
+      final cubit = build();
+      final error = cubit.errorStream.first;
 
-  blocTest<ContactsImportCubit, ContactsImportState>(
-    'init() marks the read failed when the clients cannot be read',
-    setUp: () => when(clients.watchClients).thenAnswer((_) => Stream.error(Exception('boom'))),
-    build: build,
-    act: (cubit) => cubit.init(),
-    expect: () => [const ContactsImportState(isLoading: false, isFailed: true)],
-  );
+      await cubit.init();
+
+      expect(cubit.state, const ContactsImportState(isLoading: false, isFailed: true));
+      expect(await error, isNotNull);
+      await cubit.close();
+    });
+  }
 
   blocTest<ContactsImportCubit, ContactsImportState>(
     'toggle() does nothing while saving',

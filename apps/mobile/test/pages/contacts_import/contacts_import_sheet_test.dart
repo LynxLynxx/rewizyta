@@ -87,6 +87,35 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
   });
 
+  for (final (name, state, message) in [
+    ('loading', const ContactsImportState(), 'Wczytuję kontakty'),
+    (
+      'refused',
+      const ContactsImportState(isLoading: false, isDenied: true),
+      'Brak dostępu do kontaktów.',
+    ),
+  ]) {
+    testWidgets('$name on a small phone with large text scrolls to the end', (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      when(() => cubit.state).thenReturn(state);
+
+      await tester.pumpApp(subject());
+      final scrollView = find.byType(SingleChildScrollView);
+      await tester.drag(scrollView, const Offset(0, -3000));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getBottomLeft(find.textContaining(message)).dy,
+        lessThanOrEqualTo(tester.getBottomLeft(scrollView).dy + 0.01),
+      );
+    });
+  }
+
   testWidgets('no contact with a number: the hint, the message, a disabled button', (tester) async {
     when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false));
 
