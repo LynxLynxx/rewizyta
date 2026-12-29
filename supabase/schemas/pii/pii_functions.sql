@@ -6,7 +6,8 @@
 -- sits in the same database, so a backup or dump holds both and restores both:
 -- deleting the key does not shred older copies, which are gone only once the
 -- backups that hold them roll off. The key never leaves Postgres, and a session
--- only ever reaches its own: the lookup is by auth.uid().
+-- only ever reaches its own: the lookup is by auth.uid(). The server's own jobs
+-- have no session, so they name the user (the *_for functions).
 
 -- The caller's data key. Raises when there is none (no session, or a user
 -- without a key), because pgp_sym_encrypt with a null key returns null and
@@ -56,6 +57,59 @@ security definer
 set search_path = ''
 as $$
   select extensions.pgp_sym_decrypt(p_cipher, public.pii_key());
+$$;
+
+-- The data key of the user a server job names. Raises for a null id, an unknown
+-- user or a user without a key. Only the two *_for functions below call it.
+create function public.pii_key_for(p_user_id uuid)
+returns text
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_key text;
+begin
+  select decrypted_secret into v_key
+  from vault.decrypted_secrets
+  where name = 'pii_key:' || p_user_id;
+
+  if v_key is null then
+    raise exception 'pii: no data key for this user' using errcode = '28000';
+  end if;
+  return v_key;
+end;
+$$;
+
+-- pii_encrypt / pii_decrypt for a named user. Not strict, and the key is fetched
+-- first: the user is checked whatever the second argument is, null included.
+create function public.pii_encrypt_for(p_user_id uuid, p_plain text)
+returns bytea
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text := public.pii_key_for(p_user_id);
+begin
+  return extensions.pgp_sym_encrypt(p_plain, v_key, 'cipher-algo=aes256, s2k-mode=1');
+end;
+$$;
+
+create function public.pii_decrypt_for(p_user_id uuid, p_cipher bytea)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text := public.pii_key_for(p_user_id);
+begin
+  return extensions.pgp_sym_decrypt(p_cipher, v_key);
+end;
 $$;
 
 -- Sign-up: the user's data key, then the profile with the schema defaults, so a
