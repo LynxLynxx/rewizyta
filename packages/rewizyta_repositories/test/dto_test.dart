@@ -100,6 +100,8 @@ void main() {
       final json = profileJson()..remove('reminders_enabled');
 
       expect(ProfileDto.fromJson(json).toDomain().remindersEnabled, isTrue);
+      json['reminders_enabled'] = false;
+      expect(ProfileDto.fromJson(json).toDomain().remindersEnabled, isFalse);
     });
 
     test('keys are the column names, user_id included when known', () {
