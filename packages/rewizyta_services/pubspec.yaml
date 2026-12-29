@@ -20,7 +20,7 @@ dependencies:
   uuid: ^4.6.0
 
 dev_dependencies:
-  # NativeDatabase.memory() for the composition test; lib/ stays drift-free.
+  # NativeDatabase.memory() for the composition and reminders tests; lib/ stays drift-free.
   drift: ^2.35.0
   fake_async: ^1.3.3
   leancode_lint: ^27.0.0
