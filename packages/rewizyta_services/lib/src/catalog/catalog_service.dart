@@ -39,7 +39,9 @@ abstract interface class CatalogService() {
   /// Stands in for onboarding's trade picker until that lands (M7). Signed in
   /// before the first sync has finished, does nothing: `SyncService` calls it
   /// after every pull that commits. Returns at once while any service type
-  /// exists.
+  /// exists. The user is the one signed in when called: a sign-out or account
+  /// switch before the writes start writes nothing and completes normally; one
+  /// during them leaves every id that user's.
   Future<void> ensureDefaults();
 
   /// Copies [trades] and their service types into the user's rows, in one
@@ -50,7 +52,10 @@ abstract interface class CatalogService() {
   /// Signed in before the first pull has finished, throws
   /// [CatalogNotSyncedException]: a copy made then would carry a newer
   /// `updated_at` than the account's own rows with the same ids and
-  /// overwrite them. A copy clears `SyncStatus.needsOnboarding`.
+  /// overwrite them. A copy clears `SyncStatus.needsOnboarding`. The user is
+  /// the one signed in when called: a sign-out or account switch before the
+  /// writes start writes nothing, leaves the flag and throws
+  /// [CatalogNotSyncedException]; one during them leaves every id that user's.
   Future<void> copyDefaults(Iterable<TradeTemplate> trades);
 
   /// Remembers which of [ids], rows the server purged, are the signed-in

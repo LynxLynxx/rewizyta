@@ -276,6 +276,58 @@ void main() {
     });
   });
 
+  group('a session that changes during the catalogue copy', () {
+    setUp(() async {
+      session.session = userA;
+      await syncState.write(SyncStateKey.lastPulledAt, cursor);
+    });
+
+    for (final (change, next) in [('a sign-out', null), ('another account signing in', userB)]) {
+      test('$change while ensureDefaults reads the catalogue seeds nothing', () async {
+        serviceTypes.onFindByTemplate = (_) => session.session = next;
+
+        await catalog.ensureDefaults();
+
+        expect(session.session, next);
+        expect(await ids('trades'), isEmpty);
+        expect(await ids('service_types'), isEmpty);
+        expect(await outbox(), isEmpty);
+      });
+    }
+
+    test('a sign-out right after copyDefaults is called fails it and writes nothing', () async {
+      status.status = const SyncStatus(needsOnboarding: true);
+
+      final copy = catalog.copyDefaults(TradeTemplate.values);
+      session.session = null;
+
+      await expectLater(copy, throwsA(isA<CatalogNotSyncedException>()));
+      expect(await ids('trades'), isEmpty);
+      expect(await ids('service_types'), isEmpty);
+      expect(await outbox(), isEmpty);
+      expect(status.status.needsOnboarding, isTrue);
+    });
+
+    test('a sign-out during the writes keeps the ids of the user who started the copy', () async {
+      serviceTypes.onFindByTemplate = (_) => session.session = null;
+
+      await catalog.copyDefaults(TradeTemplate.values);
+
+      expect(session.session, isNull);
+      for (final (table, count) in [
+        ('trades', TradeTemplate.values.length),
+        ('service_types', ServiceTypeTemplate.values.length),
+      ]) {
+        final rows = await db.customSelect('SELECT id, template_key FROM $table').get();
+        expect(rows, hasLength(count));
+        for (final row in rows) {
+          final key = row.read<String>('template_key');
+          expect(row.read<String>('id'), const Uuid().v5(userA.userId, key), reason: key);
+        }
+      }
+    });
+  });
+
   test('a contact import that fails adds nothing', () async {
     final clients = ClientsRepositoryImpl(db);
     final service = ClientsServiceImpl(
