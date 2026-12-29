@@ -65,8 +65,11 @@ final class SyncServiceImpl(
     try {
       final owner = await _syncState.read(SyncStateKey.userId);
       final pulledAt = await _syncState.read(SyncStateKey.lastPulledAt);
+      final restored = pulledAt == null ? null : owner;
+      final needsOnboarding = restored != null && await _catalog.isUntouched();
       _status.status = _status.status.copyWith(
-        restoredUserId: Optional(pulledAt == null ? null : owner),
+        restoredUserId: Optional(restored),
+        needsOnboarding: needsOnboarding,
       );
     } on Object catch (error, st) {
       // Counts as not restored: the restore screen, never another account's
@@ -236,7 +239,10 @@ final class SyncServiceImpl(
       await _syncState.write(SyncStateKey.userId, userId);
     });
     if (discard) _discardFor = null;
-    _status.status = _status.status.copyWith(restoredUserId: const Optional.empty());
+    _status.status = _status.status.copyWith(
+      restoredUserId: const Optional.empty(),
+      needsOnboarding: false,
+    );
   }
 
   Future<void> _push(String userId) async {
@@ -308,11 +314,21 @@ final class SyncServiceImpl(
       );
       return skipped;
     });
-    // Committed: the phone holds this account's data, even when the push of
-    // this run failed. The gate leaves the restore screen.
-    _status.status = _status.status.copyWith(restoredUserId: Optional(userId));
     _applyDevicesPurged(response.purged);
     _report(skipped);
+    // One transaction with the status change: a copy made meanwhile commits
+    // after it, so its cleared flag is never overwritten.
+    await _transaction.run(() async {
+      final needsOnboarding = await _catalog.isUntouched();
+      _ensureSignedIn(userId);
+      // Committed: the phone holds this account's data, even when the push of
+      // this run failed. The gate leaves the restore screen. One change, so no
+      // reader sees a restored account without its onboarding flag.
+      _status.status = _status.status.copyWith(
+        restoredUserId: Optional(userId),
+        needsOnboarding: needsOnboarding,
+      );
+    });
     // A new account's catalogue: copying it waits for the first pull (a copy
     // made earlier would overwrite the account's own rows), so it is made
     // now, if the pull brought none. After every pull, so a seeding that

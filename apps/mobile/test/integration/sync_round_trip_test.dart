@@ -218,6 +218,7 @@ final class _Phone(
     transaction,
     session,
     syncState,
+    status,
     serviceTypeName: (template) =>
         template.localizedName(lookupAppLocalizations(const Locale('pl'))),
   );

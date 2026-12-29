@@ -13,12 +13,16 @@ import 'package:rewizyta_shared/rewizyta_shared.dart';
 /// [restoredUserId] is the account whose first pull has completed on this
 /// phone, so whose data the local database holds; null on a new phone,
 /// during an unfinished restore and after a wipe.
+///
+/// [needsOnboarding] is true while the account in [restoredUserId] has never
+/// had a catalogue.
 final class const SyncStatus({
   final int pendingCount = 0,
   final bool isSyncing = false,
   final bool isOnline = true,
   final SyncFailure? lastError,
   final String? restoredUserId,
+  final bool needsOnboarding = false,
 }) with Equatable {
   SyncStatus copyWith({
     int? pendingCount,
@@ -26,6 +30,7 @@ final class const SyncStatus({
     bool? isOnline,
     Optional<SyncFailure>? lastError,
     Optional<String>? restoredUserId,
+    bool? needsOnboarding,
   }) {
     return SyncStatus(
       pendingCount: pendingCount ?? this.pendingCount,
@@ -33,9 +38,17 @@ final class const SyncStatus({
       isOnline: isOnline ?? this.isOnline,
       lastError: lastError.dataOr(this.lastError),
       restoredUserId: restoredUserId.dataOr(this.restoredUserId),
+      needsOnboarding: needsOnboarding ?? this.needsOnboarding,
     );
   }
 
   @override
-  List<Object?> get props => [pendingCount, isSyncing, isOnline, lastError, restoredUserId];
+  List<Object?> get props => [
+    pendingCount,
+    isSyncing,
+    isOnline,
+    lastError,
+    restoredUserId,
+    needsOnboarding,
+  ];
 }

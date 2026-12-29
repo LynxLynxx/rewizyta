@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
@@ -31,6 +32,40 @@ final class FakeSyncApi() implements SyncApi {
   Future<SyncPullResponse> pull(DateTime? since) async => pullResponse;
 }
 
+/// The real repository; [onFindByTemplate] runs after each template lookup.
+final class HookedServiceTypes(final ServiceTypesRepository _inner)
+    implements ServiceTypesRepository {
+  void Function(ServiceTypeTemplate template)? onFindByTemplate;
+
+  @override
+  Stream<List<ServiceType>> watchAll() => _inner.watchAll();
+
+  @override
+  Future<ServiceType?> find(String id) => _inner.find(id);
+
+  @override
+  Future<ServiceType?> findByTemplate(ServiceTypeTemplate template) async {
+    final found = await _inner.findByTemplate(template);
+    onFindByTemplate?.call(template);
+    return found;
+  }
+
+  @override
+  Future<void> upsert(ServiceType serviceType) => _inner.upsert(serviceType);
+}
+
+/// The real runner; [onCommit] runs after each commit.
+final class HookedTransaction(final TransactionRunner _inner) implements TransactionRunner {
+  void Function()? onCommit;
+
+  @override
+  Future<T> run<T>(Future<T> Function() action) async {
+    final result = await _inner.run(action);
+    onCommit?.call();
+    return result;
+  }
+}
+
 /// `SyncServiceImpl` with the real repositories, transaction runner, catalogue
 /// and devices service on an in-memory database: what the fakes in
 /// sync_service_impl_test.dart cannot show, that a failure inside a run's
@@ -43,21 +78,24 @@ void main() {
   final t0 = DateTime.utc(2026, 11);
   late AppDatabase db;
   late SyncStateRepositoryImpl syncState;
-  late ServiceTypesRepositoryImpl serviceTypes;
+  late HookedServiceTypes serviceTypes;
+  late HookedTransaction syncTransaction;
   late EquipmentRepositoryImpl equipment;
   late FakeSyncApi api;
   late FakePushNotificationsService push;
   late UserSessionObserverImpl session;
   late SyncStatusObserverImpl status;
+  late CatalogServiceImpl catalog;
   late DevicesServiceImpl devices;
   late SyncServiceImpl sync;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     syncState = SyncStateRepositoryImpl(db);
-    serviceTypes = ServiceTypesRepositoryImpl(db);
+    serviceTypes = HookedServiceTypes(ServiceTypesRepositoryImpl(db));
     equipment = EquipmentRepositoryImpl(db);
     final transaction = TransactionRunnerImpl(db);
+    syncTransaction = HookedTransaction(transaction);
     final visits = VisitsRepositoryImpl(db);
     api = FakeSyncApi();
     push = FakePushNotificationsService()..token = 'test-token-1';
@@ -74,24 +112,26 @@ void main() {
       reporting,
       platform: DevicePlatform.android,
     );
+    catalog = CatalogServiceImpl(
+      TradesRepositoryImpl(db),
+      serviceTypes,
+      equipment,
+      visits,
+      transaction,
+      session,
+      syncState,
+      status,
+      serviceTypeName: (template) => 'Kopia ${template.name}',
+    );
     sync = SyncServiceImpl(
       api,
       SyncRepositoryImpl(db),
       syncState,
-      transaction,
+      syncTransaction,
       visits,
       equipment,
       serviceTypes,
-      CatalogServiceImpl(
-        TradesRepositoryImpl(db),
-        serviceTypes,
-        equipment,
-        visits,
-        transaction,
-        session,
-        syncState,
-        serviceTypeName: (template) => 'Kopia ${template.name}',
-      ),
+      catalog,
       devices,
       session,
       status,
@@ -130,6 +170,111 @@ void main() {
               )
               .getSingle())
           .read<String>('s');
+
+  group('a new account', () {
+    Future<List<SyncStatus>> restoredStatuses() async {
+      final seen = <SyncStatus>[];
+      final subscription = sync.watchStatus().listen(seen.add);
+      addTearDown(subscription.cancel);
+      session.session = userA;
+      await sync.sync();
+      await pumpEventQueue();
+      return seen.where((status) => status.restoredUserId != null).toList();
+    }
+
+    Future<void> storePulled() async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.lastPulledAt, cursor);
+    }
+
+    test('S20: a first pull without a catalogue restores with needsOnboarding set', () async {
+      final restored = await restoredStatuses();
+
+      expect(restored.first.needsOnboarding, isTrue);
+      // The pull still seeds the catalogue, which clears the flag.
+      expect(restored.last.needsOnboarding, isFalse);
+    });
+
+    test('S21: a pull that brings service types restores without the flag, '
+        'and so does init on that phone', () async {
+      api.pullResponse = SyncPullResponse(
+        serverNow: DateTime.utc(2026, 12, 4, 10),
+        changes: {
+          'service_types': [
+            {
+              'id': typeId,
+              'name': 'Przegląd',
+              'trade_id': null,
+              'cycle_months': 12,
+              'default_price_grosze': null,
+              'template_key': null,
+              'sort_order': 0,
+              'is_archived': false,
+              'created_at': cursor,
+              'updated_at': cursor,
+              'deleted_at': null,
+            },
+          ],
+        },
+      );
+
+      final restored = await restoredStatuses();
+
+      expect(await ids('service_types'), [typeId]);
+      expect(restored.map((status) => status.needsOnboarding), everyElement(isFalse));
+      status.status = const SyncStatus(needsOnboarding: true);
+      await sync.init();
+      expect(status.status.restoredUserId, userA.userId);
+      expect(status.status.needsOnboarding, isFalse);
+    });
+
+    test('S23: init on a pulled, untouched phone sets the flag and copyDefaults clears it '
+        'with no sync running', () async {
+      await storePulled();
+      // No session: init() starts no run.
+      await sync.init();
+
+      expect(status.status.restoredUserId, userA.userId);
+      expect(status.status.needsOnboarding, isTrue);
+
+      await catalog.copyDefaults([TradeTemplate.gas]);
+
+      expect(status.status.needsOnboarding, isFalse);
+      expect(api.pushed, isEmpty);
+    });
+
+    test('a copy made while the sync asks isUntouched leaves the flag clear', () async {
+      Future<void>? copy;
+      serviceTypes.onFindByTemplate = (template) {
+        if (template != ServiceTypeTemplate.gasInstallationCheck) return;
+        // The root zone, as a tap has: the copy never joins the caller's transaction.
+        copy ??= Zone.root.run(() => catalog.copyDefaults([TradeTemplate.chimney]));
+      };
+      // No init(): its session listener would queue a second run that clears the flag.
+      session.session = userA;
+
+      await sync.sync();
+      await copy!;
+
+      expect(status.status.needsOnboarding, isFalse);
+      // The picked trade only: the flag was not cleared by seeding them all.
+      expect(await ids('trades'), hasLength(1));
+    });
+
+    test('a sign-out while the restore commits seeds nothing', () async {
+      syncTransaction.onCommit = () {
+        if (status.status.restoredUserId != null) session.session = null;
+      };
+      session.session = userA;
+
+      await sync.sync();
+
+      expect(session.session, isNull);
+      expect(await ids('trades'), isEmpty);
+      expect(await ids('service_types'), isEmpty);
+      expect(await outbox(), isEmpty);
+    });
+  });
 
   test('a contact import that fails adds nothing', () async {
     final clients = ClientsRepositoryImpl(db);
