@@ -79,7 +79,10 @@ void main() {
     );
     await typeName(tester);
 
-    await tester.tap(find.text('save'));
+    // Held past the tap-down deadline, so a handler on tap down would fire too.
+    final press = await tester.startGesture(tester.getCenter(find.text('save')));
+    await tester.pump(const Duration(milliseconds: 200));
+    await press.up();
     await tester.pump();
 
     expect(presses, 1);
