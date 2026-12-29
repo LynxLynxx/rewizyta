@@ -2,17 +2,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// The one keystore configuration, for the session and the database key.
+///
+/// Android's default `resetOnError: true` deletes every stored value after any
+/// keystore failure, which would destroy the database key; with false the call
+/// throws and the values stay. iOS items are `first_unlock_this_device`, so
+/// they never move to another device through a backup.
+const deviceStorage = FlutterSecureStorage(
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+  aOptions: AndroidOptions(resetOnError: false),
+);
+
 /// Where supabase_flutter keeps the session (access and refresh tokens) and
 /// the PKCE code verifier: the platform keystore, not its default plain
 /// SharedPreferences. On Android a Keystore key encrypts the values; on iOS
 /// the keychain items are `first_unlock_this_device`, so they never move to
 /// another device through a backup. The session is still read without the
 /// network, so an offline start with an expired token stays signed in.
-final class const SecureAuthStorage([
-  final FlutterSecureStorage _storage = const FlutterSecureStorage(
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-  ),
-]) extends LocalStorage implements GotrueAsyncStorage {
+final class const SecureAuthStorage([final FlutterSecureStorage _storage = deviceStorage])
+    extends LocalStorage
+    implements GotrueAsyncStorage {
   static const sessionKey = 'supabase.session';
 
   /// What bootstrap gives `Supabase.initialize`. No deep links: the auth mail
