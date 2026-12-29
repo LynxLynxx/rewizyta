@@ -3,7 +3,7 @@
 -- in one transaction, so now() is constant.
 begin;
 
-select plan(14);
+select plan(16);
 
 -- Start from an empty table whatever the local database holds; rolled back at the end.
 delete from public.waitlist_signups;
@@ -36,6 +36,23 @@ select ok(
 select ok(
   has_function_privilege('service_role', 'public.waitlist_release_launch_mail(uuid)', 'execute'),
   'S58: service_role may execute waitlist_release_launch_mail'
+);
+
+-- One pgTAP transaction cannot race two callers, so the lock is asked of the source.
+select is(
+  (select count(*)::int from pg_proc
+   where oid in (
+       'public.waitlist_claim_launch_mail()'::regprocedure,
+       'public.waitlist_release_launch_mail(uuid)'::regprocedure
+     )
+     and not prosecdef and proconfig = array['search_path=""']),
+  2,
+  'both are security invoker with an empty search_path'
+);
+select matches(
+  (select prosrc from pg_proc where oid = 'public.waitlist_claim_launch_mail()'::regprocedure),
+  'for update skip locked',
+  'the claim skips a row another run has locked'
 );
 
 set local role service_role;
