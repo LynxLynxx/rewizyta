@@ -1,11 +1,231 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/integrations/encrypted_database.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+class MockFlutterSecureStorage() extends Mock implements FlutterSecureStorage;
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const secret = 'Jan Testowy +48601234567';
+  late Directory temp;
+  late File file;
+  late Map<String, String> keystore;
+
+  // Every open here is a new database object on its own executor, closed before the next.
+  setUpAll(() => driftRuntimeOptions.dontWarnAboutMultipleDatabases = true);
+
+  setUp(() {
+    temp = Directory.systemTemp.createTempSync('rewizyta_encrypted');
+    file = File('${temp.path}/rewizyta.sqlite');
+    keystore = {};
+    FlutterSecureStorage.setMockInitialValues(keystore);
+    messenger.setMockMethodCallHandler(pathProvider, (_) async => temp.path);
+  });
+
+  tearDown(() {
+    messenger.setMockMethodCallHandler(pathProvider, null);
+    temp.deleteSync(recursive: true);
+  });
+
+  /// Runs [body] on the database as the app opens it, and closes it.
+  Future<T> onDatabase<T>(
+    Future<T> Function(AppDatabase db) body, {
+    FlutterSecureStorage? storage,
+  }) async {
+    final db = AppDatabase(
+      storage == null ? openEncryptedDatabase() : openEncryptedDatabase(storage: storage),
+    );
+    try {
+      return await body(db);
+    } finally {
+      await db.close();
+    }
+  }
+
+  Future<void> write(AppDatabase db) async {
+    await db.customStatement('CREATE TABLE IF NOT EXISTS notes (body TEXT NOT NULL)');
+    await db.customStatement('INSERT INTO notes VALUES (?)', [secret]);
+  }
+
+  Future<List<String>> notes(AppDatabase db) async {
+    final rows = await db.customSelect('SELECT body FROM notes').get();
+    return [for (final row in rows) row.read<String>('body')];
+  }
+
+  Future<bool> hasNotesTable(AppDatabase db) async {
+    final rows = await db.customSelect("SELECT 1 FROM sqlite_master WHERE name = 'notes'").get();
+    return rows.isNotEmpty;
+  }
+
+  bool isPlain() => String.fromCharCodes(file.readAsBytesSync().take(15)) == 'SQLite format 3';
+
+  List<String> files() =>
+      [for (final entry in temp.listSync()) entry.uri.pathSegments.last]..sort();
+
+  /// A database written without a key, as the builds before SQLCipher left it.
+  Future<void> createPlain() async {
+    final db = AppDatabase(NativeDatabase(file));
+    await write(db);
+    await db.close();
+    expect(isPlain(), isTrue);
+  }
+
+  /// The error of the first query, which is where the database opens.
+  Future<Object> openError() async {
+    try {
+      await onDatabase(notes);
+    } on Object catch (e) {
+      return e;
+    }
+    fail('the database opened');
+  }
+
   test('S36 the SQLite that runs on the test host is SQLCipher', () {
     final db = sqlite3.openInMemory();
     addTearDown(db.close);
 
     expect(db.select('PRAGMA cipher_version'), isNotEmpty);
+  });
+
+  test('S32 the file is encrypted, and a second open reads it', () async {
+    await onDatabase(write);
+
+    expect(keystore[databaseKeyName], matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(isPlain(), isFalse);
+    expect(String.fromCharCodes(file.readAsBytesSync()), isNot(contains(secret)));
+    expect(await onDatabase(notes), [secret]);
+  });
+
+  test('S33 with the key removed, the database starts empty under a new key', () async {
+    await onDatabase(write);
+    final lost = keystore.remove(databaseKeyName);
+
+    expect(await onDatabase(hasNotesTable), isFalse);
+
+    expect(keystore[databaseKeyName], isNot(lost));
+    await onDatabase(write);
+    expect(await onDatabase(notes), [secret]);
+  });
+
+  test('S33 with a different key, the database starts empty and keeps that key', () async {
+    await onDatabase(write);
+    final other = 'ab' * 32;
+    keystore[databaseKeyName] = other;
+
+    expect(await onDatabase(hasNotesTable), isFalse);
+
+    expect(keystore[databaseKeyName], other);
+    await onDatabase(write);
+    expect(await onDatabase(notes), [secret]);
+  });
+
+  test('S34 a keystore that throws leaves the file alone', () async {
+    await onDatabase(write);
+    final bytes = file.readAsBytesSync();
+    final broken = MockFlutterSecureStorage();
+    when(() => broken.read(key: any(named: 'key'))).thenThrow(PlatformException(code: 'x'));
+
+    await expectLater(onDatabase(notes, storage: broken), throwsA(isA<PlatformException>()));
+
+    expect(file.readAsBytesSync(), bytes);
+    expect(await onDatabase(notes), [secret]);
+  });
+
+  test('a stored value that is not a key deletes nothing', () async {
+    await onDatabase(write);
+    final bytes = file.readAsBytesSync();
+    keystore[databaseKeyName] = 'Data has been reset';
+
+    expect(
+      await openError(),
+      isA<DatabaseEncryptionException>().having(
+        (e) => e.error,
+        'error',
+        DatabaseEncryptionError.malformedKey,
+      ),
+    );
+
+    expect(file.readAsBytesSync(), bytes);
+    expect(keystore[databaseKeyName], 'Data has been reset');
+  });
+
+  test('a file locked by another connection is not taken for a lost key', () async {
+    await onDatabase(write);
+    final bytes = file.readAsBytesSync();
+    final other = sqlite3.open(file.path)
+      ..execute('PRAGMA key = "x\'${keystore[databaseKeyName]}\'"')
+      ..execute('BEGIN EXCLUSIVE');
+
+    final error = await openError();
+    other.close();
+
+    expect(error, isA<DatabaseEncryptionException>().having((e) => e.resultCode, 'code', 5));
+    expect(file.readAsBytesSync(), bytes);
+    expect(await onDatabase(notes), [secret]);
+  });
+
+  test('S35 a plain database keeps its data and is encrypted', () async {
+    await createPlain();
+
+    expect(await onDatabase(notes), [secret]);
+    expect(await onDatabase(notes), [secret]);
+
+    expect(isPlain(), isFalse);
+    expect(files(), ['rewizyta.sqlite']);
+    final db = sqlite3.open(file.path)..execute('PRAGMA key = "x\'${keystore[databaseKeyName]}\'"');
+    addTearDown(db.close);
+    expect(db.userVersion, 1);
+  });
+
+  test('the export carries user_version over', () async {
+    (sqlite3.open(file.path)
+          ..execute('CREATE TABLE notes (body TEXT NOT NULL)')
+          ..userVersion = 1)
+        .close();
+
+    // With user_version 0, drift would take the file for new and create its tables.
+    final tables = await onDatabase(
+      (db) => db.customSelect("SELECT name FROM sqlite_master WHERE type = 'table'").get(),
+    );
+
+    expect([for (final row in tables) row.read<String>('name')], ['notes']);
+  });
+
+  test('what an interrupted encryption left is replaced', () async {
+    await createPlain();
+    for (final suffix in ['.tmp', '.tmp-journal', '.tmp-wal', '.tmp-shm']) {
+      File('${file.path}$suffix').writeAsStringSync('half an export');
+    }
+
+    expect(await onDatabase(notes), [secret]);
+
+    expect(isPlain(), isFalse);
+    expect(files(), ['rewizyta.sqlite']);
+  });
+
+  test('a failed encryption keeps the plain file and does not quote the key', () async {
+    await createPlain();
+    final bytes = file.readAsBytesSync();
+    // ATTACH cannot open a directory, so the statement with the key fails.
+    Directory('${file.path}.tmp').createSync();
+
+    final error = await openError();
+
+    expect(error, isA<DatabaseEncryptionException>().having((e) => e.resultCode, 'code', 14));
+    expect(keystore[databaseKeyName], hasLength(64));
+    expect('$error', isNot(contains(keystore[databaseKeyName])));
+    expect(file.readAsBytesSync(), bytes);
   });
 }
