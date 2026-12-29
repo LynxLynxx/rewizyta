@@ -138,27 +138,20 @@ final class CatalogServiceImpl(
 
   @override
   Future<void> ensureDefaults() async {
+    // Read once, before any await: the session can end or change under the copy.
+    final userId = _session.session?.userId;
     // The sync calls this again after every pull, once the account's rows are here.
-    if (!await _mayCopyDefaults()) return;
+    if (!await _mayCopyDefaults(userId)) return;
     if (!await isUntouched()) return;
-    await copyDefaults(TradeTemplate.values);
+    await _copy(userId, TradeTemplate.values);
   }
 
   @override
   Future<void> copyDefaults(Iterable<TradeTemplate> trades) async {
-    if (!await _mayCopyDefaults()) throw const CatalogNotSyncedException();
-    final picked = trades.toSet();
-    final now = _now();
-    await _transaction.run(() async {
-      // Catalogue order, not pick order, so sort_order is stable.
-      for (final template in TradeTemplate.values.where(picked.contains)) {
-        final trade = await _copyTrade(template, now);
-        for (final typeTemplate in template.serviceTypes) {
-          await _copyServiceType(typeTemplate, trade.id, now);
-        }
-      }
-    });
-    _status.status = _status.status.copyWith(needsOnboarding: false);
+    final userId = _session.session?.userId;
+    if (!await _mayCopyDefaults(userId) || !await _copy(userId, trades)) {
+      throw const CatalogNotSyncedException();
+    }
   }
 
   @override
@@ -223,20 +216,40 @@ final class CatalogServiceImpl(
   static int _after(Iterable<int> sortOrders, int defaults) =>
       sortOrders.fold(defaults - 1, math.max) + 1;
 
+  /// Copies [trades] with the ids of [userId], the user who asked. False, with
+  /// nothing written, when the session is no longer theirs.
+  Future<bool> _copy(String? userId, Iterable<TradeTemplate> trades) async {
+    final picked = trades.toSet();
+    final now = _now();
+    final copied = await _transaction.run(() async {
+      // Inside the transaction: an account switch wipes the database in one of its own.
+      if (_session.session?.userId != userId) return false;
+      // Catalogue order, not pick order, so sort_order is stable.
+      for (final template in TradeTemplate.values.where(picked.contains)) {
+        final trade = await _copyTrade(userId, template, now);
+        for (final typeTemplate in template.serviceTypes) {
+          await _copyServiceType(userId, typeTemplate, trade.id, now);
+        }
+      }
+      return true;
+    });
+    if (copied) _status.status = _status.status.copyWith(needsOnboarding: false);
+    return copied;
+  }
+
   /// Signed in, only after the first pull: a copy made earlier would carry a
   /// newer `updated_at` than the account's own rows with the same ids.
-  Future<bool> _mayCopyDefaults() async =>
-      _session.session == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
+  Future<bool> _mayCopyDefaults(String? userId) async =>
+      userId == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
 
   /// A copied default's id: UUID v5 of its `template_key` in the user's id,
   /// so two phones that seed one account make the same rows and converge
   /// under last-write-wins (docs/BACKEND_SCHEMA.md, "Ids of default-catalogue
   /// rows"). Random without a session (a build with no backend), and for a
   /// default the server purged: its v5 id stays tombstoned.
-  Future<String> _defaultId(Enum template) async {
-    final session = _session.session;
-    if (session == null) return _uuid.v4();
-    final id = _uuid.v5(session.userId, enumToSql(template));
+  Future<String> _defaultId(String? userId, Enum template) async {
+    if (userId == null) return _uuid.v4();
+    final id = _uuid.v5(userId, enumToSql(template));
     return (await _purgedDefaults()).contains(id) ? _uuid.v4() : id;
   }
 
@@ -245,7 +258,7 @@ final class CatalogServiceImpl(
     return {if (stored != null) ...(jsonDecode(stored) as List<Object?>).cast<String>()};
   }
 
-  Future<Trade> _copyTrade(TradeTemplate template, DateTime now) async {
+  Future<Trade> _copyTrade(String? userId, TradeTemplate template, DateTime now) async {
     final existing = await _trades.findByTemplate(template);
     if (existing != null && !existing.isDeleted) {
       return existing;
@@ -253,7 +266,7 @@ final class CatalogServiceImpl(
     final trade =
         existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
         Trade(
-          id: await _defaultId(template),
+          id: await _defaultId(userId, template),
           template: template,
           sortOrder: template.index,
           createdAt: now,
@@ -264,6 +277,7 @@ final class CatalogServiceImpl(
   }
 
   Future<void> _copyServiceType(
+    String? userId,
     ServiceTypeTemplate template,
     String tradeId,
     DateTime now,
@@ -272,7 +286,7 @@ final class CatalogServiceImpl(
     if (existing == null) {
       await _serviceTypes.upsert(
         ServiceType(
-          id: await _defaultId(template),
+          id: await _defaultId(userId, template),
           tradeId: tradeId,
           cycleMonths: template.cycleMonths,
           template: template,

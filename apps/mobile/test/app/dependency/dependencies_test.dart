@@ -95,6 +95,7 @@ void main() {
       expect(resolved.whereType<RestoreCubit>(), hasLength(1));
       expect(resolved.whereType<SyncService>(), hasLength(1));
       expect(resolved.whereType<DevicesService>(), hasLength(1));
+      expect(resolved.whereType<RemindersService>(), hasLength(1));
       expect(resolved.whereType<NoopSyncApi>(), hasLength(1));
       expect(resolved.whereType<NoopAuthApi>(), hasLength(1));
       // The factories' cubits are the caller's to close; reset closes the singletons.

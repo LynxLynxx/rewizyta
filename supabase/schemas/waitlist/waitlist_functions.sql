@@ -216,6 +216,44 @@ as $$
   select exists (select 1 from unsubscribed);
 $$;
 
+-- Takes the next address for the launch mail and stamps last_mailed_at, in one
+-- statement. No row when none is left. Each address is handed out once:
+-- last_mailed_at null means "has not had the launch mail". skip locked keeps
+-- two runs at the same time from getting the same address.
+create or replace function public.waitlist_claim_launch_mail()
+returns table (id uuid, email text, promo_code text, unsubscribe_token text)
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  update public.waitlist_signups as s
+  set last_mailed_at = now()
+  -- A scalar subquery, not "in": no plan can update more than one row.
+  where s.id = (
+    select w.id
+    from public.waitlist_signups as w
+    where w.confirmed_at is not null and w.unsubscribed_at is null and w.last_mailed_at is null
+    order by w.created_at, w.id
+    limit 1
+    for update skip locked
+  )
+  returning s.id, s.email, s.promo_code, s.unsubscribe_token;
+$$;
+
+-- Puts an address back whose mail was not sent.
+create or replace function public.waitlist_release_launch_mail(p_id uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  update public.waitlist_signups as s
+  set last_mailed_at = null
+  where s.id = p_id;
+$$;
+
 -- Counts one hit for p_key in the current fixed window and says whether the
 -- caller is still within p_max hits. Prunes day-old windows as it goes.
 create or replace function public.rate_limit_hit(p_key text, p_max integer, p_window interval)

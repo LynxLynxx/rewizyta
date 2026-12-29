@@ -4,7 +4,7 @@ The backend. Everything a self-hoster needs is in this folder:
 
 | Path | Contents |
 |---|---|
-| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key and `pii_encrypt`/`pii_decrypt`, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
+| `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
 | `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
@@ -254,7 +254,7 @@ What the migrations need from the image (`supabase/postgres`, which Compose runs
 | Needs | Used for | Where it comes from |
 |---|---|---|
 | `pg_cron` | jobs `waitlist-purge` (02:30 UTC) and `purge-deleted` (03:00 UTC), both plain SQL | the image preloads it; the migration runs `create extension if not exists` |
-| `supabase_vault` | per-user data keys: `vault.create_secret`, `vault.decrypted_secrets`, `pii_encrypt`/`pii_decrypt` | preloaded too. Its root key is in the `db-config` Docker volume, `/etc/postgresql-custom/pgsodium_root.key` |
+| `supabase_vault` | per-user data keys: `vault.create_secret`, `vault.decrypted_secrets`, `pii_encrypt`/`pii_decrypt` and their `_for` variants | preloaded too. Its root key is in the `db-config` Docker volume, `/etc/postgresql-custom/pgsodium_root.key` |
 | `pgcrypto` in the `extensions` schema | `extensions.gen_random_bytes`, `hmac`, `pgp_sym_encrypt` | the Supabase images put it there |
 | `pg_net` | nothing yet; the reminder job (M6) will call a function over HTTP | preloaded too |
 | roles `anon`, `authenticated`, `service_role`, `postgres` | grants, RLS policies, the cron jobs | the image |

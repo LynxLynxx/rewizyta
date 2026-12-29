@@ -201,6 +201,9 @@ format → analyze matters; `melos run check` does it right.
   and never import a cubit, a service or a repository. Widget tests pump
   `XView` with a `MockCubit` through `test/helpers/pump_app.dart`; they are
   the contract a refactor keeps.
+- **Wrapped behaviour is a widget:** behaviour put around a screen or the whole
+  app (a gesture, a listener, a focus rule) is a small named widget in its own
+  file, not an inline tree in a `builder`.
 - **Rebuild scope:** `BlocProvider` high, builders low. The `Scaffold`, app
   bar and bottom bar are never inside a builder; no `context.watch` and no
   bare `BlocBuilder` above a leaf (`BlocBuilder(buildWhen:)` when a widget

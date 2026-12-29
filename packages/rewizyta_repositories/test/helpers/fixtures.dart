@@ -117,6 +117,7 @@ Reminder reminder({
   String clientId = 'c1',
   ReminderKind kind = ReminderKind.manual,
   DateTime? sendAt,
+  ReminderStatus status = ReminderStatus.pending,
   DateTime? deletedAt,
 }) => Reminder(
   id: id,
@@ -125,6 +126,7 @@ Reminder reminder({
   sendAt: sendAt ?? DateTime.utc(2026, 10, 1, 8),
   phone: '+48601234567',
   body: 'Dzień dobry, zbliża się termin przeglądu.',
+  status: status,
   createdAt: t0,
   updatedAt: t0,
   deletedAt: deletedAt,

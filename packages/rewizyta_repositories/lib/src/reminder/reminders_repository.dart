@@ -6,6 +6,12 @@ abstract interface class RemindersRepository() {
   /// The client's live reminders, latest first.
   Stream<List<Reminder>> watchByClient(String clientId);
 
+  /// Every live reminder, latest first.
+  Stream<List<Reminder>> watchAll();
+
+  /// The client's live reminders that are still pending.
+  Future<List<Reminder>> findPendingByClient(String clientId);
+
   /// Any reminder by id, soft-deleted included.
   Future<Reminder?> find(String id);
 

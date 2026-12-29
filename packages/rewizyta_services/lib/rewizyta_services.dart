@@ -40,6 +40,8 @@ export 'src/profile/profile_service.dart';
 export 'src/profile/profile_service_impl.dart';
 export 'src/push/noop_push_notifications_service.dart';
 export 'src/push/push_notifications_service.dart';
+export 'src/reminder/reminders_service.dart';
+export 'src/reminder/reminders_service_impl.dart';
 export 'src/reporting/noop_reporting_service.dart';
 export 'src/reporting/reporting_service.dart';
 export 'src/sync/noop_sync_api.dart';

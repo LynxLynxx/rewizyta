@@ -4,7 +4,7 @@
     <!-- The phone and address of the contact picked on the client form. Read only. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <application
-        android:label="rewizyta"
+        android:label="Rewizyta"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
