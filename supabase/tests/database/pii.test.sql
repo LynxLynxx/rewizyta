@@ -160,7 +160,7 @@ select ok(
 );
 select ok(
   not has_function_privilege('service_role', 'public.pii_key_for(uuid)', 'execute'),
-  'S42: the service role cannot read a key'
+  'S42: the service role cannot execute pii_key_for'
 );
 
 -- A user whose key is gone (S41).
