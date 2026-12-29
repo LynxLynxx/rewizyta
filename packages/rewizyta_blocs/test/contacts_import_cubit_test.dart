@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 class MockContactsService() extends Mock implements ContactsService;
 
@@ -17,9 +18,17 @@ void main() {
   const lukasz = PickedContact(name: 'Łukasz', phone: '100 000 001');
   const zofia = PickedContact(name: 'Zofia', phone: '0048 100 000 002');
 
-  const janRow = ContactsImportRow(phone: '+48601234567', name: 'Jan Kowalski', isInBook: false);
-  const lukaszRow = ContactsImportRow(phone: '+48100000001', name: 'Łukasz', isInBook: false);
-  const zofiaRow = ContactsImportRow(phone: '+48100000002', name: 'Zofia', isInBook: true);
+  const janRow = ContactsImportRowViewModel(
+    phone: '+48601234567',
+    name: 'Jan Kowalski',
+    isInBook: false,
+  );
+  const lukaszRow = ContactsImportRowViewModel(
+    phone: '+48100000001',
+    name: 'Łukasz',
+    isInBook: false,
+  );
+  const zofiaRow = ContactsImportRowViewModel(phone: '+48100000002', name: 'Zofia', isInBook: true);
   const loaded = ContactsImportState(isLoading: false, rows: [janRow, lukaszRow, zofiaRow]);
 
   late MockContactsService contacts;
@@ -49,28 +58,10 @@ void main() {
   ContactsImportCubit build() => ContactsImportCubit(contacts, clients);
 
   blocTest<ContactsImportCubit, ContactsImportState>(
-    'init() lists named contacts with a valid number in Polish order, marking those in the book',
+    'init() emits the rows for the contacts and the clients',
     build: build,
     act: (cubit) => cubit.init(),
     expect: () => [loaded],
-  );
-
-  blocTest<ContactsImportCubit, ContactsImportState>(
-    'init() drops a contact without a name or a valid number, and repeats of a number',
-    setUp: () => when(contacts.listContacts).thenAnswer(
-      (_) async => const [
-        PickedContact(name: 'Zenon', phone: '+48 601-234-567'),
-        jan,
-        PickedContact(name: ' ', phone: '100 000 003'),
-        PickedContact(name: 'Bez numeru'),
-        PickedContact(name: 'Zły numer', phone: '123'),
-      ],
-    ),
-    build: build,
-    act: (cubit) => cubit.init(),
-    expect: () => [
-      const ContactsImportState(isLoading: false, rows: [janRow]),
-    ],
   );
 
   blocTest<ContactsImportCubit, ContactsImportState>(
@@ -114,6 +105,8 @@ void main() {
     'toggle() ticks and unticks, and ignores a row in the book',
     build: build,
     seed: () => loaded,
+    // The widgets compare the rows by identity: a tick must keep the list.
+    verify: (cubit) => expect(cubit.state.rows, same(loaded.rows)),
     act: (cubit) => cubit
       ..toggle(janRow.phone)
       ..toggle(zofiaRow.phone)
@@ -138,6 +131,19 @@ void main() {
     verify(() => clients.importContacts([jan, lukasz])).called(1);
     verify(clients.locateClients).called(1);
     expect(await signal, const ContactsImported(count: 2));
+    await cubit.close();
+  });
+
+  test('submit() imports the contact the row shows, of two with one number', () async {
+    const first = PickedContact(name: 'Anna', phone: '+48 601-234-567', town: 'Nysa');
+    when(contacts.listContacts).thenAnswer((_) async => [jan, first]);
+    final cubit = build();
+    await cubit.init();
+    cubit.toggle(janRow.phone);
+
+    await cubit.submit();
+
+    verify(() => clients.importContacts([first])).called(1);
     await cubit.close();
   });
 

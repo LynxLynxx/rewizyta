@@ -7,7 +7,7 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 /// One contact: the whole row ticks it, unless it is in the book already.
 class const ContactsImportRowTile({
   super.key,
-  required final ContactsImportRow row,
+  required final ContactsImportRowViewModel row,
   required final bool isFirst,
 }) extends StatelessWidget {
   @override
@@ -25,7 +25,7 @@ class const ContactsImportRowTile({
 }
 
 class const _ContactsImportRowTile({
-  required final ContactsImportRow row,
+  required final ContactsImportRowViewModel row,
   required final bool isFirst,
   required final bool isTicked,
   required final VoidCallback? onTap,

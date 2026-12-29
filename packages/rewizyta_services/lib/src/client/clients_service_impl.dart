@@ -2,7 +2,6 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
-import 'package:rewizyta_services/src/contacts/contacts_service.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
 import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/visit/visits_service.dart';

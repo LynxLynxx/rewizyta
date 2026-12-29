@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/contacts_import/widgets/contacts_import_button.dart';
 import 'package:rewizyta/pages/contacts_import/widgets/contacts_import_list.dart';
+import 'package:rewizyta/pages/contacts_import/widgets/contacts_import_placeholder.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -67,7 +68,7 @@ class const _ContactsImportBody({required final bool hasNoRows}) extends Statele
                       spacing: 14,
                       children: [
                         ...header,
-                        const ContactsImportList(),
+                        const ContactsImportPlaceholder(),
                       ],
                     ),
                   ),

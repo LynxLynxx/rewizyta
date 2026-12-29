@@ -9,6 +9,7 @@ import 'package:rewizyta/pages/contacts_import/contacts_import_sheet.dart';
 import 'package:rewizyta/pages/contacts_import/widgets/contacts_import_row_tile.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/pump_app.dart';
@@ -24,9 +25,17 @@ class _TestDependencies() extends DependencyProvider {
 }
 
 void main() {
-  const jan = ContactsImportRow(phone: '+48601234567', name: 'Jan Kowalski', isInBook: false);
+  const jan = ContactsImportRowViewModel(
+    phone: '+48601234567',
+    name: 'Jan Kowalski',
+    isInBook: false,
+  );
   // A made-up number that is no Polish mobile.
-  const anna = ContactsImportRow(phone: '+48100000001', name: 'Anna Nowak', isInBook: true);
+  const anna = ContactsImportRowViewModel(
+    phone: '+48100000001',
+    name: 'Anna Nowak',
+    isInBook: true,
+  );
   const loaded = ContactsImportState(isLoading: false, rows: [anna, jan]);
 
   late MockContactsImportCubit cubit;
@@ -200,6 +209,27 @@ void main() {
     expect(mainButton(tester), isNull);
   });
 
+  testWidgets('a tick rebuilds no row but its own', (tester) async {
+    // copyWith keeps the rows list, as the cubit does.
+    final states = emitStates(cubit, loaded);
+    await tester.pumpApp(subject());
+    final rebuilt = <String>[];
+
+    try {
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget case ContactsImportRowTile(:final row)) rebuilt.add(row.name);
+      };
+      states.add(loaded.copyWith(selected: {jan.phone}));
+      await tester.pump();
+      states.add(loaded);
+      await tester.pump();
+    } finally {
+      debugOnRebuildDirtyWidget = null;
+    }
+
+    expect(rebuilt, [jan.name, jan.name]);
+  });
+
   for (final (count, label) in [
     (2, 'Dodaj 2 kontakty'),
     (5, 'Dodaj 5 kontaktów'),
@@ -221,7 +251,11 @@ void main() {
       loaded.copyWith(
         rows: [
           for (var i = 0; i < 500; i++)
-            ContactsImportRow(phone: '+48100001${1000 + i}', name: 'Kontakt $i', isInBook: false),
+            ContactsImportRowViewModel(
+              phone: '+48100001${1000 + i}',
+              name: 'Kontakt $i',
+              isInBook: false,
+            ),
         ],
       ),
     );
@@ -283,7 +317,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final rows = [
           for (var i = 0; i < 8; i++)
-            ContactsImportRow(phone: '+4810000100$i', name: 'Kontakt $i', isInBook: false),
+            ContactsImportRowViewModel(phone: '+4810000100$i', name: 'Kontakt $i', isInBook: false),
         ];
         when(() => cubit.state).thenReturn(loaded.copyWith(rows: rows));
 

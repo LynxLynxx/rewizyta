@@ -19,8 +19,8 @@ class ContactsImportCubit(
         BlocSignalEmitterMixin<ContactsImported, ContactsImportState> {
   this : super(const ContactsImportState());
 
-  /// The contact behind each row, with the address the row does not show.
-  final Map<String, PickedContact> _contacts = {};
+  /// The rows shown, each under its contact.
+  Map<PickedContact, ContactsImportRowViewModel> _rows = const {};
 
   Future<void> init() async {
     try {
@@ -32,20 +32,8 @@ class ContactsImportCubit(
       }
       final clients = await _clientsService.watchClients().first;
       if (isClosed) return;
-      final inBook = {for (final client in clients) ?normalizePhone(client.phone)};
-      final rows = <ContactsImportRow>[];
-      // The book comes in no order, so of two contacts with one number the
-      // first by name wins.
-      for (final contact in [...contacts]..sort((a, b) => comparePolish(a.name, b.name))) {
-        final phone = normalizePhone(contact.phone);
-        if (contact.name.trim().isEmpty || phone == null || !isE164(phone)) continue;
-        if (_contacts.containsKey(phone)) continue;
-        _contacts[phone] = contact;
-        rows.add(
-          ContactsImportRow(phone: phone, name: contact.name, isInBook: inBook.contains(phone)),
-        );
-      }
-      emit(state.copyWith(isLoading: false, rows: rows));
+      _rows = ContactsImportRowViewModel.fromDomain(contacts, clients);
+      emit(state.copyWith(isLoading: false, rows: [..._rows.values]));
     } on Exception catch (error) {
       if (isClosed) return;
       emit(state.copyWith(isLoading: false, isFailed: true));
@@ -68,8 +56,8 @@ class ContactsImportCubit(
     emit(state.copyWith(isSaving: true));
     try {
       final count = await _clientsService.importContacts([
-        for (final row in state.rows)
-          if (state.selected.contains(row.phone)) _contacts[row.phone]!,
+        for (final MapEntry(key: contact, value: row) in _rows.entries)
+          if (state.selected.contains(row.phone)) contact,
       ]);
       // In the background, and whether or not the sheet is still open.
       unawaited(_clientsService.locateClients());
