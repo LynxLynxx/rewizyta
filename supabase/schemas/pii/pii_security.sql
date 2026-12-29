@@ -1,7 +1,8 @@
 -- Postgres grants EXECUTE to PUBLIC by default and Supabase adds the API roles.
 -- Only the owner may run the key lookups (the security-definer functions run as
--- the owner); a signed-in user may encrypt and decrypt with their own key; anon gets nothing. The service role has no user, so it gets
--- only the *_for functions, which name one (the server's jobs).
+-- the owner); a signed-in user may encrypt and decrypt with their own key;
+-- anon gets nothing. The service role has no user, so it gets only the *_for
+-- functions, which name one (the server's jobs).
 revoke all on function public.pii_key() from public, anon, authenticated, service_role;
 
 revoke all on function public.pii_encrypt(text) from public, anon, service_role;
