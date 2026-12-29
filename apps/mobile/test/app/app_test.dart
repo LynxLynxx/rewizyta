@@ -57,7 +57,7 @@ void main() {
   }
 
   testWidgets('a tap on an empty place removes the focus and keeps the text', (tester) async {
-    await pumpRealApp(tester, Column(children: [nameField()]));
+    await pumpRealApp(tester, Align(alignment: Alignment.topCenter, child: nameField()));
     await typeName(tester);
 
     await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
@@ -99,7 +99,10 @@ void main() {
         builder: (context) => TextButton(
           onPressed: () => showAppSheet<void>(
             context,
-            builder: (context) => SizedBox(height: 300, child: Column(children: [nameField()])),
+            builder: (context) => SizedBox(
+              height: 300,
+              child: Align(alignment: Alignment.topCenter, child: nameField()),
+            ),
           ),
           child: const Text('open'),
         ),
