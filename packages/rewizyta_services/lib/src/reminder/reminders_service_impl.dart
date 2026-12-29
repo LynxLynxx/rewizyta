@@ -19,7 +19,13 @@ final class RemindersServiceImpl(
   Future<void> cancelPending(String clientId) => _transaction.run(() async {
     final now = _now();
     for (final reminder in await _reminders.findPendingByClient(clientId)) {
-      await _reminders.upsert(reminder.copyWith(status: ReminderStatus.cancelled, updatedAt: now));
+      // sync_push applies only a strictly newer updated_at, and the row may be ahead of this clock.
+      final updatedAt = now.isAfter(reminder.updatedAt)
+          ? now
+          : reminder.updatedAt.add(const Duration(microseconds: 1));
+      await _reminders.upsert(
+        reminder.copyWith(status: ReminderStatus.cancelled, updatedAt: updatedAt),
+      );
     }
   });
 }

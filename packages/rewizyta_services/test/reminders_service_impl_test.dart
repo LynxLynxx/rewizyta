@@ -46,6 +46,7 @@ void main() {
     ReminderKind kind = ReminderKind.due,
     ReminderStatus status = ReminderStatus.pending,
     DateTime? sendAt,
+    DateTime? updatedAt,
     DateTime? deletedAt,
   }) => Reminder(
     id: id,
@@ -56,7 +57,7 @@ void main() {
     phone: '+48601234567',
     body: 'Your service is due soon.',
     createdAt: earlier,
-    updatedAt: earlier,
+    updatedAt: updatedAt ?? earlier,
     deletedAt: deletedAt,
   );
 
@@ -120,6 +121,17 @@ void main() {
           containsPair('body', original.body),
         ),
       );
+    });
+
+    test('stamps past a row that is not older than this clock', () async {
+      final ahead = now.add(const Duration(hours: 1));
+      await seed([reminder('same', updatedAt: now), reminder('ahead', updatedAt: ahead)]);
+
+      await service.cancelPending('c1');
+
+      const tick = Duration(microseconds: 1);
+      expect((await reminders.find('same'))?.updatedAt, now.add(tick));
+      expect((await reminders.find('ahead'))?.updatedAt, ahead.add(tick));
     });
 
     test("joins the caller's transaction", () async {
