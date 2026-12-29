@@ -34,6 +34,8 @@ create table public.profiles (
     default 'Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}',
   -- Days before the due date, sorted descending.
   reminder_offsets_days integer[] not null default '{30,7}',
+  -- When false, the daily job creates no due reminders for this account.
+  reminders_enabled boolean not null default true,
   -- Top-up messages left. Server-written.
   sms_balance integer not null default 0,
   timezone text not null default 'Europe/Warsaw',
