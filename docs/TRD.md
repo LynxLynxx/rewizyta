@@ -307,9 +307,9 @@ user gave the phone, a screen, a recording, a user account or a person profile:
 `beforeSend` keeps a list of allowed properties and drops every other event.
 The native SDKs capture no errors of their own. PostHog sees the sender's IP
 address on the connection; GeoIP lookup is off, and the project keeps "Discard
-client IP data" on. At start the native SDK also fetches the project's
+client IP data" on. The native SDK also fetches the project's
 configuration (`/array/<project key>/config`), a request with no identifier that
-it offers no switch for.
+it offers no switch for, made at start and again after a failed try.
 
 ## Offline-first sync
 

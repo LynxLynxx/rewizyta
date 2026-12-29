@@ -173,11 +173,12 @@ final class PosthogReportingService({
   @override
   void setCustomKey(String key, Object value) => _customKeys['$_customPrefix$key'] = value;
 
-  /// Not the SDK's opt-out, which analytics needs for consent (#124).
+  /// Not the SDK's opt-out, which analytics needs for consent (#124). A report
+  /// already queued on the phone still goes out.
   @override
   Future<void> setEnabled({required bool enabled}) async => _enabled = enabled;
 
-  /// In its own error zone: the SDK also lets a failed platform call escape as
+  /// In its own error zone: the SDK can also let a failed platform call escape as
   /// an unhandled error, which the app's handler would report, fail on and get
   /// back, without end.
   Future<void> _send(Future<void> Function() call) {

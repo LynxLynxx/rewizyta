@@ -21,7 +21,9 @@ final class const AppConfig({
   );
 
   bool get hasSupabase => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
-  bool get hasPosthog => posthogApiKey.isNotEmpty;
+
+  /// An empty host would make the SDK fall back to its US one.
+  bool get hasPosthog => posthogApiKey.isNotEmpty && posthogHost.isNotEmpty;
 
   @override
   List<Object?> get props => [supabaseUrl, supabaseKey, posthogApiKey, posthogHost];

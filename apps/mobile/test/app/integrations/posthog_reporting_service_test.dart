@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -218,12 +219,32 @@ void main() {
       expect(sent(), hasLength(1));
     });
 
-    test('init and recordError never throw when the platform does not answer', () async {
-      messenger.setMockMethodCallHandler(channel, (_) => throw StateError('no SDK'));
-      final broken = PosthogReportingService(apiKey: 'phc_test', host: '');
+    // A missing handler is a MissingPluginException, which the SDK does not catch.
+    test('init never throws, and a service that did not start sends nothing', () async {
+      messenger.setMockMethodCallHandler(channel, null);
+      final broken = PosthogReportingService(apiKey: 'phc_test', host: 'https://reports.invalid');
 
       await expectLater(broken.init(), completes);
-      await expectLater(broken.recordError(StateError(_text), StackTrace.current), completes);
+      messenger.setMockMethodCallHandler(channel, platform);
+      calls.clear();
+      await broken.recordError(StateError(_text), StackTrace.current);
+      broken.log('a line');
+
+      expect(calls, isEmpty);
+    });
+
+    test('a platform that stops answering leaks no error back to the app', () async {
+      final leaked = <Object>[];
+      await runZonedGuarded(() async {
+        messenger.setMockMethodCallHandler(channel, (_) => throw StateError('no SDK'));
+        await service.recordError(StateError(_text), StackTrace.current);
+        service.log('a line');
+        await pumpEventQueue();
+      }, (error, _) => leaked.add(error));
+
+      expect(leaked, isEmpty);
+      // For the tearDown's close.
+      messenger.setMockMethodCallHandler(channel, platform);
     });
   });
 }

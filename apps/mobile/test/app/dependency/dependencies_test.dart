@@ -53,17 +53,18 @@ void main() {
       expect(sync.status.isOnline, isTrue);
     });
 
-    for (final (key, type) in [
-      ('', NoopReportingService),
-      ('phc_test', PosthogReportingService),
+    for (final (key, host, type) in [
+      ('', 'https://reports.invalid', NoopReportingService),
+      ('phc_test', '', NoopReportingService),
+      ('phc_test', 'https://reports.invalid', PosthogReportingService),
     ]) {
-      test('S55: a PostHog key of "$key" gives $type', () async {
+      test('S55: a PostHog key of "$key" and a host of "$host" give $type', () async {
         await Dependencies.instance.init(
           config: AppConfig(
             supabaseUrl: '',
             supabaseKey: '',
             posthogApiKey: key,
-            posthogHost: 'https://reports.invalid',
+            posthogHost: host,
           ),
         );
 
