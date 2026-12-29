@@ -14,6 +14,8 @@ class MockEquipmentService() extends Mock implements EquipmentService;
 
 class MockVisitsService() extends Mock implements VisitsService;
 
+class MockRemindersService() extends Mock implements RemindersService;
+
 /// Rows in memory; [watchAll] shows what [upsert] left, as the database does.
 final class FakeClientsRepository() implements ClientsRepository {
   final rows = <String, Client>{};
@@ -41,6 +43,7 @@ void main() {
   late MockVisitsService visits;
   late FakeTransactionRunner transaction;
   late MockGeocodingService geocoding;
+  late MockRemindersService reminders;
   late ClientsServiceImpl service;
 
   setUpAll(() => registerFallbackValue(Client(id: '', name: '', createdAt: now, updatedAt: now)));
@@ -51,6 +54,8 @@ void main() {
     visits = MockVisitsService();
     transaction = FakeTransactionRunner();
     geocoding = MockGeocodingService();
+    reminders = MockRemindersService();
+    when(() => reminders.cancelPending(any())).thenAnswer((_) async {});
     when(() => repository.upsert(any())).thenAnswer((_) async {});
     service = ClientsServiceImpl(
       repository,
@@ -58,6 +63,7 @@ void main() {
       visits,
       transaction,
       geocoding,
+      reminders,
       now: () => now,
     );
   });
@@ -263,32 +269,71 @@ void main() {
     );
   });
 
-  test('restoreClient clears deletedAt through the repository', () async {
-    when(() => repository.find('c1')).thenAnswer(
-      (_) async => Client(
-        id: 'c1',
-        name: 'Jan',
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: DateTime.utc(2026),
-      ),
-    );
+  group('delete and restore', () {
+    final earlier = now.subtract(const Duration(days: 1));
+    final ahead = now.add(const Duration(minutes: 5));
+    final justAfterAhead = ahead.add(const Duration(microseconds: 1));
 
-    await service.restoreClient('c1');
+    void stub({required DateTime updatedAt, DateTime? deletedAt}) =>
+        when(() => repository.find('c1')).thenAnswer(
+          (_) async => Client(
+            id: 'c1',
+            name: 'Jan',
+            createdAt: earlier,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+          ),
+        );
 
-    final saved = verify(() => repository.upsert(captureAny())).captured.single as Client;
-    expect(saved.deletedAt, isNull);
-    expect(saved.updatedAt, now);
-  });
+    Client saved() => verify(() => repository.upsert(captureAny())).captured.single as Client;
 
-  test('deleteClient soft-deletes through the repository', () async {
-    when(() => repository.find('c1'))
-        .thenAnswer((_) async => Client(id: 'c1', name: 'Jan', createdAt: now, updatedAt: now));
+    test('deleteClient soft-deletes, then cancels the reminders, in one transaction', () async {
+      stub(updatedAt: earlier);
+      when(() => reminders.cancelPending('c1')).thenAnswer((_) async {
+        expect(transaction.isRunning, isTrue);
+      });
 
-    await service.deleteClient('c1');
+      await service.deleteClient('c1');
 
-    final saved = verify(() => repository.upsert(captureAny())).captured.single as Client;
-    expect(saved.deletedAt, now);
+      final client =
+          verifyInOrder([
+                () => repository.upsert(captureAny()),
+                () => reminders.cancelPending('c1'),
+              ]).first.captured.single
+              as Client;
+      expect(client.deletedAt, now);
+      expect(client.updatedAt, now);
+      expect(transaction.runs, 1);
+    });
+
+    test('deleteClient stamps past a row that is ahead of the clock', () async {
+      stub(updatedAt: ahead);
+
+      await service.deleteClient('c1');
+
+      final client = saved();
+      expect(client.updatedAt, justAfterAhead);
+      expect(client.deletedAt, justAfterAhead);
+    });
+
+    test('restoreClient clears deletedAt and leaves the reminders alone', () async {
+      stub(updatedAt: earlier, deletedAt: earlier);
+
+      await service.restoreClient('c1');
+
+      final client = saved();
+      expect(client.deletedAt, isNull);
+      expect(client.updatedAt, now);
+      verifyZeroInteractions(reminders);
+    });
+
+    test('restoreClient stamps past a row that is ahead of the clock', () async {
+      stub(updatedAt: ahead, deletedAt: earlier);
+
+      await service.restoreClient('c1');
+
+      expect(saved().updatedAt, justAfterAhead);
+    });
   });
 
   test('getClient throws when the id is unknown', () {
@@ -433,6 +478,7 @@ void main() {
         visits,
         transaction,
         geocoding,
+        reminders,
         now: () => now,
       );
     });
@@ -555,6 +601,7 @@ void main() {
         visits,
         transaction,
         geocoding,
+        reminders,
         now: () => now,
       );
       when(() => geocoding.locate(any())).thenAnswer((_) async => inPoland);

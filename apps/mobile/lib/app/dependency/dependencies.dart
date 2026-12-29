@@ -168,6 +168,9 @@ final class Dependencies._() extends DependencyProvider {
       ),
       dispose: (service) => service.dispose(),
     );
+    registerLazySingleton<RemindersService>(
+      () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),
+    );
     registerLazySingleton<ClientsService>(
       () => ClientsServiceImpl(
         get<ClientsRepository>(),
@@ -175,6 +178,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsService>(),
         get<TransactionRunner>(),
         get<GeocodingService>(),
+        get<RemindersService>(),
       ),
     );
     registerLazySingleton<CatalogService>(
@@ -217,9 +221,6 @@ final class Dependencies._() extends DependencyProvider {
     );
     registerLazySingleton<ProfileService>(
       () => ProfileServiceImpl(get<ProfilesRepository>(), get<GeocodingService>()),
-    );
-    registerLazySingleton<RemindersService>(
-      () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),
     );
     registerLazySingleton<VisitsService>(
       () => VisitsServiceImpl(
