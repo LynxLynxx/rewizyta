@@ -159,6 +159,7 @@ self-hosts them in `apps/website/web/fonts/`).
   64 px list rows in a `50px 1fr auto` grid (mono time, two text lines, a
   tag); bottom sheets for every short task (save visit, book, SMS, directions,
   import); toasts at the bottom (ink, paper text, 3.4 s).
+- **Keyboard.** A tap on an empty place closes it, on every screen and sheet.
 - **Custom widgets** only where Material has nothing: week strip, next-stop
   card, the call overlay, the monthly bar chart.
 
@@ -167,7 +168,8 @@ self-hosts them in `apps/website/web/fonts/`).
 - Same tokens. Max width 1080 px, 20 px side padding, one column on phones
   with a sticky call to action below 720 px.
 - Logo: a 28 px ink square (radius 6) with a 10 px orange dot, then
-  "Rewizyta" 19 / 700. Also the basis for the app icon.
+  "Rewizyta" 19 / 700. Also the basis for the app icon, whose files are in
+  `apps/mobile/assets/icon/`.
 - Static, no third-party scripts, no cookies, no consent banner (`CLAUDE.md`,
   "Conventions – website"). The handoff's "Google Fonts" note does not apply:
   fonts are self-hosted.
@@ -226,4 +228,4 @@ prototype wins for looks:
 - Resolve each row of the table above: change the docs, or change the
   prototype.
 - Dark theme: none designed. Ship light only until one is.
-- App icon and store graphics from the logo mark.
+- Store graphics from the logo mark.

@@ -54,4 +54,26 @@ void main() {
     final list = await repository.watchByClient('c1').first;
     expect(list.map((r) => r.id), ['r2', 'r1']);
   });
+
+  test('watchAll lists the live reminders of every client, latest first', () async {
+    await ClientsRepositoryImpl(db).upsert(client(id: 'c2'));
+    await repository.upsert(reminder(sendAt: DateTime.utc(2026, 9)));
+    await repository.upsert(reminder(id: 'r2', clientId: 'c2', sendAt: DateTime.utc(2026, 10)));
+    await repository.upsert(reminder(id: 'gone', deletedAt: t0));
+
+    final list = await repository.watchAll().first;
+    expect(list.map((r) => r.id), ['r2', 'r1']);
+  });
+
+  test("findPendingByClient returns only the client's live pending reminders", () async {
+    await ClientsRepositoryImpl(db).upsert(client(id: 'c2'));
+    for (final status in ReminderStatus.values) {
+      await repository.upsert(reminder(id: status.name, status: status));
+    }
+    await repository.upsert(reminder(id: 'other', clientId: 'c2'));
+    await repository.upsert(reminder(id: 'gone', deletedAt: t0));
+
+    final list = await repository.findPendingByClient('c1');
+    expect(list.map((r) => r.id), ['pending']);
+  });
 }

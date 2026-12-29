@@ -636,9 +636,10 @@ We keep the mailing list ourselves so no vendor owns it:
    blocks the address at Brevo without telling us. Before launch, check with a
    real send which header wins; if Brevo's does, add a webhook that mirrors
    Brevo unsubscribes into `unsubscribed_at`.
-4. **Launch mail and later sends** are an edge function that selects
-   `confirmed_at is not null and unsubscribed_at is null` and sends in batches
-   through the same adapter, recording `last_mailed_at`.
+4. **Launch mail** is an edge function (not built yet) that takes addresses one
+   at a time from `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`,
+   and sends them in batches through the same adapter. Later sends need their
+   own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding; `redeem-promo` (service role) checks the code is unused, sets
    `redeemed_at` / `redeemed_by` and grants the reward on `profiles`
