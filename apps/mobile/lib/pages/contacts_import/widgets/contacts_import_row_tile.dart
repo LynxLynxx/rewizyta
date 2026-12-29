@@ -55,34 +55,43 @@ class const _ContactsImportRowTile({
                   spacing: 14,
                   children: [
                     _CheckBox(isTicked: isTicked, isInBook: row.isInBook),
+                    // The tag drops under the number when it does not fit beside it.
                     Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 14,
+                        runSpacing: AppSpacing.xs,
                         children: [
-                          Text(
-                            row.name,
-                            style: textTheme.titleMedium?.copyWith(
-                              color: row.isInBook ? colors.onSurfaceVariant : null,
-                            ),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                row.name,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: row.isInBook ? colors.onSurfaceVariant : null,
+                                ),
+                              ),
+                              Text(
+                                formatPhone(row.phone),
+                                style: textTheme.labelMedium?.copyWith(
+                                  fontFamily: AppFonts.mono,
+                                  fontWeight: FontWeight.w400,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            formatPhone(row.phone),
-                            style: textTheme.labelMedium?.copyWith(
-                              fontFamily: AppFonts.mono,
-                              fontWeight: FontWeight.w400,
-                              color: colors.onSurfaceVariant,
+                          if (row.isInBook)
+                            StatusTag(
+                              label: context.l10n.contactsImportInBook,
+                              background: context.appColors.laterBackground,
+                              foreground: context.appColors.laterForeground,
                             ),
-                          ),
                         ],
                       ),
                     ),
-                    if (row.isInBook)
-                      StatusTag(
-                        label: context.l10n.contactsImportInBook,
-                        background: context.appColors.laterBackground,
-                        foreground: context.appColors.laterForeground,
-                      ),
                   ],
                 ),
               ),

@@ -148,6 +148,41 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the in-book tag sits to the right of the name and number', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+
+    await tester.pumpApp(subject());
+
+    final tag = tester.getRect(find.text('już w bazie'));
+    final number = tester.getRect(find.text('100 000 001'));
+    expect(tag.left, greaterThan(number.right));
+    expect(tag.top, lessThan(number.bottom));
+  });
+
+  testWidgets('on a small phone with large text the in-book tag goes under the number', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    when(() => cubit.state).thenReturn(loaded.copyWith(rows: [anna]));
+
+    await tester.pumpApp(subject());
+    await tester.scrollUntilVisible(
+      find.text('już w bazie'),
+      60,
+      scrollable: find.byType(Scrollable).last,
+    );
+
+    expect(
+      tester.getRect(find.text('już w bazie')).top,
+      greaterThanOrEqualTo(tester.getRect(find.text('100 000 001')).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the tick and the button follow the state', (tester) async {
     final states = emitStates(cubit, loaded);
     await tester.pumpApp(subject());
@@ -194,6 +229,9 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(tester.widgetList(find.byType(ContactsImportRowTile)).length, lessThan(30));
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pump();
+    expect(find.text('Kontakty z telefonu').hitTestable(), findsOneWidget);
     expect(find.text('Zaznacz kontakty').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -228,6 +266,51 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
     }
+
+    for (final (size, scale) in [
+      (const Size(320, 568), 1.5),
+      (const Size(320, 568), 2.0),
+      (const Size(360, 800), 2.0),
+      (const Size(640, 360), 1.0),
+    ]) {
+      testWidgets('$size at text scale $scale: the header scrolls away, rows can be ticked', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final rows = [
+          for (var i = 0; i < 8; i++)
+            ContactsImportRow(phone: '+4810000100$i', name: 'Kontakt $i', isInBook: false),
+        ];
+        when(() => cubit.state).thenReturn(loaded.copyWith(rows: rows));
+
+        await open(tester);
+        await tester.scrollUntilVisible(
+          find.text('Kontakt 5').hitTestable(),
+          60,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.text('Kontakt 5'));
+
+        verify(() => cubit.toggle(rows[5].phone)).called(1);
+        expect(find.text('Kontakty z telefonu').hitTestable(), findsNothing);
+        expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a short list on a short sheet: the card ends with its rows', (tester) async {
+      tester.view.physicalSize = const Size(640, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await open(tester);
+
+      expect(tester.getSize(find.byType(Card)).height, lessThan(140));
+    });
 
     testWidgets('loads, and completes with the number added', (tester) async {
       await open(tester);

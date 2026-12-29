@@ -45,7 +45,7 @@ class _ClientsViewState()
 
   Future<void> _importContacts() async {
     final added = await ContactsImportSheet.show(context);
-    if (added == null || !mounted) return;
+    if (added == null || added == 0 || !mounted) return;
     ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.contactsImportAdded(added));
   }
 

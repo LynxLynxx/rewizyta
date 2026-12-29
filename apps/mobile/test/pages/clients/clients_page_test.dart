@@ -180,6 +180,7 @@ void main() {
     (2, 'Dodano 2 klientów. Adresy uzupełnisz przy wizycie.'),
     (5, 'Dodano 5 klientów. Adresy uzupełnisz przy wizycie.'),
     (22, 'Dodano 22 klientów. Adresy uzupełnisz przy wizycie.'),
+    (0, null),
     (null, null),
   ]) {
     testWidgets('the import sheet closed with $count says so', (tester) async {
