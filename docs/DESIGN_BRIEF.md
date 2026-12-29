@@ -159,6 +159,7 @@ self-hosts them in `apps/website/web/fonts/`).
   64 px list rows in a `50px 1fr auto` grid (mono time, two text lines, a
   tag); bottom sheets for every short task (save visit, book, SMS, directions,
   import); toasts at the bottom (ink, paper text, 3.4 s).
+- **Keyboard.** A tap on an empty place closes it, on every screen and sheet.
 - **Custom widgets** only where Material has nothing: week strip, next-stop
   card, the call overlay, the monthly bar chart.
 

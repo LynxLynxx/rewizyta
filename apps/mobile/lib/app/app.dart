@@ -30,6 +30,13 @@ class const App({
         theme: AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        // A tap on an empty place closes the keyboard, on every screen and sheet.
+        builder: (context, child) => GestureDetector(
+          // Without this, screen readers and UI drivers see the whole app as one button.
+          excludeFromSemantics: true,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: child,
+        ),
         routerConfig: router,
       ),
     );
