@@ -57,7 +57,7 @@ melos run e2e          # Maestro flows on a running Android emulator (brew insta
 melos run coverage     # the same with --coverage, then line coverage per package (tool/coverage.sh)
 melos run functions:check  # edge functions: deno fmt, lint, check, test (needs Deno 2)
 melos run db:test      # pgTAP tests in supabase/tests against the local database
-melos run test:integration  # sync round trip vs the local stack (supabase start, db reset first)
+melos run test:integration  # sync round trip, sign-up and password reset vs the local stack (supabase start, db reset first)
 melos run check        # gen + l10n + format + analyze + test, app and sites
 melos run --list       # everything else (serve a site, build the sites, ...)
 supabase start / db reset / functions serve     # from the repo root (the CLI finds supabase/)

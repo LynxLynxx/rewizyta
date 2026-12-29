@@ -1,5 +1,6 @@
 tags:
-  # The sync round trip against the local Supabase stack (test/integration).
+  # The tests against the local Supabase stack (test/integration): the sync
+  # round trip and the mailed auth codes.
   # Opt-in: `melos run test` excludes it, `melos run test:integration` runs it.
   integration:
     timeout: 2x

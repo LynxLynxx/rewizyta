@@ -1,6 +1,7 @@
-# The sync round trip (apps/mobile/test/integration): the app's real sync code
-# against sync_push / sync_pull on a local Supabase stack. Separate from CI
-# because it needs Docker and only the sync's layers can break it; not a
+# The integration tests (apps/mobile/test/integration) on a local Supabase
+# stack: the app's real sync code against sync_push / sync_pull, and the mailed
+# sign-up and reset codes through its AuthService. Separate from CI because it
+# needs Docker and only the backend and these layers can break it; not a
 # required check.
 name: Integration
 
@@ -47,11 +48,11 @@ jobs:
       - run: melos run gen
       - run: melos run l10n
 
-      # The harness needs Postgres, GoTrue and PostgREST behind Kong; it creates
-      # its users through the admin API, so no mail.
+      # The tests need Postgres, GoTrue and PostgREST behind Kong, and the mail
+      # catcher the auth codes are read from.
       - run: >-
           supabase start -x
-          realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
       - run: supabase db reset
 
       # The URL and keys of the local stack come from `supabase status -o env`
