@@ -915,7 +915,7 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production`; the Play bundle gets the same values as `--dart-define` from `release-android.yml` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production`; the Play bundle gets the URL, the publishable key and the PostHog key as `--dart-define` from `release-android.yml` |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
@@ -925,7 +925,7 @@ itself. A release is an annotated `vX.Y.Z` tag on `main`; the same tag makes
 `production` GitHub environment. The bundle is signed with the upload key,
 points at production, takes its version name from the tag and its version code
 from the workflow's run number, and is kept for 30 days as a workflow artifact;
-uploading it to Google Play is by hand. A pull request that touches the Android
+uploading it to Google Play is by hand. The repository is public, so any signed-in GitHub user can download the artifact; it holds only what every installed app ships. A pull request that touches the Android
 signing setup runs the same build with a throwaway key and no secrets. There is
 no `develop` branch and no release branch: one person does not need a release
 train, and the app-store review is already a gate. A hotfix is a normal PR plus
