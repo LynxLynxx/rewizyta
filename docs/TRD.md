@@ -1155,6 +1155,9 @@ that the portal shows a card on the technician's instruction.
   platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
   supabase_flutter's plain SharedPreferences; on iOS its keychain items are
   `first_unlock_this_device`, so no iCloud or device backup carries them.
+  The database key (`database.key`) lives in the keystore next to the session,
+  with the same options. On Android `resetOnError` is off, so a keystore
+  failure never wipes the stored values.
 
 ## Decisions log
 
