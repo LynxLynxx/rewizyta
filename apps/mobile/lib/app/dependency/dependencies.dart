@@ -109,6 +109,7 @@ final class Dependencies._() extends DependencyProvider {
     registerLazySingleton<SyncRepository>(() => SyncRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<SyncStateRepository>(() => SyncStateRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<ProfilesRepository>(() => ProfilesRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<RemindersRepository>(() => RemindersRepositoryImpl(get<AppDatabase>()));
   }
 
   /// Tier 5 - sync managers. Empty: SyncService (tier 7) pushes and pulls
@@ -216,6 +217,9 @@ final class Dependencies._() extends DependencyProvider {
     );
     registerLazySingleton<ProfileService>(
       () => ProfileServiceImpl(get<ProfilesRepository>(), get<GeocodingService>()),
+    );
+    registerLazySingleton<RemindersService>(
+      () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),
     );
     registerLazySingleton<VisitsService>(
       () => VisitsServiceImpl(

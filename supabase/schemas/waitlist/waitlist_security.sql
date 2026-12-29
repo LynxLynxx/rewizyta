@@ -25,6 +25,8 @@ revoke all on function public.waitlist_signup(text, text, text, jsonb, text, boo
 revoke all on function public.waitlist_confirm(text) from public, anon, authenticated;
 revoke all on function public.waitlist_unsubscribe(text) from public, anon, authenticated;
 revoke all on function public.rate_limit_hit(text, integer, interval) from public, anon, authenticated;
+revoke all on function public.waitlist_claim_launch_mail() from public, anon, authenticated;
+revoke all on function public.waitlist_release_launch_mail(uuid) from public, anon, authenticated;
 
 grant execute on function public.waitlist_random_token() to service_role;
 grant execute on function public.waitlist_promo_code() to service_role;
@@ -33,6 +35,8 @@ grant execute on function public.waitlist_signup(text, text, text, jsonb, text, 
 grant execute on function public.waitlist_confirm(text) to service_role;
 grant execute on function public.waitlist_unsubscribe(text) to service_role;
 grant execute on function public.rate_limit_hit(text, integer, interval) to service_role;
+grant execute on function public.waitlist_claim_launch_mail() to service_role;
+grant execute on function public.waitlist_release_launch_mail(uuid) to service_role;
 
 -- The purge runs only from cron (as postgres), so not even the service role
 -- may call it.
