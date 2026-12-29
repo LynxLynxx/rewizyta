@@ -96,6 +96,12 @@ void main() {
   });
 
   group('Postgres shapes', () {
+    test('a profile row without reminders_enabled has reminders on', () {
+      final json = profileJson()..remove('reminders_enabled');
+
+      expect(ProfileDto.fromJson(json).toDomain().remindersEnabled, isTrue);
+    });
+
     test('keys are the column names, user_id included when known', () {
       final json = AppointmentDto.fromDomain(appointment(), userId: 'u1').toJson();
 
