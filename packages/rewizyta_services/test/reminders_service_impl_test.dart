@@ -122,6 +122,21 @@ void main() {
       );
     });
 
+    test("joins the caller's transaction", () async {
+      await seed([reminder('r1')]);
+
+      await expectLater(
+        TransactionRunnerImpl(db).run(() async {
+          await service.cancelPending('c1');
+          throw StateError('caller failed');
+        }),
+        throwsStateError,
+      );
+
+      expect((await reminders.find('r1'))?.status, ReminderStatus.pending);
+      expect(await db.select(db.outbox).get(), isEmpty);
+    });
+
     test('writes nothing when one of the rows fails', () async {
       await seed([reminder('r1'), reminder('r2', sendAt: DateTime.utc(2026, 10))]);
       reminders.failOn = 'r2';
