@@ -26,6 +26,13 @@ workspace:
   - packages/rewizyta_view_models
   - packages/rewizyta_widgets
 
+# SQLCipher instead of plain SQLite, for the app and the host tests. In a pub
+# workspace the hook options have to stand in this root file.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
+
 dev_dependencies:
   # Melos looks for itself here to recognise the workspace root.
   melos: ^8.6.0

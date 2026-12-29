@@ -1,9 +1,9 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
+import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
@@ -57,7 +57,7 @@ final class Dependencies._() extends DependencyProvider {
   /// Tier 1 - the local database, the deepest resource.
   void _registerDatabases() {
     registerLazySingleton<AppDatabase>(
-      () => AppDatabase(driftDatabase(name: 'rewizyta')),
+      () => AppDatabase(openEncryptedDatabase()),
       dispose: (db) => db.close(),
     );
   }
