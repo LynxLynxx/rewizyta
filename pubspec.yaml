@@ -92,7 +92,7 @@ melos:
         --dart-define=SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
         --dart-define=SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
         --dart-define=DB_URL="$DB_URL"
-        --dart-define=MAIL_URL="${MAILPIT_URL:-${INBUCKET_URL:-http://127.0.0.1:54324}}"
+        --dart-define=MAIL_URL="$MAILPIT_URL"
     coverage:
       description: Run the workspace tests with coverage and print line coverage per package.
       run: >-
