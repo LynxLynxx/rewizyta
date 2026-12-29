@@ -9,6 +9,18 @@ export interface WaitlistStore {
   unsubscribe(token: string): Promise<boolean>;
   /** Counts a hit for [key]; false once more than [max] hits fall in the window. */
   rateLimitHit(key: string, max: number, windowSeconds: number): Promise<boolean>;
+  /** The next address for the launch mail, marked as mailed; null when none is left. */
+  claimLaunchMail(): Promise<LaunchRecipient | null>;
+  /** Puts an address back whose mail was not sent. */
+  releaseLaunchMail(id: string): Promise<void>;
+}
+
+/** Who gets the launch mail next. */
+export interface LaunchRecipient {
+  id: string;
+  email: string;
+  promoCode: string;
+  unsubscribeToken: string;
 }
 
 export const trades = ['chimney', 'gas', 'boiler', 'other'] as const;

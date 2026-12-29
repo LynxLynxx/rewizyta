@@ -1,5 +1,5 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import type { SignupInput, SignupResult, WaitlistStore } from './waitlist_store.ts';
+import type { LaunchRecipient, SignupInput, SignupResult, WaitlistStore } from './waitlist_store.ts';
 
 /** [WaitlistStore] over the service-role-only SQL functions, through PostgREST RPC. */
 export class SupabaseWaitlistStore implements WaitlistStore {
@@ -37,6 +37,17 @@ export class SupabaseWaitlistStore implements WaitlistStore {
       p_max: max,
       p_window: `${windowSeconds} seconds`,
     });
+  }
+
+  async claimLaunchMail(): Promise<LaunchRecipient | null> {
+    // A `returns table` function: an array, empty when none is left.
+    const [row] = await this.call<Record<string, string>[]>('waitlist_claim_launch_mail', {});
+    if (row === undefined) return null;
+    return { id: row.id, email: row.email, promoCode: row.promo_code, unsubscribeToken: row.unsubscribe_token };
+  }
+
+  releaseLaunchMail(id: string): Promise<void> {
+    return this.call<void>('waitlist_release_launch_mail', { p_id: id });
   }
 
   private async call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
