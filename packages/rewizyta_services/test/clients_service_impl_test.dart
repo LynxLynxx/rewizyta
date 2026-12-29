@@ -288,7 +288,10 @@ void main() {
     Client saved() => verify(() => repository.upsert(captureAny())).captured.single as Client;
 
     test('deleteClient soft-deletes, then cancels the reminders, in one transaction', () async {
-      stub(updatedAt: earlier);
+      when(() => repository.find('c1')).thenAnswer((_) async {
+        expect(transaction.isRunning, isTrue);
+        return Client(id: 'c1', name: 'Jan', createdAt: earlier, updatedAt: earlier);
+      });
       when(() => reminders.cancelPending('c1')).thenAnswer((_) async {
         expect(transaction.isRunning, isTrue);
       });
