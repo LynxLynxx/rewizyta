@@ -16,7 +16,7 @@ when you change the thing they describe.
 | `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages. | Flutter 3.50 / Dart 3.14, flutter_bloc, go_router, drift_flutter, supabase_flutter |
 | `packages/rewizyta_models` | Domain: Equatable entities, typed exceptions, pure rules (`nextDue`). Pure Dart; depends only on the `shared` leaf (`Optional`). | equatable |
 | `packages/rewizyta_repositories` | Data: drift `AppDatabase`, tables, DTOs, repository interfaces + impls, outbox. Pure Dart. | drift, json_serializable |
-| `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push, contacts and geocoding. Pure Dart. | equatable, uuid |
+| `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push, contacts and geocoding. Pure Dart. | uuid |
 | `packages/rewizyta_blocs` | Cubits + Equatable states, error/signal side-channel mixins, `AppBlocObserver`. Re-exports flutter_bloc. | flutter_bloc, bloc_test |
 | `packages/rewizyta_view_models` | What widgets render: view models, presentation enums, formatters, `LocalizedException`. | equatable, intl |
 | `packages/rewizyta_widgets` | Shared UI: the app theme and every widget two or more screens use. | flutter, material_ui |

@@ -7,7 +7,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 class const ContactsImportList({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    // The stored list, not a built one, so a tick does not rebuild the list.
+    // The stored list: the same one after a tick, so comparing it costs nothing.
     final rows = context.select<ContactsImportCubit, List<ContactsImportRowViewModel>>(
       (cubit) => cubit.state.rows,
     );

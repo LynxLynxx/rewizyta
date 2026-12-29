@@ -9,7 +9,8 @@ class const ContactsImportButton({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final (isHidden, count, isSaving) = context.select<ContactsImportCubit, (bool, int, bool)>(
       (cubit) => (
-        cubit.state.isDenied || cubit.state.isFailed,
+        cubit.state.status == ContactsImportStatus.denied ||
+            cubit.state.status == ContactsImportStatus.failed,
         cubit.state.selected.length,
         cubit.state.isSaving,
       ),

@@ -1,10 +1,11 @@
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+/// What the contacts read came to; only [ready] has rows to show.
+enum ContactsImportStatus { loading, denied, failed, ready }
+
 final class const ContactsImportState({
-  final bool isLoading = true,
-  final bool isDenied = false,
-  final bool isFailed = false,
+  final ContactsImportStatus status = ContactsImportStatus.loading,
   final bool isSaving = false,
   final List<ContactsImportRowViewModel> rows = const [],
 
@@ -12,21 +13,17 @@ final class const ContactsImportState({
   final Set<String> selected = const {},
 }) with Equatable {
   ContactsImportState copyWith({
-    bool? isLoading,
-    bool? isDenied,
-    bool? isFailed,
+    ContactsImportStatus? status,
     bool? isSaving,
     List<ContactsImportRowViewModel>? rows,
     Set<String>? selected,
   }) => ContactsImportState(
-    isLoading: isLoading ?? this.isLoading,
-    isDenied: isDenied ?? this.isDenied,
-    isFailed: isFailed ?? this.isFailed,
+    status: status ?? this.status,
     isSaving: isSaving ?? this.isSaving,
     rows: rows ?? this.rows,
     selected: selected ?? this.selected,
   );
 
   @override
-  List<Object?> get props => [isLoading, isDenied, isFailed, isSaving, rows, selected];
+  List<Object?> get props => [status, isSaving, rows, selected];
 }

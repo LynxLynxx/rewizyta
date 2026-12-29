@@ -29,7 +29,10 @@ void main() {
     isInBook: false,
   );
   const zofiaRow = ContactsImportRowViewModel(phone: '+48100000002', name: 'Zofia', isInBook: true);
-  const loaded = ContactsImportState(isLoading: false, rows: [janRow, lukaszRow, zofiaRow]);
+  const loaded = ContactsImportState(
+    status: ContactsImportStatus.ready,
+    rows: [janRow, lukaszRow, zofiaRow],
+  );
 
   late MockContactsService contacts;
   late MockClientsService clients;
@@ -57,6 +60,13 @@ void main() {
 
   ContactsImportCubit build() => ContactsImportCubit(contacts, clients);
 
+  test('is loading until the contacts are read', () async {
+    final cubit = build();
+
+    expect(cubit.state.status, ContactsImportStatus.loading);
+    await cubit.close();
+  });
+
   blocTest<ContactsImportCubit, ContactsImportState>(
     'init() emits the rows for the contacts and the clients',
     build: build,
@@ -69,7 +79,7 @@ void main() {
     setUp: () => when(contacts.listContacts).thenAnswer((_) async => null),
     build: build,
     act: (cubit) => cubit.init(),
-    expect: () => [const ContactsImportState(isLoading: false, isDenied: true)],
+    expect: () => [const ContactsImportState(status: ContactsImportStatus.denied)],
     verify: (_) => verifyNever(clients.watchClients),
   );
 
@@ -87,7 +97,7 @@ void main() {
 
       await cubit.init();
 
-      expect(cubit.state, const ContactsImportState(isLoading: false, isFailed: true));
+      expect(cubit.state, const ContactsImportState(status: ContactsImportStatus.failed));
       expect(await error, isNotNull);
       await cubit.close();
     });
@@ -105,7 +115,7 @@ void main() {
     'toggle() ticks and unticks, and ignores a row in the book',
     build: build,
     seed: () => loaded,
-    // The widgets compare the rows by identity: a tick must keep the list.
+    // Keeping the list spares the list widget a row-by-row comparison on each tick.
     verify: (cubit) => expect(cubit.state.rows, same(loaded.rows)),
     act: (cubit) => cubit
       ..toggle(janRow.phone)

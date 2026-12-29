@@ -27,16 +27,16 @@ class ContactsImportCubit(
       final contacts = await _contactsService.listContacts();
       if (isClosed) return;
       if (contacts == null) {
-        emit(state.copyWith(isLoading: false, isDenied: true));
+        emit(state.copyWith(status: ContactsImportStatus.denied));
         return;
       }
       final clients = await _clientsService.watchClients().first;
       if (isClosed) return;
       _rows = ContactsImportRowViewModel.fromDomain(contacts, clients);
-      emit(state.copyWith(isLoading: false, rows: [..._rows.values]));
+      emit(state.copyWith(status: ContactsImportStatus.ready, rows: [..._rows.values]));
     } on Exception catch (error) {
       if (isClosed) return;
-      emit(state.copyWith(isLoading: false, isFailed: true));
+      emit(state.copyWith(status: ContactsImportStatus.failed));
       emitError(LocalizedException.create(error));
     }
   }

@@ -8,7 +8,6 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
-  equatable: ^3.0.0
   meta: ^1.18.0
   rewizyta_models:
     path: ../rewizyta_models

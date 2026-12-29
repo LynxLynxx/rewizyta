@@ -7,34 +7,29 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const ContactsImportPlaceholder({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (isLoading, isDenied, isFailed) = context.select<ContactsImportCubit, (bool, bool, bool)>(
-      (cubit) => (cubit.state.isLoading, cubit.state.isDenied, cubit.state.isFailed),
+    final status = context.select<ContactsImportCubit, ContactsImportStatus>(
+      (cubit) => cubit.state.status,
     );
-    return _ContactsImportPlaceholder(
-      isLoading: isLoading,
-      isDenied: isDenied,
-      isFailed: isFailed,
-    );
+    return _ContactsImportPlaceholder(status: status);
   }
 }
 
 class const _ContactsImportPlaceholder({
-  required final bool isLoading,
-  required final bool isDenied,
-  required final bool isFailed,
+  required final ContactsImportStatus status,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    if (isLoading) {
-      return Column(
+    return switch (status) {
+      ContactsImportStatus.loading => Column(
         mainAxisSize: MainAxisSize.min,
         spacing: AppSpacing.md,
         children: [const CircularProgressIndicator(), Text(l10n.contactsImportLoading)],
-      );
-    }
-    if (isDenied) return Text(l10n.errorContactsPermissionDenied);
-    if (isFailed) return Text(l10n.errorGenericTitle);
-    return Text(l10n.contactsImportEmpty);
+      ),
+      ContactsImportStatus.denied => Text(l10n.errorContactsPermissionDenied),
+      ContactsImportStatus.failed => Text(l10n.errorGenericTitle),
+      // Read, and no contact has a number.
+      ContactsImportStatus.ready => Text(l10n.contactsImportEmpty),
+    };
   }
 }

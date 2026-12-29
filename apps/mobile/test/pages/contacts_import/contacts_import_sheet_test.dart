@@ -36,7 +36,7 @@ void main() {
     name: 'Anna Nowak',
     isInBook: true,
   );
-  const loaded = ContactsImportState(isLoading: false, rows: [anna, jan]);
+  const loaded = ContactsImportState(status: ContactsImportStatus.ready, rows: [anna, jan]);
 
   late MockContactsImportCubit cubit;
   late StreamController<ContactsImported> signals;
@@ -72,7 +72,8 @@ void main() {
   });
 
   testWidgets('a refused permission: the message, no list, no main button', (tester) async {
-    when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false, isDenied: true));
+    when(() => cubit.state)
+        .thenReturn(const ContactsImportState(status: ContactsImportStatus.denied));
 
     await tester.pumpApp(subject());
 
@@ -82,7 +83,8 @@ void main() {
   });
 
   testWidgets('a failed read: the error, no list, no main button', (tester) async {
-    when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false, isFailed: true));
+    when(() => cubit.state)
+        .thenReturn(const ContactsImportState(status: ContactsImportStatus.failed));
 
     await tester.pumpApp(subject());
 
@@ -100,7 +102,7 @@ void main() {
     ('loading', const ContactsImportState(), 'Wczytuję kontakty'),
     (
       'refused',
-      const ContactsImportState(isLoading: false, isDenied: true),
+      const ContactsImportState(status: ContactsImportStatus.denied),
       'Brak dostępu do kontaktów.',
     ),
   ]) {
@@ -126,7 +128,8 @@ void main() {
   }
 
   testWidgets('no contact with a number: the hint, the message, a disabled button', (tester) async {
-    when(() => cubit.state).thenReturn(const ContactsImportState(isLoading: false));
+    when(() => cubit.state)
+        .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
 
     await tester.pumpApp(subject());
 
