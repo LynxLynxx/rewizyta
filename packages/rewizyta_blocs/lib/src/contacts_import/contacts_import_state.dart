@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// What the contacts read came to; only [ready] has rows to show.
-enum ContactsImportStatus { loading, denied, failed, ready }
+enum ContactsImportStatus() { loading, denied, failed, ready }
 
 final class const ContactsImportState({
   final ContactsImportStatus status = ContactsImportStatus.loading,

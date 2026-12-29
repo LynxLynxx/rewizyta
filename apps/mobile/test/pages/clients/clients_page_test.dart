@@ -188,7 +188,8 @@ void main() {
       final import = MockContactsImportCubit();
       final signals = StreamController<ContactsImported>.broadcast();
       addTearDown(signals.close);
-      when(() => import.state).thenReturn(const ContactsImportState(isLoading: false));
+      when(() => import.state)
+          .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
       when(() => import.errorStream).thenAnswer((_) => const Stream.empty());
       when(() => import.signalStream).thenAnswer((_) => signals.stream);
       when(import.init).thenAnswer((_) async {});
