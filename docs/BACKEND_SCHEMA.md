@@ -549,7 +549,7 @@ executable by `service_role` alone:
 | `waitlist_confirm(token)` | Sets `confirmed_at`, clears the token and any opt-out (a token on an unsubscribed row came from a re-subscription), including the address's `waitlist_opt_outs` hash; false for a used or unknown token. |
 | `waitlist_unsubscribe(token)` | Sets `unsubscribed_at` (idempotent), clears any pending confirm token and the phone number (its consent is withdrawn). |
 | `waitlist_claim_launch_mail()` | Takes the next confirmed, subscribed address that has not had the launch mail (oldest `created_at`, then `id`), stamps `last_mailed_at` and returns `id`, `email`, `promo_code`, `unsubscribe_token`; no row when none is left. At most one row per call, and two runs at the same time never get the same address (`for update skip locked`). |
-| `waitlist_release_launch_mail(p_id)` | Sets `last_mailed_at` back to null when the mail was not sent; an unknown id changes nothing. |
+| `waitlist_release_launch_mail(id)` | Sets `last_mailed_at` back to null when the mail was not sent; an unknown id changes nothing. |
 
 Tokens are 256-bit random values looked up through their unique index, so
 there is nothing to learn from timing. The reward lands on `profiles`
