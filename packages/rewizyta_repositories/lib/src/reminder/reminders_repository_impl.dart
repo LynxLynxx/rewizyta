@@ -8,11 +8,23 @@ import 'package:rewizyta_repositories/src/reminder/reminders_repository.dart';
 
 final class const RemindersRepositoryImpl(final AppDatabase _db) implements RemindersRepository {
   @override
-  Stream<List<Reminder>> watchByClient(String clientId) {
-    final query = _db.select(_db.reminders)
-      ..where((r) => r.clientId.equals(clientId) & r.deletedAt.isNull())
-      ..orderBy([(r) => OrderingTerm.desc(r.sendAt)]);
-    return query.watch().map((rows) => rows.map((row) => row.toDomain()).toList());
+  Stream<List<Reminder>> watchByClient(String clientId) =>
+      (_live()..where((r) => r.clientId.equals(clientId))).watch().map(
+        (rows) => rows.map((row) => row.toDomain()).toList(),
+      );
+
+  @override
+  Stream<List<Reminder>> watchAll() =>
+      _live().watch().map((rows) => rows.map((row) => row.toDomain()).toList());
+
+  @override
+  Future<List<Reminder>> findPendingByClient(String clientId) async {
+    final query = _live()
+      ..where(
+        (r) => r.clientId.equals(clientId) & r.status.equalsValue(ReminderStatus.pending),
+      );
+    final rows = await query.get();
+    return rows.map((row) => row.toDomain()).toList();
   }
 
   @override
@@ -29,4 +41,8 @@ final class const RemindersRepositoryImpl(final AppDatabase _db) implements Remi
     isDeleted: reminder.isDeleted,
     payload: ReminderDto.fromDomain(reminder).toJson(),
   );
+
+  SimpleSelectStatement<$RemindersTable, ReminderRow> _live() => _db.select(_db.reminders)
+    ..where((r) => r.deletedAt.isNull())
+    ..orderBy([(r) => OrderingTerm.desc(r.sendAt)]);
 }
