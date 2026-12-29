@@ -54,12 +54,15 @@ final class HookedServiceTypes(final ServiceTypesRepository _inner)
   Future<void> upsert(ServiceType serviceType) => _inner.upsert(serviceType);
 }
 
-/// The real runner; [onCommit] runs after each commit.
+/// The real runner; [onRun] runs before each transaction is asked for,
+/// [onCommit] after each commit.
 final class HookedTransaction(final TransactionRunner _inner) implements TransactionRunner {
+  void Function()? onRun;
   void Function()? onCommit;
 
   @override
   Future<T> run<T>(Future<T> Function() action) async {
+    onRun?.call();
     final result = await _inner.run(action);
     onCommit?.call();
     return result;
@@ -80,6 +83,7 @@ void main() {
   late SyncStateRepositoryImpl syncState;
   late HookedServiceTypes serviceTypes;
   late HookedTransaction syncTransaction;
+  late HookedTransaction catalogTransaction;
   late EquipmentRepositoryImpl equipment;
   late FakeSyncApi api;
   late FakePushNotificationsService push;
@@ -96,6 +100,7 @@ void main() {
     equipment = EquipmentRepositoryImpl(db);
     final transaction = TransactionRunnerImpl(db);
     syncTransaction = HookedTransaction(transaction);
+    catalogTransaction = HookedTransaction(transaction);
     final visits = VisitsRepositoryImpl(db);
     api = FakeSyncApi();
     push = FakePushNotificationsService()..token = 'test-token-1';
@@ -117,7 +122,7 @@ void main() {
       serviceTypes,
       equipment,
       visits,
-      transaction,
+      catalogTransaction,
       session,
       syncState,
       status,
@@ -284,6 +289,7 @@ void main() {
 
     for (final (change, next) in [('a sign-out', null), ('another account signing in', userB)]) {
       test('$change while ensureDefaults reads the catalogue seeds nothing', () async {
+        status.status = const SyncStatus(needsOnboarding: true);
         serviceTypes.onFindByTemplate = (_) => session.session = next;
 
         await catalog.ensureDefaults();
@@ -292,8 +298,36 @@ void main() {
         expect(await ids('trades'), isEmpty);
         expect(await ids('service_types'), isEmpty);
         expect(await outbox(), isEmpty);
+        expect(status.status.needsOnboarding, isTrue);
       });
     }
+
+    test('an account switch while the copy waits for its transaction writes nothing', () async {
+      final held = Completer<void>();
+      final release = Completer<void>();
+      late Future<void> holder;
+      // The copy is past its first check here and asks for its transaction
+      // next, behind this one.
+      catalogTransaction.onRun = () => holder = TransactionRunnerImpl(db).run(() {
+        held.complete();
+        return release.future;
+      });
+
+      final copy = expectLater(
+        catalog.copyDefaults(TradeTemplate.values),
+        throwsA(isA<CatalogNotSyncedException>()),
+      );
+      await held.future;
+      await pumpEventQueue();
+      session.session = userB;
+      release.complete();
+
+      await copy;
+      await holder;
+      expect(await ids('trades'), isEmpty);
+      expect(await ids('service_types'), isEmpty);
+      expect(await outbox(), isEmpty);
+    });
 
     test('a sign-out right after copyDefaults is called fails it and writes nothing', () async {
       status.status = const SyncStatus(needsOnboarding: true);
