@@ -205,12 +205,16 @@ void main() {
 
   test('what an interrupted encryption left is replaced', () async {
     await createPlain();
+    // The key is stored before the export starts, so an interrupted run left one.
+    final key = 'ab' * 32;
+    keystore[databaseKeyName] = key;
     for (final suffix in ['.tmp', '.tmp-journal', '.tmp-wal', '.tmp-shm']) {
       File('${file.path}$suffix').writeAsStringSync('half an export');
     }
 
     expect(await onDatabase(notes), [secret]);
 
+    expect(keystore[databaseKeyName], key);
     expect(isPlain(), isFalse);
     expect(files(), ['rewizyta.sqlite']);
   });
