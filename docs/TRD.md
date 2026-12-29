@@ -919,11 +919,17 @@ hosted database.
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
-linear history, no force-push. Every merge is deployable and lands on staging
-by itself. A release is an annotated `vX.Y.Z` tag on `main`; the same tag will
-later drive the Play Store build. There is no `develop` branch and no release
-branch: one person does not need a release train, and the app-store review is
-already a gate. A hotfix is a normal PR plus a new patch tag.
+linear history, no force-push. Every merge is deployable and lands on staging by
+itself. A release is an annotated `vX.Y.Z` tag on `main`; the same tag makes
+`release-android.yml` build the Android App Bundle, after approval on the
+`production` GitHub environment. The bundle is signed with the upload key,
+points at production, takes its version name from the tag and its version code
+from the workflow's run number, and is kept for 30 days as a workflow artifact;
+uploading it to Google Play is by hand. A pull request that touches the Android
+signing setup runs the same build with a throwaway key and no secrets. There is
+no `develop` branch and no release branch: one person does not need a release
+train, and the app-store review is already a gate. A hotfix is a normal PR plus
+a new patch tag.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -934,17 +940,23 @@ reaches `main`, and so never reaches `supabase db push`.
 its target, never at repository level, so staging and production can never be
 mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD` (the ref is kept as a secret
-so the hosted project never appears in the public repo); the keepalive job reads
-`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
-unprotected `production-keepalive` environment (a scheduled run from `main`
-can't pass the `production` reviewer and tag rules; both values ship in the
-site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
-set once per project with `supabase secrets set --project-ref`. The app's keys
-are in git-ignored `.env*` files and end up inside the binary, so anything that
-must stay private belongs behind an edge function, never in `.env`. There is no
-hosted secrets manager: Doppler was considered and rejected (US-only hosting,
-and a self-hoster would need a fourth account); if a team ever needs one,
-sops + age in the repo or self-hostable Infisical keep the EU stance.
+so the hosted project never appears in the public repo). The Android release
+reads from `production`: `ANDROID_KEYSTORE_BASE64` (the upload keystore,
+base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`, `SUPABASE_PROJECT_REF` (the app's URL is
+`https://<ref>.supabase.co`), `SUPABASE_PUBLISHABLE_KEY` and, optionally,
+`POSTHOG_API_KEY` (empty means no error reports and no analytics). The keepalive
+job reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from
+a separate, unprotected `production-keepalive` environment (a scheduled run from
+`main` can't pass the `production` reviewer and tag rules; both values ship in
+the site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens,
+`BILLING_ENABLED`) are set once per project with `supabase secrets set
+--project-ref`. The app's keys are in git-ignored `.env*` files and end up
+inside the binary, so anything that must stay private belongs behind an edge
+function, never in `.env`. There is no hosted secrets manager: Doppler was
+considered and rejected (US-only hosting, and a self-hoster would need a fourth
+account); if a team ever needs one, sops + age in the repo or self-hostable
+Infisical keep the EU stance.
 
 **Expand, then contract.** Phones are offline-first and may run a build from a
 month ago when a migration lands. Every migration therefore keeps the previous

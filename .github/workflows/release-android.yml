@@ -1,0 +1,209 @@
+# Builds the signed Android App Bundle that the owner uploads to Google Play by hand.
+#
+#   pull request touching the signing setup  -> job "check": throwaway key, no
+#                                               backend, no secrets
+#   tag v*                                   -> job "release", after the reviewer
+#                                               on the "production" environment
+#                                               approves
+#
+# The secrets of "release" are listed in docs/TRD.md, "Environments and
+# deployment". The scripts anchored in "check" (&name) are reused by "release",
+# so every pull request run exercises them.
+name: Release Android
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/release-android.yml
+      - apps/mobile/android/**
+      - apps/mobile/pubspec.yaml
+  push:
+    tags: [v*]
+
+permissions:
+  contents: read
+
+# A running release is never cancelled.
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  check:
+    name: Check the release build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+      - run: dart pub global activate melos 8.10.1 # the version in pubspec.lock
+      - run: melos run gen
+      - run: melos run l10n
+
+      - name: Make a throwaway key
+        id: key
+        run: |
+          umask 077
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          export password
+          keytool -genkeypair -keystore "$RUNNER_TEMP/upload.keystore" -storetype PKCS12 \
+            -alias upload -keyalg RSA -keysize 2048 -validity 1 -dname "CN=throwaway" \
+            -storepass:env password -keypass:env password
+          echo "password=$password" >> "$GITHUB_OUTPUT"
+
+      - name: Write key.properties
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.key.outputs.password }}
+          KEY_ALIAS: upload
+          KEY_PASSWORD: ${{ steps.key.outputs.password }}
+        run: &write_key_properties |
+          umask 077
+          # java.util.Properties reads a backslash as an escape.
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.keystore" "${KEYSTORE_PASSWORD//\\/\\\\}" \
+            "${KEY_ALIAS//\\/\\\\}" "${KEY_PASSWORD//\\/\\\\}" \
+            > apps/mobile/android/key.properties
+
+      # No dart-define: the bundle has no backend.
+      - name: Build the app bundle
+        working-directory: apps/mobile
+        run: flutter build appbundle --release
+
+      - name: Compare the bundle's certificate with the key
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.key.outputs.password }}
+          KEY_ALIAS: upload
+        run: &compare_certificates |
+          key=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.keystore" \
+            -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD)
+          bundle=$(keytool -printcert -jarfile apps/mobile/build/app/outputs/bundle/release/app-release.aab)
+          expected=$(sed -n 's/.*SHA256: *//p' <<< "$key" | head -n 1)
+          actual=$(sed -n 's/.*SHA256: *//p' <<< "$bundle" | head -n 1)
+          echo "Key SHA256:    $expected"
+          echo "Bundle SHA256: $actual"
+          if [ -z "$expected" ] || [ -z "$actual" ] || [ "$expected" != "$actual" ]; then
+            echo "::error::The bundle is not signed with the given key"; exit 1
+          fi
+
+      - name: Delete the key
+        if: always()
+        run: &delete_key |
+          rm -f "$RUNNER_TEMP/upload.keystore" apps/mobile/android/key.properties
+
+  release:
+    name: Build the release bundle
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+    steps:
+      - name: Check the environment secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
+              ANDROID_KEY_PASSWORD SUPABASE_PROJECT_REF SUPABASE_PUBLISHABLE_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "::error::$v is not set on this GitHub environment"; exit 1
+            fi
+          done
+
+      - name: Check the tag
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag must be vMAJOR.MINOR.PATCH"; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: false # nothing restored from a cache goes into a release
+
+      - run: flutter pub get --enforce-lockfile
+      - run: dart pub global activate melos 8.10.1 # the version in pubspec.lock
+      - run: melos run gen
+      - run: melos run l10n
+
+      - name: Decode the upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.keystore"
+
+      - name: Write key.properties
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: *write_key_properties
+
+      # The version code is the run number, which only grows. pubspec's version is
+      # for local builds.
+      - name: Build the app bundle
+        working-directory: apps/mobile
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+        run: |
+          flutter build appbundle --release \
+            --build-name="${GITHUB_REF_NAME#v}" \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define="SUPABASE_URL=https://${SUPABASE_PROJECT_REF}.supabase.co" \
+            --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}" \
+            --dart-define="POSTHOG_API_KEY=${POSTHOG_API_KEY}"
+
+      - name: Compare the bundle's certificate with the key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: *compare_certificates
+
+      # Before the upload, so that no third-party step runs next to the key.
+      - name: Delete the key
+        if: always()
+        run: *delete_key
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release-bundle
+          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+          if-no-files-found: error
