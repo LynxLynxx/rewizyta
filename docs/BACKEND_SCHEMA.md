@@ -531,7 +531,7 @@ RLS: the user can `select` their own rows; only the service role writes.
 | `confirmed_at` | `timestamptz` | Double opt-in. Null = never mail again except the confirmation itself. |
 | `unsubscribe_token` | `text` not null unique | Lives for the row's lifetime; every mail links to it. |
 | `unsubscribed_at` | `timestamptz` | Set by `waitlist-unsubscribe`; the row is kept as the opt-out record for 30 days, then `waitlist_purge()` replaces it with a hash in `waitlist_opt_outs`. Cleared only by confirming a new link after re-subscribing. |
-| `last_mailed_at` | `timestamptz` | Set by the launch/newsletter function. |
+| `last_mailed_at` | `timestamptz` | Stamped by `waitlist_claim_launch_mail()`; null means "has not had the launch mail". |
 | `promo_code` | `text` not null unique | Human-typeable, e.g. `REWI-7K3M-9QZT`: Crockford base32 without the vowels A and E, 30^8 codes. Generated on sign-up and shown on the page, only to a new address. |
 | `promo_reward` | `text` default `'trial_90d'` | `sms_100`, `trial_90d`; the campaign decides. The waitlist page promises three free months, so the default is `trial_90d` and earlier rows were backfilled (`*_waitlist_promo_reward.sql`). A campaign with another reward changes the default in a new migration. |
 | `redeemed_at` | `timestamptz` | Set by `redeem-promo`. |
@@ -548,6 +548,8 @@ executable by `service_role` alone:
 | `waitlist_signup(email, trade, source, answers, phone, consent)` | Inserts or finds the address and says which mail to send: `confirm` (new, pending or re-subscribing), `code` (already confirmed) or none (throttled). Anyone can type any address, so a repeat changes none of the stored data (answers, phone, consent, trade, source); it only issues a confirmation link when needed. A re-subscription stays opted out until that link is used; an address in `waitlist_opt_outs` comes back as a new row that is already unsubscribed (`status = resubscribed`). The phone is stored only with consent. The last three arguments default to null/false, so the three-argument call still works. |
 | `waitlist_confirm(token)` | Sets `confirmed_at`, clears the token and any opt-out (a token on an unsubscribed row came from a re-subscription), including the address's `waitlist_opt_outs` hash; false for a used or unknown token. |
 | `waitlist_unsubscribe(token)` | Sets `unsubscribed_at` (idempotent), clears any pending confirm token and the phone number (its consent is withdrawn). |
+| `waitlist_claim_launch_mail()` | Takes the next confirmed, subscribed address that has not had the launch mail (oldest `created_at`, then `id`), stamps `last_mailed_at` and returns `id`, `email`, `promo_code`, `unsubscribe_token`; no row when none is left. At most one row per call, and two runs at the same time never get the same address (`for update skip locked`). |
+| `waitlist_release_launch_mail(p_id)` | Sets `last_mailed_at` back to null when the mail was not sent; an unknown id changes nothing. |
 
 Tokens are 256-bit random values looked up through their unique index, so
 there is nothing to learn from timing. The reward lands on `profiles`
