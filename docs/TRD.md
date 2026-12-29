@@ -285,8 +285,8 @@ self-hoster can build without any account:
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
 
-`AppConfig` reads the keys from `--dart-define-from-file`; an empty key selects
-the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
+`AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
+also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
 and the Flutter error handlers forward to `ReportingService` in every build
 mode. Push tokens are uploaded to `devices` and used only by edge functions
 (e.g. "your SMS balance is low", "3 clients due this week"); the app never
@@ -298,7 +298,8 @@ privacy policy). They go out without asking the user; analytics wait for consent
 so until then the app sends errors and nothing else. A report is an
 `$exception` event holding the types and stack traces of the error and of its
 causes, `reason`, `fatal`, the app's own log lines (for a skipped sync row: its
-table, id and error type), custom keys the app sets, the app's name, id, version
+table, id and error type; a profile row
+without the id, which is the account's), custom keys the app sets, the app's name, id, version
 and build, the system's name and version, the device's manufacturer, model and
 type, the SDK's name and version, a random installation id, the event's id and
 time, and the SDK's own `$sdk_debug_*` session and queue counters. It never
