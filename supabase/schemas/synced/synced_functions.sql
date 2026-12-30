@@ -518,6 +518,10 @@ $$;
 -- is strictly newer. A reminder goes out in the 12 hours after send_at.
 -- ---------------------------------------------------------------------------
 
+-- The least() in each bump: the phone can push any updated_at on its pending
+-- reminder, and adding to the largest timestamp raises, which would fail the run
+-- for every account.
+
 -- Cancels what no longer applies, then fails what is more than 12 hours late.
 create function public.settle_due_sms()
 returns void
@@ -527,7 +531,7 @@ security invoker
 set search_path = ''
 as $$
   update public.reminders r
-  set status = 'cancelled', updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+  set status = 'cancelled', updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.kind = 'due' and r.status = 'pending'
     and (
       exists (
@@ -556,7 +560,7 @@ as $$
 
   update public.reminders r
   set status = 'failed', error = 'expired',
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.kind = 'due' and r.status = 'pending' and r.send_at <= now() - interval '12 hours';
 $$;
 
@@ -612,7 +616,7 @@ begin
       return query
         update public.reminders r
         set status = 'sent', sent_at = now(),
-          updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+          updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
         where r.id = v_row.id
         returning r.id, r.user_id, v_phone, v_body, v_row.sms_sender_name;
       return;
@@ -620,7 +624,7 @@ begin
 
     update public.reminders r
     set status = 'failed', error = 'unreadable',
-      updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+      updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
     where r.id = v_row.id;
   end loop;
 end;
@@ -637,12 +641,12 @@ set search_path = ''
 as $$
   update public.reminders r
   set provider_message_id = p_provider_message_id,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and p_error is null and r.provider_message_id is null;
 
   update public.reminders r
   set status = 'failed', error = p_error, sent_at = null,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and p_error is not null and r.kind = 'due' and r.status = 'sent'
     and r.provider_message_id is null;
 $$;
@@ -657,6 +661,6 @@ set search_path = ''
 as $$
   update public.reminders r
   set status = 'pending', sent_at = null,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and r.kind = 'due' and r.status = 'sent' and r.provider_message_id is null;
 $$;

@@ -7,7 +7,7 @@
 -- 7 a bad timezone.
 begin;
 
-select plan(45);
+select plan(48);
 
 -- Start from no reminders whatever the local database holds; rolled back at the end.
 delete from public.reminders;
@@ -354,6 +354,31 @@ select is(
   )))) #>> '{stale,reminders,0,status}',
   'sent',
   'S87: a push that cancels a claimed row comes back as stale'
+);
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- The largest updated_at a phone can push stops no account's run
+-- ---------------------------------------------------------------------------
+
+delete from public.reminders;
+-- 81 to cancel and 82 to claim on account 1, 83 a normal row on account 2.
+select pg_temp.reminder(81, p_updated => '294276-12-31T23:59:59.999999Z');
+select pg_temp.reminder(82, p_updated => '294276-12-31T23:59:59.999999Z');
+select pg_temp.reminder(83, 2);
+update public.clients set deleted_at = now() where id = pg_temp.client_id(81);
+
+set local role service_role;
+select lives_ok($$ select public.settle_due_sms() $$, 'settle runs over the largest updated_at');
+select results_eq(
+  $$ select status from public.reminders where id = pg_temp.rid(81) $$,
+  $$ values ('cancelled') $$,
+  'and cancels that row'
+);
+select results_eq(
+  $$ select id from public.claim_due_sms() union all select id from public.claim_due_sms() $$,
+  $$ values (pg_temp.rid(83)), (pg_temp.rid(82)) $$,
+  'the claims take the other account''s row and then the extreme one'
 );
 reset role;
 

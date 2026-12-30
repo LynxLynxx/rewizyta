@@ -7,7 +7,7 @@ import { createSendPendingSmsHandler } from './handler.ts';
 const url = 'https://api.example.com/functions/v1/send-pending-sms';
 const secret = 'test-jobs-secret';
 const phone = '+48601234567';
-const body = 'Zbliza sie termin przegladu.';
+const body = 'Your inspection is due soon.';
 
 const claimed = (n: number): ClaimedSms => ({ id: `id-${n}`, user_id: 'user', phone, body, sender: null });
 
