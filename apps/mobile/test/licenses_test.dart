@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,5 +23,17 @@ void main() {
     expect(namesOf('Copyright (c) 2025, ZETETIC LLC'), ['SQLCipher']);
     expect(namesOf('Copyright © 2017 IBM Corp.'), ['IBM Plex Sans', 'IBM Plex Mono']);
     expect(entries.expand((entry) => entry.names), contains('OpenSSL'));
+
+    // `OFL.txt` is CRLF under an LF name header: the licence page's own
+    // paragraph parser has to cope with both.
+    for (final start in ['Copyright (c) 2025, ZETETIC LLC', 'Copyright © 2017 IBM Corp.']) {
+      final entry = entries.singleWhere((entry) => entry.text.startsWith(start));
+      final paragraphs = [
+        for (final paragraph in LicenseEntryWithLineBreaks(entry.names, entry.text).paragraphs)
+          paragraph.text,
+      ];
+      expect(paragraphs.first, startsWith(start));
+      expect(paragraphs, everyElement(isNot(contains('\r'))));
+    }
   });
 }

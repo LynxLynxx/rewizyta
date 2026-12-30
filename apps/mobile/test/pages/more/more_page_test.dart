@@ -163,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Licence text'), findsOneWidget);
 
-    // System back: from the text to the list, then to Więcej.
+    // System back: from the text to the list, then to the `moreTitle` tab.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(router.state.uri.path, '/more/licenses');
