@@ -218,7 +218,7 @@ void main() {
 
   group('a booking ahead of this clock', () {
     final ahead = now.add(const Duration(hours: 1));
-    final justAfter = ahead.add(const Duration(microseconds: 1));
+    final justAfter = ahead.add(const Duration(milliseconds: 1));
 
     Appointment saved() =>
         verify(() => appointments.upsert(captureAny())).captured.single as Appointment;

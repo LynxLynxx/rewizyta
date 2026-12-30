@@ -201,7 +201,7 @@ void main() {
 
       await service.optimiseDay(day);
 
-      const tick = Duration(microseconds: 1);
+      const tick = Duration(milliseconds: 1);
       expect(upserted(), [
         ('B', 0, now.add(const Duration(hours: 2)).add(tick)),
         ('A', 1, now.add(const Duration(hours: 1)).add(tick)),
