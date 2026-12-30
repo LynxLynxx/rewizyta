@@ -44,8 +44,8 @@ class ClientFormCubit(
       emit(
         state.copyWith(serviceTypes: serviceTypes.map(ServiceTypeViewModel.fromDomain).toList()),
       );
-      // Later changes too: the first sync may bring or seed the catalogue
-      // while the form is open.
+      // Later changes too: the first sync may bring the catalogue while the
+      // form is open.
       subscribe(
         #serviceTypes,
         _catalogService.watchServiceTypes(),

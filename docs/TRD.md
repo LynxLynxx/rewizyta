@@ -327,11 +327,11 @@ it offers no switch for, made at start and again after a failed try.
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
   a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The sync seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` after every
-  pull, once its rows are stored, unless the account has a service type or
-  defaults, deleted ones included; a seeding that failed is retried with the
-  run); before the first pull, "Przywróć domyślne" says the data is still
+  rows with the same ids and overwrite them. The sync does not seed a new
+  account: the first-run screen does, by copying the picked trades or, when
+  skipped, the whole catalogue (`CatalogService.ensureDefaults`, which does
+  nothing once the account has a service type or defaults, deleted ones
+  included); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -445,7 +445,8 @@ entry, so rows the purge queued go out parents first.
   recomputed.
 - Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
   default copied again takes a v4 id, since its v5 id stays tombstoned, and
-  `ensureDefaults` counts it as a deleted default.
+  it counts as a deleted default: the gate does not send such an account to the
+  first-run screen, and `ensureDefaults` copies nothing.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
@@ -480,7 +481,7 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe) and whether that account
 never had a catalogue (`SyncStatus.needsOnboarding`, from
 `CatalogService.isUntouched`, set in the same status change and cleared by
-`CatalogService.copyDefaults`), so the router's
+`CatalogService.copyDefaults` and `ensureDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session

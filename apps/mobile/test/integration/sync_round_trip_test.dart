@@ -487,7 +487,9 @@ void main() {
       await a.signIn(uEmail, u);
       expect(await a.settle(), isEmpty, reason: 'A outbox after first sync');
       expect(a.sync.status.lastError, isNull);
-      // Seeded after the first pull and pushed.
+      // As the first-run screen does after the first pull, then pushed.
+      await a.catalog.ensureDefaults();
+      expect(await a.settle(), isEmpty, reason: 'A outbox after the catalogue');
       final types = await a.rows('service_types');
       expect(types, hasLength(ServiceTypeTemplate.values.length));
 
@@ -649,6 +651,8 @@ void main() {
     await scenario('8a', () async {
       await w.signIn(vEmail, v);
       expect(await w.settle(), isEmpty);
+      await w.catalog.ensureDefaults();
+      expect(await w.settle(), isEmpty, reason: 'W outbox after the catalogue');
       final pull = w.http.exchanges.firstWhere((e) => e.function == 'sync_pull');
       expect(pull.response.contains(u), isFalse, reason: 'U id in V pull: ${pull.response}');
       expect(pull.response.contains('Kowalski'), isFalse);
