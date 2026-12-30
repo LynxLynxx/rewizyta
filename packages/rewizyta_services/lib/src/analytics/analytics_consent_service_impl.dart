@@ -51,8 +51,8 @@ final class AnalyticsConsentServiceImpl(
     final generation = ++_generation;
     final answer = granted ? AnalyticsConsent.granted : AnalyticsConsent.refused;
     // A withdrawal switches the adapter off at once, even if the write then
-    // fails; a restart reads the old answer again. Not awaited before the write,
-    // so that answers are stored in the order they were given.
+    // fails; a restart or the next sign-in reads the old answer again. Not
+    // awaited before the write, so answers are stored in the order given.
     final off = granted ? null : _analytics.setEnabled(enabled: false);
     await _transaction.run(() async {
       if (_session.session?.userId != userId) {
