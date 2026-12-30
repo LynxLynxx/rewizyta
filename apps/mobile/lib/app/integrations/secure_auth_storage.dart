@@ -38,9 +38,9 @@ final class const SecureAuthStorage([final FlutterSecureStorage _storage = devic
   @override
   Future<bool> hasAccessToken() async => await accessToken() != null;
 
-  /// Null when the keystore can't be read (a key lost with a device restore,
-  /// a cipher error): the user signs in again rather than the app failing to
-  /// start, since supabase_flutter does not catch this read.
+  /// Null when the keystore can't be read (a cipher error), so the app still
+  /// starts, signed out: supabase_flutter does not catch this read. Nothing is
+  /// reset, so while the failure lasts, saving a new session throws too.
   @override
   Future<String?> accessToken() => _read(sessionKey);
 
