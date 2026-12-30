@@ -15,7 +15,7 @@ import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
-/// Pierwsze uruchomienie (`/onboarding`): business details and trades, then
+/// First run (`/onboarding`): business details and trades, then
 /// where the clients come from. Skipping takes all of the trades and opens the Today tab.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
