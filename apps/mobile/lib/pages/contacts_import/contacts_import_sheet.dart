@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/pop_if_current.dart';
 import 'package:rewizyta/pages/contacts_import/widgets/contacts_import_body.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -35,8 +36,7 @@ class _ContactsImportSheetViewState()
         SignalHandlerStateMixin<ContactsImportCubit, ContactsImported, ContactsImportSheetView> {
   @override
   void handleSignal(ContactsImported signal) {
-    // A sheet already closing must not pop the page under it.
-    if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop(signal.count);
+    context.popIfCurrent(signal.count);
   }
 
   @override

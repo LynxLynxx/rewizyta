@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/clients/client_form_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
@@ -81,6 +82,41 @@ void main() {
       expect(find.text(toast), findsOneWidget);
     });
   }
+
+  testWidgets('a save ending while the page closes leaves the one under it', (tester) async {
+    final signals = StreamController<ClientFormSaved>.broadcast();
+    addTearDown(signals.close);
+    when(() => cubit.state).thenReturn(const ClientFormState());
+    when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (context, state) => const Scaffold()),
+        GoRoute(
+          path: '/under',
+          builder: (context, state) => const Scaffold(body: Text('under')),
+        ),
+        GoRoute(path: '/page', builder: (context, state) => subject()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    unawaited(router.push('/under'));
+    await tester.pumpAndSettle();
+    final popped = router.push<String>('/page');
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(ClientFormView), findsOneWidget);
+    signals.add(const ClientFormSaved(id: '1', created: true));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ClientFormView), findsNothing);
+    expect(find.text('under'), findsOneWidget);
+    expect(await popped, isNull);
+    expect(find.text(tester.element(find.text('under')).l10n.clientAdded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('an edit shows the loaded fields and saves through the cubit', (tester) async {
     when(() => cubit.state).thenReturn(

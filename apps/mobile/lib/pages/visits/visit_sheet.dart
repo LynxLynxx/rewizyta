@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/pop_if_current.dart';
 import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/visits/widgets/visit_form.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -60,9 +61,9 @@ class _VisitSheetViewState()
     switch (signal) {
       case VisitFormSignal.saved:
         ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.visitSaved);
-        Navigator.of(context).pop();
+        context.popIfCurrent();
       case VisitFormSignal.deleted:
-        Navigator.of(context).pop(true);
+        context.popIfCurrent(true);
     }
   }
 
