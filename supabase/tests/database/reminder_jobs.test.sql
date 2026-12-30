@@ -33,7 +33,7 @@ select results_eq(
 
 -- S135
 select is(
-  (select count(*)::int
+  (select array[count(*) filter (where t.local::date = d.day and t.local::time < time '08:00'), count(*)]
    from cron.job j
    cross join lateral unnest(string_to_array(split_part(j.schedule, ' ', 2), ',')) h(hour)
    cross join unnest(array['2027-01-15', '2027-03-28', '2027-07-15', '2027-10-31']::date[]) d(day)
@@ -41,8 +41,8 @@ select is(
      select (d.day + make_time(h.hour::int, split_part(j.schedule, ' ', 1)::int, 0)) at time zone 'UTC'
        at time zone 'Europe/Warsaw' as local
    ) t
-   where j.jobname = 'send-due-reminders' and t.local::date = d.day and t.local::time < time '08:00'),
-  8,
+   where j.jobname = 'send-due-reminders'),
+  array[8, 8]::bigint[],
   'both hours fall between midnight and 08:00 in Warsaw, winter, summer and both clock changes'
 );
 
