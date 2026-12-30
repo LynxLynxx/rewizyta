@@ -138,6 +138,11 @@ void main() {
     expect(sentEvent['userPropertiesSetOnce'], isNull);
     final properties = sentEvent['properties']! as Map;
     expect(properties.keys.toSet(), {..._allowed, 'count'});
+    // Nothing else of the event names the installation or the phone, under any key.
+    final whole = jsonEncode(sentEvent, toEncodable: (value) => '$value');
+    for (final value in ['installation-1', 'session-1', 'device-1', 'pl-PL', 'Europe/Warsaw']) {
+      expect(whole, isNot(contains(value)));
+    }
     expect(
       calls.map((call) => call.method),
       isNot(anyOf(contains('identify'), contains('reset'), contains('disable'))),
