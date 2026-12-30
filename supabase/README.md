@@ -6,7 +6,7 @@ The backend. Everything a self-hoster needs is in this folder:
 |---|---|
 | `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders; its schedule is not set up yet), `send-pending-sms` (which sends the due ones; not scheduled yet either), `sms-webhook` (which SMSAPI calls with delivery reports), and `export-account`, `delete-account` and `redeem-promo` (which pays out a waitlist promo code), which the app calls with the user's session. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders), `send-pending-sms` (which sends the due ones; ["Reminder jobs"](#reminder-jobs) starts both), `sms-webhook` (which SMSAPI calls with delivery reports), and `export-account`, `delete-account` and `redeem-promo` (which pays out a waitlist promo code), which the app calls with the user's session. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -73,6 +73,32 @@ from pg_roles where rolname = 'postgres'` (the audit privilege is also checked
 before the first account deletion, below), and read failed runs with
 `select status, return_message, start_time from cron.job_run_details where jobid =
 (select jobid from cron.job where jobname = 'purge-deleted') order by start_time desc limit 5`.
+
+## Reminder jobs
+
+`pg_cron` starts `send-due-reminders` (01:10 and 04:10 UTC) and `send-pending-sms`
+(every 5 minutes); `check-reminder-jobs` reads the answers at 08:30 UTC
+(`docs/TRD.md`, "SMS on the server"). They stay idle until Vault holds both
+entries: the functions' base address without a slash at the end, and the value of
+the function secret `REMINDER_JOBS_SECRET`. Run in the SQL editor or `psql`,
+never in a committed file:
+
+```sql
+select vault.create_secret('https://<ref>.supabase.co/functions/v1', 'reminder_jobs_url');
+select vault.create_secret('<secret>', 'reminder_jobs_secret');
+-- Change one:
+select vault.update_secret(id, '<new value>') from vault.secrets where name = 'reminder_jobs_secret';
+-- Stop the jobs (remove both; with one left the check fails):
+delete from vault.secrets where name in ('reminder_jobs_url', 'reminder_jobs_secret');
+-- Failed checks, the last 30 days:
+select d.start_time, d.return_message from cron.job_run_details d join cron.job j using (jobid)
+ where j.jobname = 'check-reminder-jobs' and d.status = 'failed' order by d.start_time desc;
+-- Start a job by hand (a reminder can go out until 20:00 local time):
+select public.call_reminder_job('send-due-reminders');
+select public.call_reminder_job('send-pending-sms');
+```
+
+pg_net keeps the answers for 6 hours in `net._http_response`.
 
 ## Changing the schema
 
@@ -316,10 +342,10 @@ What the migrations need from the image (`supabase/postgres`, which Compose runs
 
 | Needs | Used for | Where it comes from |
 |---|---|---|
-| `pg_cron` | jobs `waitlist-purge` (02:30 UTC) and `purge-deleted` (03:00 UTC), both plain SQL | the image preloads it; the migration runs `create extension if not exists` |
+| `pg_cron` | jobs `waitlist-purge` (02:30 UTC), `purge-deleted` (03:00 UTC) and the four [reminder jobs](#reminder-jobs) | the image preloads it; the migration runs `create extension if not exists` |
 | `supabase_vault` | per-user data keys: `vault.create_secret`, `vault.decrypted_secrets`, `pii_encrypt`/`pii_decrypt` and their `_for` variants | preloaded too. Its root key is in the `db-config` Docker volume, `/etc/postgresql-custom/pgsodium_root.key` |
 | `pgcrypto` in the `extensions` schema | `extensions.gen_random_bytes`, `hmac`, `pgp_sym_encrypt` | the Supabase images put it there |
-| `pg_net` | nothing yet; the reminder job (M6) will call a function over HTTP | preloaded too |
+| `pg_net` | the [reminder jobs](#reminder-jobs) call their functions over HTTP | preloaded too; the migration runs `create extension if not exists` |
 | roles `anon`, `authenticated`, `service_role`, `postgres` | grants, RLS policies, the cron jobs | the image |
 
 The image's `shared_preload_libraries` lists `pg_cron`, `pg_net` and
@@ -328,7 +354,7 @@ push (`docker compose exec db psql -U postgres`):
 
 ```sql
 select extname, extnamespace::regnamespace from pg_extension
- where extname in ('pg_cron', 'supabase_vault', 'pgcrypto');     -- three rows, pgcrypto in extensions
+ where extname in ('pg_cron', 'pg_net', 'supabase_vault', 'pgcrypto');  -- four rows, pgcrypto in extensions
 
 select rolbypassrls                                                          as bypass_rls,
        has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')   as audit,
@@ -386,6 +412,10 @@ curl -si -X POST https://api.example.com/functions/v1/export-account \
 log, so it is for local use only; there is no `PUSH_PROVIDER` yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
 volume keeps it), so the server needs outbound internet.
 
+For the [reminder jobs](#reminder-jobs), `reminder_jobs_url` is the public
+address, `https://api.example.com/functions/v1`; the database container must be
+able to reach it.
+
 **The app**
 
 Build with a git-ignored `.env.<name>` (`.env.example` lists the keys):
@@ -413,12 +443,12 @@ PostHog key empty, or run your own PostHog.
   copy the functions **before** the new app build ships: phones run old builds, so
   migrations are expand-only (hard rule 12). The stack itself: `update.sh`; Supabase
   publishes snapshots about monthly.
-- **Cron.** After the first night, read both jobs:
+- **Cron.** After the first night, read their runs:
 
   ```sql
-  select j.jobname, d.status, d.return_message, d.start_time
+  select distinct on (j.jobname) j.jobname, d.status, d.return_message, d.start_time
     from cron.job_run_details d join cron.job j using (jobid)
-   order by d.start_time desc limit 10;
+   order by j.jobname, d.start_time desc;
   ```
 
 - **Deleting an account on request** (below) is the same function through Docker:
