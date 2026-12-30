@@ -92,7 +92,6 @@ void main() {
     equipment = MockEquipmentRepository();
     serviceTypes = MockServiceTypesRepository();
     catalog = MockCatalogService();
-    when(catalog.ensureDefaults).thenAnswer((_) async {});
     when(catalog.isUntouched).thenAnswer((_) async => false);
     when(() => catalog.recordPurged(any())).thenAnswer((_) async {});
     when(() => catalog.recreateServiceTypes(any())).thenAnswer((_) async {});
@@ -166,61 +165,17 @@ void main() {
       expect(service.status, const SyncStatus(restoredUserId: 'user-1'));
     });
 
-    test("every pull seeds a new account's catalogue once its rows are stored", () async {
+    test('a first pull without a catalogue copies nothing: the first-run screen does', () async {
       session.session = user;
-      final cursorsWhenSeeding = <String?>[];
-      final seededInTransaction = <bool>[];
-      when(catalog.ensureDefaults).thenAnswer((_) async {
-        cursorsWhenSeeding.add(syncState.values[SyncStateKey.lastPulledAt]);
-        seededInTransaction.add(transaction.isRunning);
-      });
-
-      await service.sync();
-      await service.sync();
-
-      // ensureDefaults returns at once while any service type exists.
-      verify(catalog.ensureDefaults).called(2);
-      expect(cursorsWhenSeeding, everyElement(isNotNull));
-      expect(seededInTransaction, [false, false]);
-    });
-
-    test('a seeding that fails after the first pull committed keeps the cursor and the restore, '
-        'shows a local fault and seeds again on the retry', () {
-      fakeAsync((async) {
-        session.session = user;
-        var seeds = 0;
-        when(catalog.ensureDefaults).thenAnswer((_) async {
-          if (seeds++ == 0) throw StateError('disk full');
-        });
-
-        unawaited(service.sync());
-        async.flushMicrotasks();
-
-        expect(syncState.values[SyncStateKey.lastPulledAt], '2026-12-03T10:00:00.000123Z');
-        expect(service.isRestored, isTrue);
-        expect(service.status.lastError, SyncFailure.local);
-        verify(
-          () => reporting.recordError(any(that: isA<StateError>()), any(), reason: 'sync'),
-        ).called(1);
-
-        async.elapse(firstRetry);
-
-        expect(seeds, 2);
-        verify(() => api.pull(serverNow)).called(1);
-        expect(service.status.lastError, isNull);
-      });
-    });
-
-    test('a sign-out during the first pull seeds nothing', () async {
-      session.session = user;
-      when(() => repository.applyPulled(any())).thenAnswer((_) async {
-        session.session = null;
-        return nothingApplied;
-      });
+      when(catalog.isUntouched).thenAnswer((_) async => true);
 
       await service.sync();
 
+      // The service types stay as pulled (none) and nothing is queued.
       verifyNever(catalog.ensureDefaults);
+      verifyNever(() => catalog.copyDefaults(any()));
+      expect(service.status.needsOnboarding, isTrue);
+      expect(service.status.lastError, isNull);
     });
 
     test('the next pull asks for what changed since the stored server time', () async {

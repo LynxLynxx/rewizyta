@@ -70,7 +70,7 @@
                                                     │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
-                                                    │   08:00  send-due-reminders  (materialise)  │
+                                                    │   daily  send-due-reminders  (materialise)  │
                                                     │   */5min send-pending-sms    (send)         │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
@@ -326,12 +326,12 @@ it offers no switch for, made at start and again after a failed try.
   two phones that seed one account or tick the same item write the same rows
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
-  a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The sync seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` after every
-  pull, once its rows are stored, unless the account has a service type or
-  defaults, deleted ones included; a seeding that failed is retried with the
-  run); before the first pull, "Przywróć domyślne" says the data is still
+  before it the phone does not know what the account holds, so a copy could add
+  trades the account never picked. The sync does not seed a new
+  account: the first-run screen does, by copying the picked trades or, when
+  skipped, the whole catalogue (`CatalogService.ensureDefaults`, which does
+  nothing once the account has a service type or defaults, deleted ones
+  included); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -445,7 +445,8 @@ entry, so rows the purge queued go out parents first.
   recomputed.
 - Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
   default copied again takes a v4 id, since its v5 id stays tombstoned, and
-  `ensureDefaults` counts it as a deleted default.
+  it counts as a deleted default: the gate does not send such an account to the
+  first-run screen, and `ensureDefaults` copies nothing.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
@@ -480,7 +481,7 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe) and whether that account
 never had a catalogue (`SyncStatus.needsOnboarding`, from
 `CatalogService.isUntouched`, set in the same status change and cleared by
-`CatalogService.copyDefaults`), so the router's
+`CatalogService.copyDefaults` and `ensureDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session
@@ -515,18 +516,57 @@ already carries the timestamps that would need.
 
 ## SMS on the server
 
-1. **Materialise.** `send-due-reminders` runs daily at 08:00 Europe/Warsaw
-   (`pg_cron` → HTTP). For every user and every configured offset (default 30 and 7
-   days) it finds `equipment` where `next_due_at - offset = today` and the client
-   has a phone, renders the user's template with the client's data (`{usluga}`
-   through `serviceTypeName` in `_shared/catalog/`), and inserts
-   a `reminders` row (`kind = 'due'`, `status = 'pending'`). A unique index on
-   `(equipment_id, due_on, offset_days)` makes the job idempotent.
-2. **Send.** `send-pending-sms` runs every 5 minutes and sends every `pending`
-   reminder with `send_at <= now()` through the gateway adapter, then stores
-   `provider_message_id`, `sent_at` and `status = 'sent'` (or `failed` with the
-   error). Manual messages written by the app (`kind = 'manual'`) go through the
-   same path, so the phone never talks to the gateway.
+1. **Materialise.** `send-due-reminders` runs once a day (`pg_cron` → HTTP `POST`
+   with `Authorization: Bearer <REMINDER_JOBS_SECRET>`). It may run at any time
+   between local midnight and 08:00, because `send_at` holds the hour. For each
+   account with reminders on and a business name and phone:
+   - Today is the run's time in `profiles.timezone`.
+   - A service is due when `equipment.next_due_at` minus one of
+     `profiles.reminder_offsets_days` (default 30 and 7) is today. A missed day is
+     not made up. Equipment without a `next_due_at` gets none; an archived service
+     type still counts.
+   - One reminder per client, due date and offset: services with the same due
+     date share one SMS, and `equipment_id` is set only when there is one piece
+     of equipment.
+   - None for a soft-deleted client or equipment, a client without a phone, or a
+     client with an open booking (status `planned`, not deleted, starting at or
+     after local midnight today, however far ahead).
+   - The row is `kind = 'due'`, `status = 'pending'`, `send_at` 08:00 of that
+     local day. A unique index on `(client_id, due_on, offset_days)` makes the job
+     idempotent, cancelled and deleted rows included.
+   - The text is the account's template with the five placeholders filled as on
+     the phone (`{usluga}` through `serviceTypeName` in `_shared/catalog/`, each
+     name once), then turned into plain letters (no Polish diacritics, typographic
+     dashes or quotes), so it stays in the 160-character alphabet
+     (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+
+   Accounts are handled one by one: one that fails is logged by its id and
+   counted, and the rest go on.
+2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) is to run
+   every 5 minutes. Only `due` reminders are sent for now; manual messages written
+   by the app (`kind = 'manual'`) will take the same path, so the phone never
+   talks to the gateway.
+   - A run first settles the queue (`settle_due_sms()`): a pending reminder that
+     no longer applies becomes `cancelled` (client soft-deleted, reminders
+     switched off, an open booking from local midnight of the reminder's day, or
+     no live equipment of the client due on its `due_on`), and one more than 12
+     hours past `send_at` becomes `failed` with `expired`. `send_at` is 08:00
+     local, so nothing goes out at night and a retry stays inside the gateway's
+     24-hour duplicate check.
+   - It then claims and sends one by one (`claim_due_sms()`, `for update skip
+     locked`, oldest `updated_at` first). The claim marks the row `sent` with
+     `sent_at` before the gateway is called, so a run that is cut off never sends
+     it again; a `sent` row can no longer be cancelled from the phone. A row that
+     cannot be decrypted becomes `failed` with `unreadable`, and the claim goes
+     on to the next.
+   - The gateway's id is stored as `provider_message_id`; "already sent" leaves
+     the row `sent` without one; a refusal of the message makes it `failed` with
+     the gateway's text; a retryable error puts it back to `pending` after the
+     loop; any other error leaves it `sent` and ends the run with a 500.
+   - A run sends up to 200 messages, claims nothing after 100 seconds and stops
+     after three retryable errors in a row.
+   - Every status change by the server gives a later `updated_at`, so the phone
+     pulls it.
 3. **Delivery.** `sms-webhook` receives delivery reports and updates `status` to
    `delivered` or `failed`. The app pulls these rows like any other and shows
    them in the client's history.
@@ -536,9 +576,12 @@ already carries the timestamps that would need.
    decrements. Otherwise the job skips the user, and the app shows the pass
    expiry and the balance well before either runs out. See "Billing".
 
-The gateway adapter is a TypeScript interface (`send({to, body, from?}) →
-providerMessageId`, `functions/_shared/sms/`) with an SMSAPI implementation and
-a `console` stub used locally and in tests; a failure says whether a retry may
+The gateway adapter is a TypeScript interface (`send({to, body, from?,
+reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
+implementation and a `console` stub used locally and in tests. `reference` is the
+reminder's id: the vendor refuses a second message with it (`alreadySent`; SMSAPI
+`idx` + `check_idx`, for 24 hours) and returns it in its delivery report. A failure
+says whether a retry may
 succeed (network, rate limit, the vendor's own fault, or our account at the
 vendor: token, credit), so an empty balance leaves reminders pending rather than
 failed. A timeout or an accepted reply without a readable id is final, because
@@ -682,9 +725,30 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding; `redeem-promo` (service role) checks the code is unused, sets
-   `redeemed_at` / `redeemed_by` and grants the reward on `profiles`
-   (`sms_balance` credit or days on `paid_until`). One code, one account.
+   onboarding (the step is not built yet). The app sends `POST {"code": "<as
+   typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
+   function checks the caller itself and takes the user id from the token).
+   Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
+   and `L` read as `0` and `1`. `redeem_promo()` (service role,
+   `BACKEND_SCHEMA.md`) sets `redeemed_at` / `redeemed_by` and moves
+   `profiles.paid_until` to the later of its value and today + 90 days, today
+   being the date in `Europe/Warsaw`. One code, one account; one account, one
+   code (`promo_redemptions`). A repeat by the same account
+   succeeds while the code's row exists, so a lost answer is retried.
+
+   | Case | Status | Body |
+   |---|---|---|
+   | redeemed, or repeated by the same account | 200 | `{"status": "redeemed", "paid_until": "YYYY-MM-DD"}` |
+   | no such code, or not the shape of a code | 404 | `{"error": "unknown_code"}` |
+   | used by someone else | 409 | `{"error": "code_used"}` |
+   | the account has used another code | 409 | `{"error": "account_redeemed"}` |
+   | more than 10 tries in an hour | 429 | `{"error": "rate_limited"}` |
+   | not JSON, or `code` is not a string | 400 | `{"error": "invalid_request"}` |
+   | no signed-in user | 401 | `{"error": "unauthorized"}` |
+   | not `POST` | 405 | `{"error": "method_not_allowed"}` |
+   | anything else | 500 | `{"error": "server_error"}` |
+
+   The code reaches no log.
 
 Abuse controls on the public functions, all without a CAPTCHA or a third-party
 script: the decoy field (a filled one gets a fake success and nothing is
@@ -746,6 +810,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
 - The app saves the ZIP through the system share sheet.
+- On the phone, `AccountApi` (`SupabaseAccountApi` in
+  `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
+  calls both functions, each with a 60-second limit. A failure is an
+  `AccountFailedException` that carries only its reason, never the answer.
+- The ZIP is the server's copy, so `AccountService.fetchExport` sends the
+  unsent changes first. When some stay unsent it throws
+  `UnsentChangesException` with their count and fetches nothing, unless the
+  caller asks to export without them.
 
 **Deletion** (`delete-account`):
 
@@ -957,18 +1029,17 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml`, started by hand from `main`, after approval on the `production` GitHub environment | `.env.production`; a release reads Infisical |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
 linear history, no force-push. Every merge is deployable and lands on staging by
-itself. A release is an annotated `vX.Y.Z` tag on `main`. The app is released
-through Codemagic and fastlane (Android first, started by hand from `main`),
-which a separate ticket sets up; `check-android-release.yml` only builds the
-release bundle on pull requests, with a throwaway key and no secrets. There is
-no `develop` branch and no release branch: one person does not need a release
-train, and the app-store review is already a gate. A hotfix is a normal PR plus
-a new patch tag.
+itself. A release starts by hand from `main`: backend, website, app. The app is released
+through Codemagic and fastlane (Android first, see "Releasing the app");
+`check-android-release.yml` only builds the release bundle on pull requests, with
+a throwaway key and no secrets. There is no `develop` branch and no release
+branch: one person does not need a release train, and the app-store review is
+already a gate. A hotfix is a normal PR plus a new release.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -982,14 +1053,78 @@ mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 so the hosted project never appears in the public repo); the keepalive job reads
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
 unprotected `production-keepalive` environment (a scheduled run from `main`
-can't pass the `production` reviewer and tag rules; both values ship in the
+meets the `production` branch rule but can't pass its reviewer; both values ship in the
 site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
 set once per project with `supabase secrets set --project-ref`. The app's keys
 are in git-ignored `.env*` files and end up inside the binary, so anything that
-must stay private belongs behind an edge function, never in `.env`. There is no
-hosted secrets manager: Doppler was considered and rejected (US-only hosting,
-and a self-hoster would need a fourth account); if a team ever needs one,
-sops + age in the repo or self-hostable Infisical keep the EU stance.
+must stay private belongs behind an edge function, never in `.env`. The release
+keys of the app are in Infisical (EU cloud), the deploy secrets stay in the
+GitHub environments, and `.env` files are for development. A self-hoster needs no
+Infisical account: a build takes its values from `--dart-define-from-file`.
+
+### Releasing the app
+
+The owner starts the `android-release` workflow (`codemagic.yaml`) in Codemagic,
+on `main`, with two inputs: `version` (`MAJOR.MINOR.PATCH`) and `upload_to_play`
+(off by default). The version code is Codemagic's project build number. The
+signed app bundle is the build's only artifact. With `upload_to_play` on, the
+`release` lane in `apps/mobile/android/fastlane` also uploads it to Play's
+`internal` track; listing texts and images are not touched, and a version moves
+to another track by hand in Play Console. The first version has to be uploaded
+by hand: build with `upload_to_play` off and upload the artifact in Play Console.
+
+If Play refuses a completed release for an app that was never published, set
+`SUPPLY_RELEASE_STATUS` to `draft` in Infisical; fastlane reads it. This has not
+been tried.
+
+**Codemagic setup.** The application has one variable group, `infisical`, with
+three variables marked Secret: `INFISICAL_CLIENT_ID`,
+`INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID`. No webhook: Codemagic
+starts builds on push or pull request only through one, and the workflow has no
+`triggering` section. Check in the GitHub repository under Settings > Webhooks
+that none points at Codemagic: enabling a trigger in Codemagic's app settings can
+add one by itself. The workflow's `main` check guards against a mistake, since
+Codemagic reads `codemagic.yaml` from the branch it builds: give access to the
+Codemagic application only to people who may hold the release keys.
+
+**Infisical.** The secrets live in the `prod` environment, root folder, of an EU
+project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
+(Universal Auth) that can only read them.
+
+| Secret | What |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the upload keystore, base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | its password |
+| `ANDROID_KEY_ALIAS` | the upload key's alias |
+| `ANDROID_KEY_PASSWORD` | the key's password; the same as the keystore's for PKCS12 |
+| `SUPABASE_URL` | production |
+| `SUPABASE_PUBLISHABLE_KEY` | production |
+| `POSTHOG_API_KEY` | required: a release is not built without error reports |
+| `SUPPLY_JSON_KEY_DATA` | Play service account key (JSON); only the upload needs it |
+| `SUPPLY_RELEASE_STATUS` | optional, see above |
+
+**On a laptop.** The same lane, after `flutter pub get`, `melos run gen` and
+`melos run l10n`:
+
+```bash
+cd apps/mobile/android
+export BUNDLE_PATH="$HOME/.gem/rewizyta"   # outside the repo: the secrets scan reads ignored folders
+bundle install
+infisical login --domain=https://eu.infisical.com
+infisical secrets-manager run --domain=https://eu.infisical.com --projectId=<project-id> \
+  --env=prod --expand=false --log-level=info -- \
+  bundle exec fastlane android build version_name:1.0.0 version_code:1
+```
+
+The lane writes `release.keystore` and `key.properties`, checks the bundle's
+certificate and deletes both files. It refuses to start if either exists. A
+version code sent to Play must be higher than any uploaded before. Codemagic
+uses its own build number, so a laptop upload must not overtake it.
+
+**On a new laptop** there is nothing to copy. Install Flutter 3.50.0, the Android
+SDK, Java 21, Ruby with bundler and the Infisical CLI 0.46.4, then log in.
+Flutter builds with the JDK that `flutter doctor -v` shows, not with `JAVA_HOME`;
+it must be 21.
 
 **Expand, then contract.** Phones are offline-first and may run a build from a
 month ago when a migration lands. Every migration therefore keeps the previous
@@ -1023,6 +1158,8 @@ Every hosted dependency, with the EU option chosen and the reason:
 | Static hosting / CDN | Cloudflare Workers static assets | US, but serves static files only: the forms post straight to Supabase, so form data never reaches it. It still sees request metadata (IP address, user agent) in its logs, as any host does; the privacy notice names it. Free with no traffic cap. Bunny.net (SI, about $1/month) is the fully-EU fallback; any static host works |
 | DNS / domain | Cloudflare, `rsapps.org` zone | US; DNS only. The domain was already there |
 | Source hosting and CI | GitHub Actions | US, but holds code only, no user data |
+| Release builds of the app | Codemagic | holds the code and, during a build, the release keys; no user data reaches it |
+| Release secrets | Infisical EU cloud | EU region, and self-hostable; holds release keys only, no user data |
 
 Rule for new dependencies: an EU region or an EU company, or self-hostable in
 the EU behind an adapter. If none applies, nothing people enter may reach it
@@ -1071,7 +1208,7 @@ year-long cache for the fonts. `.github/workflows/deploy-website.yml` builds
 with `FUNCTIONS_URL` derived from the environment's `SUPABASE_PROJECT_REF` and
 deploys on the backend's triggers: staging (`staging.rewizyta.rsapps.org`,
 `X-Robots-Tag: noindex`) on every merge touching `apps/website/`, production
-(`rewizyta.rsapps.org`) on a `v*` tag after approval. So each site always
+(`rewizyta.rsapps.org`) started by hand from `main`, after the backend and before the app, with approval. So each site always
 talks to its own backend, whose `WAITLIST_SITE_URL` must be that site's origin.
 
 ## Client portal
@@ -1240,3 +1377,5 @@ that the portal shows a card on the technician's instruction.
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
 | 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
+| 2026-12-30 | Production releases of the backend and the website start by hand (Run workflow) from `main`, not from a `v*` tag; order: backend, website, app | Only merged and checked code can reach production; the owner's approval on the `production` environment stays. |
+| 2026-12-30 | The app's release keys are in Infisical (EU cloud); deploy secrets stay in the GitHub environments, `.env` files are for development. Replaces "No hosted secrets manager" of 2026-09-28 for the app release | Codemagic and a laptop read the same keys, nothing is copied between machines, and Codemagic holds only a read-only login. EU region and self-hostable; a self-hoster does not need it. |

@@ -6,7 +6,7 @@ The backend. Everything a self-hoster needs is in this folder:
 |---|---|
 | `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders; its schedule is not set up yet), `send-pending-sms` (which sends the due ones; not scheduled yet either), and `export-account`, `delete-account` and `redeem-promo` (which pays out a waitlist promo code), which the app calls with the user's session. Later: `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -114,7 +114,7 @@ migrations with it.
 | Target | Project | Deployed by |
 |---|---|---|
 | staging | free tier, EU region | `.github/workflows/deploy-supabase.yml` on every merge to `main` that touches this folder |
-| production | free tier, EU region, for now; Pro or [self-hosted](#self-hosting-docker-compose-on-hetzner) before reminders ship (a paused project stops them) | the same workflow on a `v*` tag, after approval on the `production` GitHub environment |
+| production | free tier, EU region, for now; Pro or [self-hosted](#self-hosting-docker-compose-on-hetzner) before reminders ship (a paused project stops them) | the same workflow, started by hand from `main`, after approval on the `production` GitHub environment; a release goes backend, website, app |
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and
@@ -144,9 +144,9 @@ checks the caller's secret, and does not start without
 CI applies every migration to a fresh database on each pull request, so a
 migration that does not apply cannot reach `main`.
 
-`export-account` and `delete-account` keep `verify_jwt = true`. The gateway
-also passes the legacy anon and service-role JWTs and a bare `apikey`, so both
-functions check that the caller is a signed-in user (`functions/_shared/auth.ts`).
+`export-account`, `delete-account` and `redeem-promo` keep `verify_jwt = true`.
+The gateway also passes the legacy anon and service-role JWTs and a bare
+`apikey`, so each of them checks that the caller is a signed-in user (`functions/_shared/auth.ts`).
 
 ## Sending the launch mail
 
@@ -216,8 +216,8 @@ and use this section for what is specific to Rewizyta.
   override (`sh run.sh config add caddy`; Let's Encrypt certificates).
 - An SMTP account for Auth mail. Nothing else is required: PostHog and
   push keys stay empty (no-op adapters). Waitlist mail needs a Brevo API key, only
-  if you run the waitlist. An SMS gateway account comes with M6; no function reads
-  one yet.
+  if you run the waitlist. An SMS gateway account is needed only to send real
+  SMS (`send-pending-sms`).
 
 **The stack**
 
@@ -242,7 +242,7 @@ and use this section for what is specific to Rewizyta.
    | `API_EXTERNAL_URL` | `https://api.example.com/auth/v1` |
    | `SITE_URL` | the website's origin, `https://example.com`; the base of links in auth mail |
    | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME` | your SMTP account (the default is a fake mail server) |
-   | `FUNCTIONS_VERIFY_JWT` | `false`. One switch for every function; `config.toml`'s per-function `verify_jwt` is not read here. `export-account` and `delete-account` check the caller themselves |
+   | `FUNCTIONS_VERIFY_JWT` | `false`. One switch for every function; `config.toml`'s per-function `verify_jwt` is not read here. `export-account`, `delete-account` and `redeem-promo` check the caller themselves |
 
 3. The compose file passes only some of GoTrue's settings. Add the rest to
    `environment:` of the `auth` service in `docker-compose.yml` (`update.sh`
@@ -356,12 +356,14 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 
 | Function | Reads |
 |---|---|
-| `export-account`, `delete-account` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
+| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`); without them it does not start. Each `POST` sends what is due now, up to 200 messages |
+| `export-account`, `delete-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
 
-With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so the account
+With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so these three
 functions' own check is the only guard. Before exposing the stack, call one with
 the publishable key as the bearer; it must answer 401 `unauthorized`, never run:
 
@@ -372,9 +374,8 @@ curl -si -X POST https://api.example.com/functions/v1/export-account \
 
 `EMAIL_PROVIDER=console` prints each mail to the functions log
 (`docker compose logs -f functions`), so you can start without a mail vendor.
-`SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`) is read
-by the reminder functions, which do not exist yet; there is no `PUSH_PROVIDER`
-yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
+`SMS_PROVIDER=console` prints each SMS, number and text included, to the same
+log, so it is for local use only; there is no `PUSH_PROVIDER` yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
 volume keeps it), so the server needs outbound internet.
 
 **The app**
@@ -417,7 +418,7 @@ PostHog key empty, or run your own PostHog.
 
 **Not checked.** The Envoy gateway (Compose's default) on `/functions/v1/` without
 an `apikey` (the waitlist site sends none; the Kong config passes it);
-`auth.getClaims` in the two account functions against self-hosted Auth (the `curl`
+`auth.getClaims` in those three functions against self-hosted Auth (the `curl`
 above, and a real sign-in, are the test); the
 extensions, roles and grants above on the self-hosted image; GoTrue fetching the
 templates from the `templates` service (send yourself a sign-up code to see).

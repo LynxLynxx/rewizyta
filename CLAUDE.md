@@ -190,7 +190,7 @@ format → analyze matters; `melos run check` does it right.
   (`melos run layering` checks it). A
   change to a synced row gets an `updated_at` later than the row's own, even
   when the phone's clock is behind, because `sync_push` applies only a strictly
-  newer one (`due_date_updater.dart` shows the pattern). Interfaces are `abstract interface class X`, implementations
+  newer one (`stamp_after.dart` shows the pattern). Interfaces are `abstract interface class X`, implementations
   `final class XImpl implements X` in the same folder; barrels export both
   (the DI container needs the impl).
 - **DI is manual get_it** behind `DependencyProvider`; the one container is
@@ -244,6 +244,7 @@ format → analyze matters; `melos run check` does it right.
   `const` constructors and literals everywhere; no `Widget _buildX()`
   methods. See `docs/plan/2026-12-08-refactor-pages-rebuild-scope-plan.md`
   for the refactor that brings the existing pages here.
+- **Gaps:** equal gaps in a `Column` or `Row` use `spacing`, not `SizedBox` children.
 - **go_router** with typed routes (`go_router_builder`), the Bodyspace /
   Catalyst Voices layout under `apps/mobile/lib/router/`: one
   `routes/routing/<feature>_route.dart` per feature (its `GoRouteData` classes),
@@ -324,7 +325,7 @@ format → analyze matters; `melos run check` does it right.
   cost money (`waitlist-signup`). Token-only endpoints (`waitlist-confirm`,
   `waitlist-unsubscribe`) have none: the tokens are unguessable, and an
   opt-out from a mail provider must never be throttled. Functions a user calls
-  with their own session (`export-account`, `delete-account`) keep
+  with their own session (`export-account`, `delete-account`, `redeem-promo`) keep
   `verify_jwt = true` and still verify the caller themselves with
   `signedInUser` from `_shared/auth.ts` (`getClaims`, then role, `sub` and
   `is_anonymous`), taking the user id only from that token: the gateway also
@@ -346,11 +347,14 @@ format → analyze matters; `melos run check` does it right.
   repo root), **staging** (hosted, free tier, deployed by
   `.github/workflows/deploy-supabase.yml` on every merge to `main` that touches
   `supabase/`) and **production** (hosted, free tier until reminders ship, deployed by the same
-  workflow on a `v*` tag after approval on the `production` GitHub environment).
+  workflow, started by hand from `main`, after approval on the `production` GitHub environment).
+  A release goes backend, website, app.
   The access token, project ref and database password live as secrets on the
   GitHub environments; function secrets are set per project by hand. The app
   picks its backend with `.env`, `.env.staging` or `.env.production`, all
   git-ignored. See `docs/TRD.md`, "Environments and deployment".
+  The app is released by starting `codemagic.yaml`'s workflow by hand from
+  `main`; its fastlane lanes take the release keys from Infisical (EU).
 
 ## Claude Code setup (.claude/)
 
@@ -425,12 +429,13 @@ comment that names the limit.
   per-user column encryption (Vault, plus SQLCipher on the phone) and a
   security audit before launch (M10) are in the MVP; billing stays V1.
 - Trunk-based git: `main` is the only long-lived branch, protected by a ruleset
-  (PR required, five CI checks, squash-only, linear history). Releases are `v*`
-  tags on `main`; no `develop` or `release/*` branches. Hotfixes are ordinary PRs.
-- Secrets stay in git-ignored `.env` files, GitHub environment secrets and
-  Supabase function secrets. No hosted secrets manager: Doppler was considered
-  and rejected (US-only hosting, a fourth account for self-hosters); sops + age
-  or Infisical are the EU-compatible options if a team ever needs one.
+  (PR required, five CI checks, squash-only, linear history). Releases start by
+  hand from `main` (backend, website, app); no `develop` or `release/*`
+  branches. Hotfixes are ordinary PRs.
+- Secrets: the app's release keys are in Infisical (EU cloud, 2026-12-30); deploy
+  secrets stay in GitHub environments and Supabase function secrets; `.env` files
+  (git-ignored) are for development. Doppler was rejected (US-only hosting), and
+  a self-hoster needs no secrets manager.
 - CodeRabbit reviews every PR (`.coderabbit.yaml`, reads `CLAUDE.md`). It is
   free for the public repo and only sees code that is public anyway; it is not a
   required check and does not replace CI.

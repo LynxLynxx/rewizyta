@@ -432,6 +432,16 @@ verify_jwt = false
 [functions.waitlist-launch-mail]
 verify_jwt = false
 
+# Called by the daily job, never by a browser or the app, so there is no user to
+# sign a JWT for: the function checks the caller itself, by the
+# REMINDER_JOBS_SECRET bearer token.
+[functions.send-due-reminders]
+verify_jwt = false
+
+# The same caller and the same secret, for the job that sends them.
+[functions.send-pending-sms]
+verify_jwt = false
+
 # Called by the app with the user's session. The gateway's check stays on, but
 # it also passes the legacy anon and service-role JWTs and a bare `apikey`, so
 # each function verifies the user itself (functions/_shared/auth.ts).
@@ -439,6 +449,9 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.delete-account]
+verify_jwt = true
+
+[functions.redeem-promo]
 verify_jwt = true
 
 [analytics]

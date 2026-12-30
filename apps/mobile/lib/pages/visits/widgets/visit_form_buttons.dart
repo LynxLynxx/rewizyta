@@ -12,19 +12,18 @@ class const VisitFormButtons({super.key}) extends StatelessWidget {
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
       children: [
         FilledButton(
           onPressed: canSave ? () => context.read<VisitFormCubit>().save() : null,
           child: Text(context.l10n.visitSave),
         ),
-        if (isEditing) ...[
-          const SizedBox(height: AppSpacing.sm),
+        if (isEditing)
           TextButton(
             style: TextButton.styleFrom(foregroundColor: context.colorScheme.error),
             onPressed: isSaving ? null : () => context.read<VisitFormCubit>().delete(),
             child: Text(context.l10n.visitDelete),
           ),
-        ],
       ],
     );
   }

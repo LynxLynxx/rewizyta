@@ -396,3 +396,271 @@ as $$
   delete from auth.audit_log_entries where created_at < now() - interval '30 days';
   select pg_catalog.set_config('rewizyta.purging', 'off', true);
 $$;
+
+-- ---------------------------------------------------------------------------
+-- The daily reminder job (docs/TRD.md, "SMS on the server"), run by the
+-- send-due-reminders function as the service role. It bypasses RLS, so every
+-- read and write below names the account. They return one value, not a set of
+-- rows, because the API cuts a set at max_rows.
+-- ---------------------------------------------------------------------------
+
+-- Accounts the daily job visits: reminders on, business name and phone present.
+-- Reads no timezone, offsets or key, so one broken profile cannot fail the
+-- list. A phone that decrypts to blank is left to due_reminders_to_create.
+create function public.due_reminder_accounts()
+returns uuid[]
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(array_agg(p.user_id order by p.user_id), '{}')
+  from public.profiles p
+  where p.reminders_enabled and p.business_name ~ '\S' and p.phone is not null;
+$$;
+
+-- What is still to create for one account on its local day of p_now, decrypted:
+-- one object per client, due date and offset.
+create function public.due_reminders_to_create(p_user_id uuid, p_now timestamptz)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with account as (
+    select p.user_id, p.business_name, public.pii_decrypt_for(p.user_id, p.phone) as business_phone,
+      p.sms_template, p.reminder_offsets_days, p.timezone, (p_now at time zone p.timezone)::date as today
+    from public.profiles p
+    where p.user_id = p_user_id and p.reminders_enabled and p.business_name ~ '\S'
+  ),
+  due as (
+    select e.client_id, e.next_due_at as due_on, e.next_due_at - a.today as offset_days,
+      -- 08:00 of the local day; the booking cut-off is its local midnight.
+      (a.today + time '08:00') at time zone a.timezone as send_at,
+      a.today::timestamp at time zone a.timezone as day_start,
+      case when count(*) = 1 then (array_agg(e.id))[1] end as equipment_id,
+      jsonb_agg(jsonb_build_object('name', s.name, 'template_key', s.template_key)
+        order by s.sort_order, s.id) as services
+    from account a
+    join public.equipment e on e.user_id = a.user_id and e.deleted_at is null
+      and e.next_due_at - a.today = any (a.reminder_offsets_days)
+    join public.service_types s on s.user_id = e.user_id and s.id = e.service_type_id
+    group by e.client_id, e.next_due_at, a.today, a.timezone
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'client_id', d.client_id,
+      'due_on', d.due_on,
+      'offset_days', d.offset_days,
+      'send_at', d.send_at,
+      'equipment_id', d.equipment_id,
+      'template', a.sms_template,
+      'client_name', public.pii_decrypt_for(p_user_id, c.name),
+      'client_phone', public.pii_decrypt_for(p_user_id, c.phone),
+      'business_name', a.business_name,
+      'business_phone', a.business_phone,
+      'services', d.services
+    ) order by d.client_id, d.due_on), '[]')
+  from due d
+  cross join account a
+  join public.clients c on c.user_id = p_user_id and c.id = d.client_id and c.deleted_at is null
+  where a.business_phone ~ '\S'
+    and public.pii_decrypt_for(p_user_id, c.phone) ~ '\S'
+    -- An open booking, as the app counts one (AppointmentsService).
+    and not exists (
+      select 1 from public.appointments b
+      where b.user_id = p_user_id and b.client_id = d.client_id and b.status = 'planned'
+        and b.deleted_at is null and b.starts_at >= d.day_start
+    )
+    -- Cancelled and soft-deleted reminders still hold their place.
+    and not exists (
+      select 1 from public.reminders r
+      where r.user_id = p_user_id and r.client_id = d.client_id and r.kind = 'due'
+        and r.due_on = d.due_on and r.offset_days = d.offset_days
+    );
+$$;
+
+-- Encrypts and inserts; a reminder that exists is skipped (reminders_due_idx),
+-- and so is one whose client or equipment is not p_user_id's. Returns how many
+-- were inserted.
+create function public.create_due_reminders(p_user_id uuid, p_reminders jsonb)
+returns integer
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with inserted as (
+    insert into public.reminders (id, user_id, client_id, kind, equipment_id, due_on, offset_days,
+      send_at, phone, body, status)
+    select gen_random_uuid(), p_user_id, n.client_id, 'due', n.equipment_id, n.due_on, n.offset_days,
+      n.send_at, public.pii_encrypt_for(p_user_id, n.phone), public.pii_encrypt_for(p_user_id, n.body),
+      'pending'
+    from jsonb_to_recordset(p_reminders) as n(client_id uuid, due_on date, offset_days integer,
+      send_at timestamptz, equipment_id uuid, phone text, body text)
+    -- A null in the guard's columns would not collide.
+    where n.due_on is not null and n.offset_days is not null
+      and exists (select 1 from public.clients c where c.user_id = p_user_id and c.id = n.client_id)
+      and (n.equipment_id is null or exists (
+        select 1 from public.equipment e
+        where e.user_id = p_user_id and e.id = n.equipment_id and e.client_id = n.client_id
+      ))
+    on conflict (client_id, due_on, offset_days) where kind = 'due' do nothing
+    returning 1
+  )
+  select count(*)::integer from inserted;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Sending (docs/TRD.md, "SMS on the server"), run by the send-pending-sms
+-- function as the service role. Only kind = 'due' for now. Every status change
+-- gives a later updated_at, because the phone applies a pulled row only when it
+-- is strictly newer. A reminder goes out in the 12 hours after send_at.
+-- ---------------------------------------------------------------------------
+
+-- The least() in each bump: the phone can push any updated_at on its pending
+-- reminder, and adding to the largest timestamp raises, which would fail the run
+-- for every account.
+
+-- Cancels what no longer applies, then fails what is more than 12 hours late.
+create function public.settle_due_sms()
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  update public.reminders r
+  set status = 'cancelled', updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+  where r.kind = 'due' and r.status = 'pending'
+    and (
+      exists (
+        select 1 from public.clients c
+        where c.user_id = r.user_id and c.id = r.client_id and c.deleted_at is not null
+      )
+      or exists (
+        select 1 from public.profiles p where p.user_id = r.user_id and not p.reminders_enabled
+      )
+      -- An open booking, as due_reminders_to_create counts one. send_at is
+      -- 08:00 local, so 8 hours earlier is local midnight of the reminder's day
+      -- (an hour off on the two DST days). Not `at time zone`: a bad
+      -- profiles.timezone, which the phone writes, raises and would stop the
+      -- whole queue.
+      or exists (
+        select 1 from public.appointments b
+        where b.user_id = r.user_id and b.client_id = r.client_id and b.status = 'planned'
+          and b.deleted_at is null and b.starts_at >= r.send_at - interval '8 hours'
+      )
+      or not exists (
+        select 1 from public.equipment e
+        where e.user_id = r.user_id and e.client_id = r.client_id and e.deleted_at is null
+          and e.next_due_at = r.due_on
+      )
+    );
+
+  update public.reminders r
+  set status = 'failed', error = 'expired',
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+  where r.kind = 'due' and r.status = 'pending' and r.send_at <= now() - interval '12 hours';
+$$;
+
+-- Takes one reminder, marks it sent and returns it decrypted; no row when none
+-- is left. The oldest updated_at goes first, so a released one goes to the back.
+-- #111 adds its trial and monthly-limit check here and nowhere else.
+create function public.claim_due_sms()
+returns table (id uuid, user_id uuid, phone text, body text, sender text)
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_phone text;
+  v_body text;
+  v_readable boolean;
+begin
+  loop
+    -- Client and switch again: settle runs once, claims go on long after it.
+    -- Only the reminder is locked, never the profile or the client.
+    select r.id, r.user_id, r.phone, r.body, p.sms_sender_name
+    into v_row
+    from public.reminders r
+    join public.clients c on c.user_id = r.user_id and c.id = r.client_id
+    join public.profiles p on p.user_id = r.user_id
+    where r.kind = 'due' and r.status = 'pending' and r.deleted_at is null
+      and r.send_at <= now() and r.send_at > now() - interval '12 hours'
+      and c.deleted_at is null and p.reminders_enabled
+    order by r.updated_at, r.id
+    limit 1
+    for update of r skip locked;
+
+    if not found then
+      return;
+    end if;
+
+    -- Only what a broken row raises (wrong key or corrupt data, no key, bytes
+    -- that are not UTF-8). Anything else is the system's fault and must fail the
+    -- call, not mark every row in turn.
+    begin
+      v_phone := public.pii_decrypt_for(v_row.user_id, v_row.phone);
+      v_body := public.pii_decrypt_for(v_row.user_id, v_row.body);
+      v_readable := true;
+    exception
+      when external_routine_invocation_exception or invalid_authorization_specification
+        or character_not_in_repertoire then
+        v_readable := false;
+    end;
+
+    if v_readable then
+      return query
+        update public.reminders r
+        set status = 'sent', sent_at = now(),
+          updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+        where r.id = v_row.id
+        returning r.id, r.user_id, v_phone, v_body, v_row.sms_sender_name;
+      return;
+    end if;
+
+    update public.reminders r
+    set status = 'failed', error = 'unreadable',
+      updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+    where r.id = v_row.id;
+  end loop;
+end;
+$$;
+
+-- p_error null: stores the gateway's id, keeping one a delivery report set
+-- first. Otherwise: failed with that error, sent_at null.
+create function public.finish_due_sms(p_id uuid, p_provider_message_id text, p_error text)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  update public.reminders r
+  set provider_message_id = p_provider_message_id,
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+  where r.id = p_id and p_error is null and r.provider_message_id is null;
+
+  update public.reminders r
+  set status = 'failed', error = p_error, sent_at = null,
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+  where r.id = p_id and p_error is not null and r.kind = 'due' and r.status = 'sent'
+    and r.provider_message_id is null;
+$$;
+
+-- Back to pending, sent_at null. A late call cannot bring back a delivered row.
+create function public.release_due_sms(p_id uuid)
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  update public.reminders r
+  set status = 'pending', sent_at = null,
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+  where r.id = p_id and r.kind = 'due' and r.status = 'sent' and r.provider_message_id is null;
+$$;

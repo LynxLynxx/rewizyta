@@ -1346,6 +1346,10 @@
   "@moreOnboarding": {
     "description": "Row on Więcej that opens the first-run screen."
   },
+  "moreLicenses": "Licencje",
+  "@moreLicenses": {
+    "description": "Row on Więcej that opens the open-source licence list."
+  },
   "onboardingTitle": "Dzień dobry. Zacznijmy od Ciebie.",
   "@onboardingTitle": {
     "description": "First run: heading of the profile step."

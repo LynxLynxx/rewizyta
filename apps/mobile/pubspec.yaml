@@ -49,6 +49,7 @@ dependencies:
 dev_dependencies:
   bloc_test: ^10.0.0
   build_runner: ^2.16.1
+  fake_async: ^1.3.3
   flutter_test:
     sdk: flutter
   # findAll() for the container smoke test; the app itself goes through DependencyProvider.
@@ -62,6 +63,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Licence texts of what is shipped without a pub package of its own. Each file
+  # starts with the package names, one per line, then an empty line (LF).
+  licenses:
+    - licenses/sqlcipher.txt
+    - assets/fonts/OFL.txt
   # IBM Plex (OFL, licence next to the files), the design system's type.
   fonts:
     - family: IBM Plex Sans

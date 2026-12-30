@@ -12,3 +12,9 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# fastlane: gems installed with bundler and what a run writes.
+/vendor/
+/.bundle/
+fastlane/report.xml
+fastlane/README.md

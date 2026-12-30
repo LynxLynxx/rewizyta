@@ -15,6 +15,12 @@ abstract interface class ProfileService() {
   /// [GeocoderUnavailableException] when the geocoder can't answer (offline).
   Future<LatLng> locateHome(String address);
 
+  /// Turns the server's automatic reminders on or off. Works offline: the
+  /// change is queued like every other setting. Writes nothing when the
+  /// value is already [enabled]. Throws [ProfileNotFoundException] when the
+  /// profile is not on the phone.
+  Future<void> setRemindersEnabled({required bool enabled});
+
   /// Writes the editable settings in one outbox transaction. [home] replaces
   /// the stored one; null clears it. Names are
   /// trimmed (blank clears one), [phone] is normalised to E.164 (blank clears

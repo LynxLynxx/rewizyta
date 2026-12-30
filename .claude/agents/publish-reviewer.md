@@ -1,6 +1,6 @@
 ---
 name: publish-reviewer
-description: Read-only review of what is about to become public (a branch, a PR, the docs) for content that must not be in this public repository and that the mechanical secrets scan cannot recognise. Use before pushing docs changes, opening a PR that touches docs/, seeds or fixtures, or tagging a release.
+description: Read-only review of what is about to become public (a branch, a PR, the docs) for content that must not be in this public repository and that the mechanical secrets scan cannot recognise. Use before pushing docs changes, opening a PR that touches docs/, seeds or fixtures, or starting a release.
 tools: Read, Grep, Glob, Bash
 ---
 

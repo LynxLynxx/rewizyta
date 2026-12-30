@@ -1,4 +1,5 @@
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 
 /// The placeholders the reminder renderer fills in (docs/PRD.md, "SMS
 /// reminders"), in the order the chips offer them.
@@ -14,19 +15,22 @@ String fillSmsTemplate(String template, Map<String, String?> values) {
   );
 }
 
-/// [template] the way a client will read it: the placeholders replaced by
-/// sample values, and by [business] and [phone] as the user has typed them.
+/// [template] the way a client will read an automatic reminder: the
+/// placeholders replaced by sample values, and by [business] and [phone] as the
+/// user has typed them, all in plain letters.
 String smsPreview(
   AppLocalizations l10n,
   String template, {
   required String business,
   required String phone,
 }) {
-  return fillSmsTemplate(template, {
-    'imie': l10n.settingsSampleName,
-    'usluga': l10n.settingsSampleService,
-    'termin': l10n.settingsSampleDate,
-    'firma': business.trim(),
-    'telefon': phone.trim(),
-  });
+  return plainSms(
+    fillSmsTemplate(template, {
+      'imie': l10n.settingsSampleName,
+      'usluga': l10n.settingsSampleService,
+      'termin': l10n.settingsSampleDate,
+      'firma': business.trim(),
+      'telefon': phone.trim(),
+    }),
+  );
 }

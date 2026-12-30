@@ -1,6 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/visit/visits_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -75,7 +76,7 @@ final class VisitsServiceImpl(
         note: cleanText(note),
         appointmentId: appointmentId ?? booking?.id,
         createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
+        updatedAt: existing == null ? now : stampAfter(existing.updatedAt, now),
       );
       await _visits.upsert(visit);
       if (booking != null) {
@@ -88,10 +89,11 @@ final class VisitsServiceImpl(
       for (final item in items) {
         final ticked = equipmentIds.contains(item.equipmentId);
         if (ticked == item.isDeleted) {
+          final stamp = stampAfter(item.updatedAt, now);
           await _visitItems.upsert(
             item.copyWith(
-              updatedAt: now,
-              deletedAt: ticked ? const Optional.empty() : Optional(now),
+              updatedAt: stamp,
+              deletedAt: ticked ? const Optional.empty() : Optional(stamp),
             ),
           );
         }
@@ -128,10 +130,11 @@ final class VisitsServiceImpl(
     final now = _now();
     return _transaction.run(() async {
       final visit = await _find(id);
+      final stamp = stampAfter(visit.updatedAt, now);
       await _visits.upsert(
         visit.copyWith(
-          updatedAt: now,
-          deletedAt: deleted ? Optional(now) : const Optional.empty(),
+          updatedAt: stamp,
+          deletedAt: deleted ? Optional(stamp) : const Optional.empty(),
         ),
       );
       final items = await _visitItems.findByVisit(id);
@@ -182,7 +185,9 @@ final class VisitsServiceImpl(
     if (booking.isDeleted || booking.status != from) {
       return;
     }
-    await _appointments.upsert(booking.copyWith(status: to, updatedAt: now));
+    await _appointments.upsert(
+      booking.copyWith(status: to, updatedAt: stampAfter(booking.updatedAt, now)),
+    );
   }
 
   Future<Visit> _find(String id) async {

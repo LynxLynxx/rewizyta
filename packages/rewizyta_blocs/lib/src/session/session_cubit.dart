@@ -26,8 +26,10 @@ class SessionCubit(final AuthService _authService, final SyncService _syncServic
   static SessionState _stateOf(AuthService auth, SyncService sync) => SessionState(
     gate: auth.session == null
         ? SessionGate.signedOut
-        : sync.isRestored
-        ? SessionGate.ready
-        : SessionGate.restoring,
+        : !sync.isRestored
+        ? SessionGate.restoring
+        : sync.status.needsOnboarding
+        ? SessionGate.onboarding
+        : SessionGate.ready,
   );
 }

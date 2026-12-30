@@ -35,13 +35,15 @@ abstract interface class CatalogService() {
   /// first pull is stored.
   Future<bool> isUntouched();
 
-  /// Copies the whole default catalogue when the user has no service type yet.
-  /// Stands in for onboarding's trade picker until that lands (M7). Signed in
-  /// before the first sync has finished, does nothing: `SyncService` calls it
-  /// after every pull that commits. Returns at once while any service type
-  /// exists. The user is the one signed in when called: a sign-out or account
-  /// switch before the writes start writes nothing and completes normally; one
-  /// during them leaves every id that user's.
+  /// Copies the whole default catalogue when the user never had a catalogue.
+  /// Called by skipping the first-run screen, and by the client form, which in
+  /// a build without a backend has no first-run gate before it. Signed in
+  /// before the first pull has finished, does nothing. Copies only when
+  /// [isUntouched]; with or without a copy, clears
+  /// `SyncStatus.needsOnboarding`. The user is the
+  /// one signed in when called: a sign-out or account switch before the writes
+  /// start writes nothing and completes normally; one during them leaves every
+  /// id that user's.
   Future<void> ensureDefaults();
 
   /// Copies [trades] and their service types into the user's rows, in one
@@ -50,9 +52,10 @@ abstract interface class CatalogService() {
   /// template the user already has is left as it is, a soft-deleted one is
   /// restored with the user's values, and only a missing one is copied.
   /// Signed in before the first pull has finished, throws
-  /// [CatalogNotSyncedException]: a copy made then would carry a newer
-  /// `updated_at` than the account's own rows with the same ids and
-  /// overwrite them. A copy clears `SyncStatus.needsOnboarding`. The user is
+  /// [CatalogNotSyncedException]: the phone does not know yet what the account
+  /// holds, so a copy could add trades it never picked. A new row gets an old
+  /// `updated_at`, so it never replaces an edit made on another phone.
+  /// A copy clears `SyncStatus.needsOnboarding`. The user is
   /// the one signed in when called: a sign-out or account switch before the
   /// writes start writes nothing, leaves the flag and throws
   /// [CatalogNotSyncedException]; one during them leaves every id that user's.

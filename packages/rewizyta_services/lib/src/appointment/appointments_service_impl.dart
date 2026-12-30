@@ -1,6 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/appointment/appointments_service.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
 
@@ -62,7 +63,7 @@ final class AppointmentsServiceImpl(
               startsAt: startsAt.toUtc(),
               isTimeFixed: isTimeFixed,
               routePosition: const Optional.empty(),
-              updatedAt: now,
+              updatedAt: stampAfter(open.updatedAt, now),
             );
       await _appointments.upsert(booking);
       return booking;
@@ -78,7 +79,9 @@ final class AppointmentsServiceImpl(
         throw AppointmentNotFoundException(id);
       }
       if (appointment.status != status) {
-        await _appointments.upsert(appointment.copyWith(status: status, updatedAt: now));
+        await _appointments.upsert(
+          appointment.copyWith(status: status, updatedAt: stampAfter(appointment.updatedAt, now)),
+        );
       }
     });
   }

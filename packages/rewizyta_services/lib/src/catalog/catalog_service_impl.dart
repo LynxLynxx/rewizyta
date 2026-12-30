@@ -6,6 +6,7 @@ import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -25,6 +26,9 @@ final class CatalogServiceImpl(
   Uuid? uuid,
 }) implements CatalogService {
   final DueDateUpdater _due = DueDateUpdater(visits, _equipment, _serviceTypes);
+
+  /// The `updated_at` of a new default: older than any edit, so a late copy never replaces one.
+  static final _copiedDefaultStamp = DateTime.utc(1970);
 
   /// The catalogue's name in the product language, from the app's l10n.
   final String Function(ServiceTypeTemplate template) _serviceTypeName = serviceTypeName;
@@ -116,7 +120,7 @@ final class CatalogServiceImpl(
       if (updated == existing) {
         return;
       }
-      await _serviceTypes.upsert(updated.copyWith(updatedAt: now));
+      await _serviceTypes.upsert(updated.copyWith(updatedAt: stampAfter(existing.updatedAt, now)));
       if (updated.cycleMonths != existing.cycleMonths) {
         await _due.updateServiceType(updated, now);
       }
@@ -140,10 +144,14 @@ final class CatalogServiceImpl(
   Future<void> ensureDefaults() async {
     // Read once, before any await: the session can end or change under the copy.
     final userId = _session.session?.userId;
-    // The sync calls this again after every pull, once the account's rows are here.
     if (!await _mayCopyDefaults(userId)) return;
-    if (!await isUntouched()) return;
-    await _copy(userId, TradeTemplate.values);
+    if (await isUntouched()) {
+      await _copy(userId, TradeTemplate.values);
+    } else if (_session.session?.userId == userId) {
+      // A pull can commit a catalogue before the sync says so; the first-run
+      // screen must not be sent back to itself meanwhile.
+      _status.status = _status.status.copyWith(needsOnboarding: false);
+    }
   }
 
   @override
@@ -194,12 +202,20 @@ final class CatalogServiceImpl(
           );
         } else if (existing.isDeleted) {
           await _serviceTypes.upsert(
-            existing.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
+            existing.copyWith(
+              updatedAt: stampAfter(existing.updatedAt, now),
+              deletedAt: const Optional.empty(),
+            ),
           );
         }
         final moved = await _equipment.findByServiceType(id, includeDeleted: true);
         for (final equipment in moved) {
-          await _equipment.upsert(equipment.copyWith(serviceTypeId: copyId, updatedAt: now));
+          await _equipment.upsert(
+            equipment.copyWith(
+              serviceTypeId: copyId,
+              updatedAt: stampAfter(equipment.updatedAt, now),
+            ),
+          );
         }
         // Only a reused copy with another cycle moves the due dates.
         if (existing != null && existing.cycleMonths != type.cycleMonths) {
@@ -237,8 +253,8 @@ final class CatalogServiceImpl(
     return copied;
   }
 
-  /// Signed in, only after the first pull: a copy made earlier would carry a
-  /// newer `updated_at` than the account's own rows with the same ids.
+  /// Signed in, only after the first pull: before it the phone does not know
+  /// what the account holds, so a copy could add trades it never picked.
   Future<bool> _mayCopyDefaults(String? userId) async =>
       userId == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
 
@@ -264,13 +280,16 @@ final class CatalogServiceImpl(
       return existing;
     }
     final trade =
-        existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
+        existing?.copyWith(
+          updatedAt: stampAfter(existing.updatedAt, now),
+          deletedAt: const Optional.empty(),
+        ) ??
         Trade(
           id: await _defaultId(userId, template),
           template: template,
           sortOrder: template.index,
           createdAt: now,
-          updatedAt: now,
+          updatedAt: _copiedDefaultStamp,
         );
     await _trades.upsert(trade);
     return trade;
@@ -294,7 +313,7 @@ final class CatalogServiceImpl(
           // trades together, and a tie would fall to the random id.
           sortOrder: template.index,
           createdAt: now,
-          updatedAt: now,
+          updatedAt: _copiedDefaultStamp,
         ),
       );
     } else if (existing.isDeleted) {
@@ -307,7 +326,7 @@ final class CatalogServiceImpl(
       await _serviceTypes.upsert(
         existing.copyWith(
           tradeId: Optional(current != null && !current.isDeleted ? current.id : tradeId),
-          updatedAt: now,
+          updatedAt: stampAfter(existing.updatedAt, now),
           deletedAt: const Optional.empty(),
         ),
       );

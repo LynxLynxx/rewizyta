@@ -1,0 +1,40 @@
+import { assertEquals } from 'jsr:@std/assert@1';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { SupabaseReminderStore } from './supabase_reminder_store.ts';
+
+/** A store whose `rpc` answers [data] and records each call. */
+function storeAnswering(data: unknown) {
+  const calls: [string, unknown][] = [];
+  const client = {
+    rpc: (fn: string, args: unknown) => {
+      calls.push([fn, args]);
+      return Promise.resolve({ data, error: null });
+    },
+  } as unknown as SupabaseClient;
+  return { store: new SupabaseReminderStore(client), calls };
+}
+
+Deno.test('claiming returns the first row, or null when there is none', async () => {
+  const row = { id: 'a', user_id: 'u', phone: '+48601234567', body: 'Tekst', sender: null };
+  const { store, calls } = storeAnswering([row]);
+
+  assertEquals(await store.claimDueSms(), row);
+  assertEquals(calls, [['claim_due_sms', {}]]);
+  assertEquals(await storeAnswering([]).store.claimDueSms(), null);
+});
+
+Deno.test('settling, finishing and releasing name every argument, nulls included', async () => {
+  const { store, calls } = storeAnswering(null);
+
+  await store.settleDueSms();
+  await store.finishDueSms('a', 'msg', null);
+  await store.finishDueSms('a', null, 'refused');
+  await store.releaseDueSms('a');
+
+  assertEquals(calls, [
+    ['settle_due_sms', {}],
+    ['finish_due_sms', { p_id: 'a', p_provider_message_id: 'msg', p_error: null }],
+    ['finish_due_sms', { p_id: 'a', p_provider_message_id: null, p_error: 'refused' }],
+    ['release_due_sms', { p_id: 'a' }],
+  ]);
+});

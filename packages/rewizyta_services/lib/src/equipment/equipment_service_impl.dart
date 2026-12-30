@@ -1,6 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -60,7 +61,7 @@ final class EquipmentServiceImpl(
         lastVisitAt: existing?.lastVisitAt,
         nextDueAt: existing?.nextDueAt,
         createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
+        updatedAt: existing == null ? now : stampAfter(existing.updatedAt, now),
       );
       final saved = await _due.recompute(equipment, serviceType.cycleMonths, now);
       await _equipment.upsert(saved);
@@ -74,7 +75,7 @@ final class EquipmentServiceImpl(
     if (equipment == null) {
       throw EquipmentNotFoundException(id);
     }
-    final now = _now();
+    final now = stampAfter(equipment.updatedAt, _now());
     await _equipment.upsert(equipment.copyWith(updatedAt: now, deletedAt: Optional(now)));
   }
 }

@@ -137,3 +137,22 @@ grant select on table public.tombstones to authenticated;
 -- The purge runs only from cron (as postgres), so not even the service role
 -- may call it.
 revoke all on function public.purge_deleted() from public, anon, authenticated, service_role;
+
+-- The daily reminder job's functions: they name any account and hand back
+-- decrypted data, so the service role only.
+revoke all on function public.due_reminder_accounts() from public, anon, authenticated;
+revoke all on function public.due_reminders_to_create(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public.create_due_reminders(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.due_reminder_accounts() to service_role;
+grant execute on function public.due_reminders_to_create(uuid, timestamptz) to service_role;
+grant execute on function public.create_due_reminders(uuid, jsonb) to service_role;
+
+-- The sending job's functions, for the same reason.
+revoke all on function public.settle_due_sms() from public, anon, authenticated;
+revoke all on function public.claim_due_sms() from public, anon, authenticated;
+revoke all on function public.finish_due_sms(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.release_due_sms(uuid) from public, anon, authenticated;
+grant execute on function public.settle_due_sms() to service_role;
+grant execute on function public.claim_due_sms() to service_role;
+grant execute on function public.finish_due_sms(uuid, text, text) to service_role;
+grant execute on function public.release_due_sms(uuid) to service_role;

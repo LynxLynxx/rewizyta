@@ -2,6 +2,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
 import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/reminder/reminders_service.dart';
@@ -88,7 +89,7 @@ final class ClientsServiceImpl(
       note: cleanText(note),
       contactId: existing?.contactId,
       createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
+      updatedAt: existing == null ? now : stampAfter(existing.updatedAt, now),
     );
     await _repository.upsert(client);
     return client;
@@ -220,7 +221,7 @@ final class ClientsServiceImpl(
           client.copyWith(
             lat: Optional(location.lat),
             lng: Optional(location.lng),
-            updatedAt: _now(),
+            updatedAt: stampAfter(client.updatedAt, _now()),
           ),
         );
       });
@@ -239,7 +240,7 @@ final class ClientsServiceImpl(
   @override
   Future<void> deleteClient(String id) => _transaction.run(() async {
     final client = await getClient(id);
-    final now = _stampAfter(client.updatedAt);
+    final now = stampAfter(client.updatedAt, _now());
     await _repository.upsert(client.copyWith(updatedAt: now, deletedAt: Optional(now)));
     await _reminders.cancelPending(id);
   });
@@ -249,17 +250,10 @@ final class ClientsServiceImpl(
     final client = await getClient(id);
     await _repository.upsert(
       client.copyWith(
-        updatedAt: _stampAfter(client.updatedAt),
+        updatedAt: stampAfter(client.updatedAt, _now()),
         deletedAt: const Optional.empty(),
       ),
     );
-  }
-
-  /// Now, or just past [previous] when the row is ahead of this clock:
-  /// sync_push applies only a strictly newer updated_at.
-  DateTime _stampAfter(DateTime previous) {
-    final now = _now();
-    return now.isAfter(previous) ? now : previous.add(const Duration(microseconds: 1));
   }
 
   /// An untouched row is not written, so it queues no push. The form does not
