@@ -24,7 +24,11 @@ final class SupabaseAccountApi(final FunctionsClient _functions) implements Acco
   }
 
   @override
-  Future<void> delete() => _invoke('delete-account');
+  Future<void> delete() async {
+    // The phone is wiped after this returns, so only the answer sent after the commit counts.
+    if (await _invoke('delete-account') case {'status': 'deleted'}) return;
+    throw const AccountFailedException(AccountFailure.server);
+  }
 
   Future<Object?> _invoke(String function, {Map<String, String>? body}) async {
     try {

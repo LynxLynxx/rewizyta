@@ -85,6 +85,19 @@ void main() {
   });
 
   group('S92: failures', () {
+    test('a delete success that does not say deleted is a server failure', () async {
+      for (final response in [
+        answer('{}'),
+        answer('{"status": "pending"}'),
+        answer('deleted', type: 'text/plain'),
+        zip(),
+      ]) {
+        final api = apiAnswering((_) async => response);
+
+        await expectLater(api.delete(), failsWith(AccountFailure.server));
+      }
+    });
+
     test('no answer is offline', () async {
       await expectBothFail(
         (_) async => throw const SocketException('Failed host lookup'),

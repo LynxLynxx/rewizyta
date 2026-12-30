@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:mocktail/mocktail.dart';
@@ -32,6 +33,22 @@ void main() {
     expect(await service.fetchExport(clientId: 'c1'), zip);
 
     verifyInOrder([sync.sync, outbox.watchOutbox, () => api.export(clientId: 'c1')]);
+  });
+
+  test('S93: waits for the sync before reading the outbox', () async {
+    final syncing = Completer<void>();
+    when(sync.sync).thenAnswer((_) => syncing.future);
+    leaveUnsent(3);
+
+    final export = service.fetchExport();
+    await pumpEventQueue();
+    verifyNever(outbox.watchOutbox);
+    verifyNever(() => api.export(clientId: any(named: 'clientId')));
+
+    leaveUnsent(0);
+    syncing.complete();
+
+    expect(await export, zip);
   });
 
   test('S93: unsent changes throw with their count and make no export call', () async {
