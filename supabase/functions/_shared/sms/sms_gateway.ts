@@ -20,6 +20,11 @@ export interface SmsMessage {
    * vendor's default sender is used then.
    */
   from?: string | null;
+  /**
+   * Our id for the message: the vendor refuses a second message with it and
+   * returns it in its delivery report.
+   */
+  reference?: string;
 }
 
 export interface SentSms {
@@ -37,6 +42,8 @@ export class SmsGatewayError extends Error {
      * operator can fix. False when the vendor refused this message itself.
      */
     readonly retryable: boolean,
+    /** The vendor already has a message with this reference. */
+    readonly alreadySent = false,
   ) {
     super(message);
     this.name = 'SmsGatewayError';

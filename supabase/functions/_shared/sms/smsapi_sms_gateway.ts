@@ -43,6 +43,11 @@ export class SmsapiSmsGateway implements SmsGateway {
     });
     // Null or empty until a sender is approved: SMSAPI uses the account's default then.
     if (message.from) form.set('from', message.from);
+    if (message.reference) {
+      // SMSAPI documents idx as letters and digits only, so a UUID goes without hyphens.
+      form.set('idx', message.reference.replaceAll('-', ''));
+      form.set('check_idx', '1');
+    }
 
     let response: Response;
     try {
@@ -88,7 +93,8 @@ function refuseOnError(part: { error?: unknown; message?: unknown } | undefined)
   const reason = typeof part?.message === 'string'
     ? part.message.replace(/\+?\d(?:[ -]?\d){8,}/g, '<number>')
     : 'no message';
-  throw new SmsGatewayError(`smsapi: error ${code} ${reason}`, retryableCodes.has(code));
+  // 53: a message with this idx was accepted in the last 24 hours.
+  throw new SmsGatewayError(`smsapi: error ${code} ${reason}`, retryableCodes.has(code), code === 53);
 }
 
 /** SMSAPI's codes are numbers; a numeric string is read the same way. */
