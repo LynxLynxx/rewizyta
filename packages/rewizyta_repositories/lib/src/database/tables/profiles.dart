@@ -17,6 +17,7 @@ class Profiles() extends Table {
   TextColumn get reminderOffsetsDays => text().map(
     TypeConverter.json2(fromJson: (json) => (json! as List<Object?>).cast<int>()),
   )();
+  BoolColumn get remindersEnabled => boolean().withDefault(const Constant(true))();
   IntColumn get smsBalance => integer()();
   TextColumn get timezone => text()();
   RealColumn get homeLat => real().nullable()();

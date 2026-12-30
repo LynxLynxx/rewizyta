@@ -66,4 +66,21 @@ void main() {
       ),
     );
   });
+
+  test('upsert keeps automatic reminders turned off, in the row and the push', () async {
+    await SyncRepositoryImpl(db).applyPulled({
+      'profiles': [profileJson()],
+    });
+    final pulled = (await profiles.watch().first)!;
+
+    await profiles.upsert(
+      pulled.copyWith(remindersEnabled: false, updatedAt: DateTime.utc(2026, 12, 29, 10)),
+    );
+
+    expect((await profiles.watch().first)!.remindersEnabled, isFalse);
+    final entry = await (db.select(
+      db.outbox,
+    )..where((o) => o.entity.equals('profiles'))).getSingle();
+    expect(entry.payload, contains('"reminders_enabled":false'));
+  });
 }
