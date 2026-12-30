@@ -36,6 +36,7 @@ class const TodayNextStopCard({
           padding: const EdgeInsets.all(AppSpacing.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpacing.md,
             children: [
               // The part a long press drags the card by.
               ReorderableDelayedDragStartListener(
@@ -73,7 +74,6 @@ class const TodayNextStopCard({
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
               Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,

@@ -93,15 +93,11 @@ merged fastest.
 
 ## Releases
 
-`main` deploys to staging automatically. A release is a tag on `main`:
-
-```bash
-git tag -a v0.1.0 -m "v0.1.0" && git push origin v0.1.0
-```
-
-The tag triggers the production backend deploy, which waits for the maintainer's
+`main` deploys to staging automatically. The maintainer releases to production by
+hand from `main`, in this order: backend, website, app. The backend and the
+website are each started with "Run workflow" (target `production`) and wait for
 approval on the `production` environment. There are no `develop` or `release/*`
-branches; a hotfix is an ordinary PR followed by a new patch tag.
+branches; a hotfix is an ordinary PR followed by a new release.
 
 ## What must never be committed
 

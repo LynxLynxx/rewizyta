@@ -327,11 +327,11 @@ it offers no switch for, made at start and again after a failed try.
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
   a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The sync seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` after every
-  pull, once its rows are stored, unless the account has a service type or
-  defaults, deleted ones included; a seeding that failed is retried with the
-  run); before the first pull, "Przywróć domyślne" says the data is still
+  rows with the same ids and overwrite them. The sync does not seed a new
+  account: the first-run screen does, by copying the picked trades or, when
+  skipped, the whole catalogue (`CatalogService.ensureDefaults`, which does
+  nothing once the account has a service type or defaults, deleted ones
+  included); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -445,7 +445,8 @@ entry, so rows the purge queued go out parents first.
   recomputed.
 - Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
   default copied again takes a v4 id, since its v5 id stays tombstoned, and
-  `ensureDefaults` counts it as a deleted default.
+  it counts as a deleted default: the gate does not send such an account to the
+  first-run screen, and `ensureDefaults` copies nothing.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
@@ -480,7 +481,7 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe) and whether that account
 never had a catalogue (`SyncStatus.needsOnboarding`, from
 `CatalogService.isUntouched`, set in the same status change and cleared by
-`CatalogService.copyDefaults`), so the router's
+`CatalogService.copyDefaults` and `ensureDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session
@@ -788,6 +789,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
 - The app saves the ZIP through the system share sheet.
+- On the phone, `AccountApi` (`SupabaseAccountApi` in
+  `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
+  calls both functions, each with a 60-second limit. A failure is an
+  `AccountFailedException` that carries only its reason, never the answer.
+- The ZIP is the server's copy, so `AccountService.fetchExport` sends the
+  unsent changes first. When some stay unsent it throws
+  `UnsentChangesException` with their count and fetches nothing, unless the
+  caller asks to export without them.
 
 **Deletion** (`delete-account`):
 
@@ -999,18 +1008,18 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml`, started by hand from `main`, after approval on the `production` GitHub environment | `.env.production` |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
 linear history, no force-push. Every merge is deployable and lands on staging by
-itself. A release is an annotated `vX.Y.Z` tag on `main`. The app is released
+itself. A release starts by hand from `main`: backend, website, app. The app is released
 through Codemagic and fastlane (Android first, started by hand from `main`),
 which a separate ticket sets up; `check-android-release.yml` only builds the
 release bundle on pull requests, with a throwaway key and no secrets. There is
 no `develop` branch and no release branch: one person does not need a release
 train, and the app-store review is already a gate. A hotfix is a normal PR plus
-a new patch tag.
+a new release.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -1024,7 +1033,7 @@ mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 so the hosted project never appears in the public repo); the keepalive job reads
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
 unprotected `production-keepalive` environment (a scheduled run from `main`
-can't pass the `production` reviewer and tag rules; both values ship in the
+meets the `production` branch rule but can't pass its reviewer; both values ship in the
 site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
 set once per project with `supabase secrets set --project-ref`. The app's keys
 are in git-ignored `.env*` files and end up inside the binary, so anything that
@@ -1113,7 +1122,7 @@ year-long cache for the fonts. `.github/workflows/deploy-website.yml` builds
 with `FUNCTIONS_URL` derived from the environment's `SUPABASE_PROJECT_REF` and
 deploys on the backend's triggers: staging (`staging.rewizyta.rsapps.org`,
 `X-Robots-Tag: noindex`) on every merge touching `apps/website/`, production
-(`rewizyta.rsapps.org`) on a `v*` tag after approval. So each site always
+(`rewizyta.rsapps.org`) started by hand from `main`, after the backend and before the app, with approval. So each site always
 talks to its own backend, whose `WAITLIST_SITE_URL` must be that site's origin.
 
 ## Client portal
@@ -1282,3 +1291,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
 | 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
+| 2026-12-30 | Production releases of the backend and the website start by hand (Run workflow) from `main`, not from a `v*` tag; order: backend, website, app | Only merged and checked code can reach production; the owner's approval on the `production` environment stays. |

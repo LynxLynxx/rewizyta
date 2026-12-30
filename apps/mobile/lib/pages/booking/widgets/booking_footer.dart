@@ -10,9 +10,9 @@ class const BookingFooter({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
       children: [
         _FixedTimeSwitch(),
-        SizedBox(height: AppSpacing.sm),
         _Buttons(),
       ],
     );
@@ -48,19 +48,18 @@ class const _Buttons() extends StatelessWidget {
     final title = hasBooking ? l10n.bookingChange : l10n.bookingOpen;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.sm,
       children: [
         FilledButton(
           onPressed: canBook ? () => context.read<BookingCubit>().book() : null,
           child: Text(slot == null ? title : l10n.bookingConfirm(formatBooking(l10n, slot))),
         ),
-        if (hasBooking) ...[
-          const SizedBox(height: AppSpacing.sm),
+        if (hasBooking)
           TextButton(
             style: TextButton.styleFrom(foregroundColor: context.colorScheme.error),
             onPressed: isSaving ? null : () => context.read<BookingCubit>().cancel(),
             child: Text(l10n.bookingCancel),
           ),
-        ],
       ],
     );
   }

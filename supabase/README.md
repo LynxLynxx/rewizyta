@@ -114,7 +114,7 @@ migrations with it.
 | Target | Project | Deployed by |
 |---|---|---|
 | staging | free tier, EU region | `.github/workflows/deploy-supabase.yml` on every merge to `main` that touches this folder |
-| production | free tier, EU region, for now; Pro or [self-hosted](#self-hosting-docker-compose-on-hetzner) before reminders ship (a paused project stops them) | the same workflow on a `v*` tag, after approval on the `production` GitHub environment |
+| production | free tier, EU region, for now; Pro or [self-hosted](#self-hosting-docker-compose-on-hetzner) before reminders ship (a paused project stops them) | the same workflow, started by hand from `main`, after approval on the `production` GitHub environment; a release goes backend, website, app |
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and

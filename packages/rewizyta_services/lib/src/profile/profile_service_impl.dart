@@ -90,6 +90,20 @@ final class ProfileServiceImpl(
     return saved;
   }
 
+  @override
+  Future<void> setRemindersEnabled({required bool enabled}) async {
+    final profile = await _repository.watch().first;
+    if (profile == null) throw const ProfileNotFoundException();
+    if (profile.remindersEnabled == enabled) return;
+
+    // sync_push applies only a strictly newer updated_at, and the row may be ahead of this clock.
+    final now = _now();
+    final updatedAt = now.isAfter(profile.updatedAt)
+        ? now
+        : profile.updatedAt.add(const Duration(microseconds: 1));
+    await _repository.upsert(profile.copyWith(remindersEnabled: enabled, updatedAt: updatedAt));
+  }
+
   /// Minutes since midnight of an `HH:MM`, or null.
   static int? _minutes(String text) {
     final match = _time.firstMatch(text.trim());

@@ -1,7 +1,6 @@
 import 'package:equatable/equatable.dart';
 
-/// Where the router's gate sends the user. The onboarding gate (M7) adds a
-/// stage between [restoring] and [ready].
+/// Where the router's gate sends the user.
 enum SessionGate() {
   /// No session: Logowanie.
   signedOut,
@@ -9,6 +8,10 @@ enum SessionGate() {
   /// A session whose account's data the phone does not hold yet: the
   /// restore screen, until the first pull commits.
   restoring,
+
+  /// A restored account that never had a catalogue: the first-run screen,
+  /// until its trades are saved or skipped.
+  onboarding,
 
   /// The app.
   ready,

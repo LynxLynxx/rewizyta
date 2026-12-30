@@ -19,6 +19,7 @@ void main() {
   late StreamController<SyncStatus> statuses;
   UserSession? session;
   var isRestored = true;
+  var status = const SyncStatus();
 
   setUp(() {
     authService = MockAuthService();
@@ -27,10 +28,12 @@ void main() {
     statuses = StreamController<SyncStatus>.broadcast();
     session = null;
     isRestored = true;
+    status = const SyncStatus();
     when(authService.watchSession).thenAnswer((_) => sessions.stream);
     when(() => authService.session).thenAnswer((_) => session);
     when(syncService.watchStatus).thenAnswer((_) => statuses.stream);
     when(() => syncService.isRestored).thenAnswer((_) => isRestored);
+    when(() => syncService.status).thenAnswer((_) => status);
   });
 
   tearDown(() async {
@@ -52,6 +55,30 @@ void main() {
 
     expect(build().state, const SessionState(gate: SessionGate.restoring));
   });
+
+  test('starts on the first-run screen when the account never had a catalogue', () {
+    session = user;
+    status = const SyncStatus(restoredUserId: 'user-1', needsOnboarding: true);
+
+    expect(build().state, const SessionState(gate: SessionGate.onboarding));
+  });
+
+  blocTest<SessionCubit, SessionState>(
+    'S20: one status change takes the gate from restoring to onboarding, never through ready',
+    setUp: () {
+      session = user;
+      isRestored = false;
+    },
+    build: build,
+    act: (cubit) async {
+      cubit.init();
+      await pumpEventQueue();
+      isRestored = true;
+      status = const SyncStatus(restoredUserId: 'user-1', needsOnboarding: true);
+      statuses.add(status);
+    },
+    expect: () => const [SessionState(gate: SessionGate.onboarding)],
+  );
 
   test('starts signed out without a session', () {
     expect(build().state, const SessionState(gate: SessionGate.signedOut));
@@ -75,7 +102,7 @@ void main() {
   );
 
   blocTest<SessionCubit, SessionState>(
-    'a status event alone moves the gate from restoring to ready',
+    'S21: a restored account with a catalogue goes from restoring to ready',
     setUp: () {
       session = user;
       isRestored = false;
