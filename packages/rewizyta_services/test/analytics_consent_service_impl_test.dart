@@ -190,7 +190,7 @@ void main() {
     expect(analytics.calls, isNot(contains('setEnabled true')));
   });
 
-  test('S190: an answer given as the session changes is not stored', () async {
+  test('S190: a grant given as the session changes is not stored', () async {
     await signIn('u1');
 
     final answer = service.setGranted(granted: true);
