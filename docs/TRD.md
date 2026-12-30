@@ -70,7 +70,7 @@
                                                     │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
-                                                    │   08:00  send-due-reminders  (materialise)  │
+                                                    │   daily  send-due-reminders  (materialise)  │
                                                     │   */5min send-pending-sms    (send)         │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
@@ -515,13 +515,32 @@ already carries the timestamps that would need.
 
 ## SMS on the server
 
-1. **Materialise.** `send-due-reminders` runs daily at 08:00 Europe/Warsaw
-   (`pg_cron` → HTTP). For every user and every configured offset (default 30 and 7
-   days) it finds `equipment` where `next_due_at - offset = today` and the client
-   has a phone, renders the user's template with the client's data (`{usluga}`
-   through `serviceTypeName` in `_shared/catalog/`), and inserts
-   a `reminders` row (`kind = 'due'`, `status = 'pending'`). A unique index on
-   `(equipment_id, due_on, offset_days)` makes the job idempotent.
+1. **Materialise.** `send-due-reminders` runs once a day (`pg_cron` → HTTP `POST`
+   with `Authorization: Bearer <REMINDER_JOBS_SECRET>`). It may run at any time
+   between local midnight and 08:00, because `send_at` holds the hour. For each
+   account with reminders on and a business name and phone:
+   - Today is the run's time in `profiles.timezone`.
+   - A service is due when `equipment.next_due_at` minus one of
+     `profiles.reminder_offsets_days` (default 30 and 7) is today. A missed day is
+     not made up. Equipment without a `next_due_at` gets none; an archived service
+     type still counts.
+   - One reminder per client, due date and offset: services with the same due
+     date share one SMS, and `equipment_id` is set only when there is one piece
+     of equipment.
+   - None for a soft-deleted client or equipment, a client without a phone, or a
+     client with an open booking (status `planned`, not deleted, starting at or
+     after local midnight today, however far ahead).
+   - The row is `kind = 'due'`, `status = 'pending'`, `send_at` 08:00 of that
+     local day. A unique index on `(client_id, due_on, offset_days)` makes the job
+     idempotent, cancelled and deleted rows included.
+   - The text is the account's template with the five placeholders filled as on
+     the phone (`{usluga}` through `serviceTypeName` in `_shared/catalog/`, each
+     name once), then turned into plain letters (no Polish diacritics, typographic
+     dashes or quotes), so it stays in the 160-character alphabet
+     (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+
+   Accounts are handled one by one: one that fails is logged by its id and
+   counted, and the rest go on.
 2. **Send.** `send-pending-sms` runs every 5 minutes and sends every `pending`
    reminder with `send_at <= now()` through the gateway adapter, then stores
    `provider_message_id`, `sent_at` and `status = 'sent'` (or `failed` with the
