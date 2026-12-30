@@ -957,18 +957,18 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml`, started by hand from `main`, after approval on the `production` GitHub environment | `.env.production` |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
 linear history, no force-push. Every merge is deployable and lands on staging by
-itself. A release is an annotated `vX.Y.Z` tag on `main`. The app is released
+itself. A release starts by hand from `main`: backend, website, app. The app is released
 through Codemagic and fastlane (Android first, started by hand from `main`),
 which a separate ticket sets up; `check-android-release.yml` only builds the
 release bundle on pull requests, with a throwaway key and no secrets. There is
 no `develop` branch and no release branch: one person does not need a release
 train, and the app-store review is already a gate. A hotfix is a normal PR plus
-a new patch tag.
+a new release.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -982,7 +982,7 @@ mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 so the hosted project never appears in the public repo); the keepalive job reads
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
 unprotected `production-keepalive` environment (a scheduled run from `main`
-can't pass the `production` reviewer and tag rules; both values ship in the
+meets the `production` branch rule but can't pass its reviewer; both values ship in the
 site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
 set once per project with `supabase secrets set --project-ref`. The app's keys
 are in git-ignored `.env*` files and end up inside the binary, so anything that
@@ -1071,7 +1071,7 @@ year-long cache for the fonts. `.github/workflows/deploy-website.yml` builds
 with `FUNCTIONS_URL` derived from the environment's `SUPABASE_PROJECT_REF` and
 deploys on the backend's triggers: staging (`staging.rewizyta.rsapps.org`,
 `X-Robots-Tag: noindex`) on every merge touching `apps/website/`, production
-(`rewizyta.rsapps.org`) on a `v*` tag after approval. So each site always
+(`rewizyta.rsapps.org`) started by hand from `main`, after the backend and before the app, with approval. So each site always
 talks to its own backend, whose `WAITLIST_SITE_URL` must be that site's origin.
 
 ## Client portal
@@ -1240,3 +1240,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
 | 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
+| 2026-12-30 | Production releases of the backend and the website start by hand (Run workflow) from `main`, not from a `v*` tag; order: backend, website, app | Only merged and checked code can reach production; the owner's approval on the `production` environment stays. |
