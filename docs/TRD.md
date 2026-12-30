@@ -775,7 +775,9 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app sends `POST {"code": "<as
+   onboarding (the step is not built yet). The app calls it through
+   `AccountService.redeemPromo`, with a sync before (a waiting profile edit
+   would make the pull skip the new date) and after. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
    function checks the caller itself and takes the user id from the token).
    Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
