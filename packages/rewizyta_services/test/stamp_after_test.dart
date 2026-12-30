@@ -6,7 +6,7 @@ void main() {
   const tick = Duration(milliseconds: 1);
 
   test('is now for a row stamped before it', () {
-    expect(stampAfter(now.subtract(tick), now), now);
+    expect(stampAfter(now.subtract(const Duration(microseconds: 1)), now), now);
   });
 
   test('is just past a row stamped at now', () {
