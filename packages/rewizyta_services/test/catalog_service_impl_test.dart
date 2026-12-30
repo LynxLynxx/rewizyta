@@ -254,11 +254,15 @@ void main() {
 
       await service.copyDefaults([TradeTemplate.gas]);
 
-      // [now] is later than the deletion at [earlier], or the restore would lose to it.
-      expect(upsertedTrades(), [
+      final restoredTrades = upsertedTrades();
+      final restoredTypes = upsertedTypes();
+      // Later than the deletion, or the restore would lose to it.
+      expect(restoredTrades.single.updatedAt.isAfter(trade.deletedAt!), isTrue);
+      expect(restoredTypes.single.updatedAt.isAfter(check.deletedAt!), isTrue);
+      expect(restoredTrades, [
         trade.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
       ]);
-      expect(upsertedTypes(), [
+      expect(restoredTypes, [
         check.copyWith(
           tradeId: const Optional('t1'),
           updatedAt: now,

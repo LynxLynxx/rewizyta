@@ -86,10 +86,11 @@ launch
   when the connection returns. It can be left running in the background:
   the user may switch apps, the pull goes on while Android keeps the app,
   coming back retries a failed pull at once, and an app that was killed
-  restores again on its next start. There is no skip: the phone does not
-  know yet what the account holds, and there is no catalogue yet. "Wyloguj"
-  is offered in every state as the way out (a wrong account, a server that
-  keeps refusing); it loses nothing.
+  restores again on its next start. There is no skip: rows written before
+  the first pull would carry newer `updated_at` values than the account's
+  own and there is no catalogue yet. "Wyloguj" is offered in every state as
+  the way out (a wrong account, a server that keeps refusing); it loses
+  nothing.
 - Another account (settled 2026-12-03: wipe, not refuse). When the session's
   account is not the one whose data the phone holds, the previous account's
   local data is deleted before the restore, in one transaction: every synced

@@ -1190,8 +1190,13 @@ void main() {
       await first.catalog.copyDefaults(TradeTemplate.values);
       final id = await v5(userId, 'chimney_inspection');
       final type = (await first.serviceTypesRepo.find(id))!;
-      // The catalogue's cycle is 12.
-      await first.catalog.saveServiceType(id: id, tradeId: type.tradeId!, name: '', cycleMonths: 7);
+      final cycle = type.cycleMonths + 1;
+      await first.catalog.saveServiceType(
+        id: id,
+        tradeId: type.tradeId!,
+        name: '',
+        cycleMonths: cycle,
+      );
       expect(await first.settle(), isEmpty, reason: 'first outbox');
 
       second.http.offline = false;
@@ -1200,11 +1205,14 @@ void main() {
       expect(await first.settle(), isEmpty, reason: 'first outbox, last');
 
       for (final phone in [first, second]) {
-        expect((await phone.row('service_types', id))!['cycle_months'], 7, reason: phone.name);
+        expect((await phone.row('service_types', id))!['cycle_months'], cycle, reason: phone.name);
         expect(phone.sync.status.lastError, isNull, reason: phone.name);
         expect(phone.reporting.errors, isEmpty, reason: phone.name);
       }
-      expect(await psql("select cycle_months from public.service_types where id = '$id'"), '7');
+      expect(
+        await psql("select cycle_months from public.service_types where id = '$id'"),
+        '$cycle',
+      );
     });
   });
 
