@@ -176,10 +176,39 @@ void main() {
     expect(await onDatabase(notes), [secret]);
   });
 
+  test('a write cut off by a kill is rolled back, not taken for a lost key', () async {
+    await onDatabase(write);
+    final committed = file.readAsBytesSync();
+    // A cache this small makes the open transaction spill into the database.
+    final writer = sqlite3.open(file.path)
+      ..execute('PRAGMA key = "x\'${keystore[databaseKeyName]}\'"')
+      ..execute('PRAGMA cache_size = 1')
+      ..execute('BEGIN')
+      ..execute('UPDATE notes SET body = ?', ['overwritten'])
+      ..execute(
+        'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) '
+        "INSERT INTO notes SELECT printf('%0500d', i) FROM n",
+      );
+    // What the disk holds if the process dies now.
+    final torn = file.readAsBytesSync();
+    final journal = File('${file.path}-journal').readAsBytesSync();
+    writer
+      ..execute('ROLLBACK')
+      ..close();
+    expect(torn, isNot(committed));
+    file.writeAsBytesSync(torn);
+    File('${file.path}-journal').writeAsBytesSync(journal);
+
+    expect(await onDatabase(notes), [secret]);
+  });
+
   test('S35 a plain database keeps its data and is encrypted', () async {
     await createPlain();
 
+    final watch = Stopwatch()..start();
     expect(await onDatabase(notes), [secret]);
+    // A new key gets time to reach the disk before the plain file is replaced.
+    expect(watch.elapsed, greaterThanOrEqualTo(const Duration(seconds: 1)));
     expect(await onDatabase(notes), [secret]);
 
     expect(isPlain(), isFalse);

@@ -46,6 +46,9 @@ Future<String> _prepare(File file, FlutterSecureStorage storage) async {
   // Before any lost-key logic: a plain file read with a key looks like a wrong key.
   if (_isPlain(file)) {
     final key = stored ?? await _createKey(storage);
+    // The data depends on a new key from the rename on: give Android's
+    // background apply() time to write it first.
+    if (stored == null) await Future<void>.delayed(const Duration(seconds: 1));
     _encrypt(file, key);
     return key;
   }
@@ -61,9 +64,10 @@ Future<String> _createKey(FlutterSecureStorage storage) async {
     for (var i = 0; i < 32; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
   // Stored before any data is encrypted with it.
-  // shortcut: Android's plugin persists with apply(), so a process killed right
-  // after this can lose the key and the next open starts empty; move to a
-  // committing write before released data gets encrypted in place.
+  // shortcut: Android's plugin persists with apply(), so write can return before
+  // the key is on disk. A kill in that window loses the key, and after a plain
+  // file was encrypted with it, all the data. The one-second wait there only
+  // narrows it; move to a committing write before released data is encrypted.
   await storage.write(key: databaseKeyName, value: key);
   return key;
 }
