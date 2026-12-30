@@ -30,6 +30,7 @@ export 'src/planner/free_slots.dart';
 export 'src/planner/planner_settings.dart';
 export 'src/planner/propose_days.dart';
 export 'src/planner/road_distance.dart';
+export 'src/profile/plain_sms.dart';
 export 'src/profile/profile.dart';
 export 'src/profile/profile_exceptions.dart';
 export 'src/profile/sms_length.dart';
