@@ -203,6 +203,13 @@ void main() {
       expect(statusOf([late, early]), SmsStatus.waiting);
     });
 
+    test('S167: a later cancelled one does not hide the one sent before it', () {
+      final sent = reminder();
+      final cancelled = reminder(status: ReminderStatus.cancelled, sentOn: 20);
+
+      expect(statusOf([sent, cancelled]), SmsStatus.sent);
+    });
+
     test('S167: a local date matches the UTC date of the same day', () {
       expect(statusOf([reminder(dueOn: DateTime(2026, 10, 30))]), SmsStatus.sent);
     });
