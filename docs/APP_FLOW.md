@@ -47,7 +47,7 @@ launch
        ├─ no session ───────────────────────────► Logowanie (sign in / create account)
        ├─ session, phone lacks the account's data ─► Przywracanie (first pull) ─┐
        │    (new phone, another account's data, an unfinished restore)       │
-       ├─ session, data, never had a catalogue ─► Pierwsze uruchomienie ──────┤
+       ├─ session, data, never had a catalogue ─► first-run screen ───────────┤
        └─ session, data and a catalogue ──────────────────────────────────────► Dziś
 ```
 
@@ -75,7 +75,7 @@ launch
 - The first-run gate: the server creates the profile at sign-up, so the
   profile says nothing and the catalogue decides. A restored account that
   never had one (no service type, deleted and purged defaults counted as had)
-  goes to Pierwsze uruchomienie (`/onboarding`); saving trades or skipping
+  goes to the first-run screen (`/onboarding`); saving trades or skipping
   opens the gate without the network. `moreOnboarding` opens the same screen
   later.
 - Przywracanie is the only screen that waits on the network. It shows

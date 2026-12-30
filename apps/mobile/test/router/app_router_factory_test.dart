@@ -235,7 +235,7 @@ void main() {
     SyncStatus restoredStatus({required bool needsOnboarding}) =>
         SyncStatus(restoredUserId: 'user-1', needsOnboarding: needsOnboarding);
 
-    testWidgets('S23: the screen stays when the gate turns ready, then Dziś opens', (
+    testWidgets('S23: the screen stays when the gate turns ready, then the Today tab opens', (
       tester,
     ) async {
       var status = restoredStatus(needsOnboarding: true);
@@ -274,7 +274,7 @@ void main() {
 
     // The status and both cubit streams are asynchronous: the gate must be
     // ready before the screen navigates, or the redirect sends it back.
-    testWidgets('skipping the first-run screen opens Dziś', (tester) async {
+    testWidgets('skipping the first-run screen opens the Today tab', (tester) async {
       final observer = SyncStatusObserverImpl()..status = restoredStatus(needsOnboarding: true);
       addTearDown(observer.dispose);
       when(() => syncService.status).thenAnswer((_) => observer.status);
