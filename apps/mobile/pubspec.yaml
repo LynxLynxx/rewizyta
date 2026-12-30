@@ -63,6 +63,11 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Licence texts of what is shipped without a pub package of its own. Each file
+  # starts with the package names, one per line, then an empty line (LF).
+  licenses:
+    - licenses/sqlcipher.txt
+    - assets/fonts/OFL.txt
   # IBM Plex (OFL, licence next to the files), the design system's type.
   fonts:
     - family: IBM Plex Sans

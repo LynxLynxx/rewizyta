@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
@@ -98,7 +99,7 @@ void main() {
     verify(settings.init).called(1);
   });
 
-  testWidgets('Pierwsze uruchomienie is the last row and covers the tabs', (tester) async {
+  testWidgets('Pierwsze uruchomienie covers the tabs', (tester) async {
     final onboarding = MockOnboardingCubit();
     when(() => onboarding.state).thenReturn(const OnboardingState(isLoading: false));
     when(onboarding.init).thenAnswer((_) async {});
@@ -127,5 +128,51 @@ void main() {
 
     expect(router.state.uri.path, '/more');
     expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('Licencje is the last row and opens the licences inside the tab', (tester) async {
+    // A phone: from 840 dp the licence page shows list and text side by side.
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The real list is parsed on another isolate, which fake time never waits
+    // for; its contents are checked in `test/licenses_test.dart`.
+    LicenseRegistry.reset();
+    addTearDown(LicenseRegistry.reset);
+    LicenseRegistry.addLicense(
+      () => Stream.value(const LicenseEntryWithLineBreaks(['SQLCipher'], 'Licence text')),
+    );
+    final router = AppRouterFactory.create(initialLocation: const MoreRoute().location);
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Licencje')).dy,
+      greaterThan(tester.getTopLeft(find.text('Pierwsze uruchomienie')).dy),
+    );
+    await tester.tap(find.text('Licencje'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LicensePage), findsOneWidget);
+    expect(router.state.uri.path, '/more/licenses');
+    expect(find.text('Rewizyta'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    await tester.tap(find.text('SQLCipher'));
+    await tester.pumpAndSettle();
+    expect(find.text('Licence text'), findsOneWidget);
+
+    // System back: from the text to the list, then to Więcej.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/more/licenses');
+    expect(find.text('Licence text'), findsNothing);
+    expect(find.text('SQLCipher'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(router.state.uri.path, '/more');
+    expect(find.byType(LicensePage), findsNothing);
   });
 }

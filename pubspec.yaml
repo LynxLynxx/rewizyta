@@ -27,7 +27,9 @@ workspace:
   - packages/rewizyta_widgets
 
 # SQLCipher instead of plain SQLite, for the app and the host tests. In a pub
-# workspace the hook options have to stand in this root file.
+# workspace the hook options have to stand in this root file. A new SQLCipher
+# version also needs its licence text updated in
+# apps/mobile/licenses/sqlcipher.txt.
 hooks:
   user_defines:
     sqlite3:

@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show LicensePage;
 import 'package:rewizyta/pages/account/account_page.dart';
 import 'package:rewizyta/pages/catalog/catalog_page.dart';
 import 'package:rewizyta/pages/month/month_page.dart';
 import 'package:rewizyta/pages/more/more_page.dart';
 import 'package:rewizyta/pages/settings/settings_page.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 
 part 'more_route.g.dart';
 
@@ -17,6 +19,7 @@ part 'more_route.g.dart';
     TypedGoRoute<MonthRoute>(path: 'summary'),
     TypedGoRoute<AccountRoute>(path: 'account'),
     TypedGoRoute<SettingsRoute>(path: 'settings'),
+    TypedGoRoute<LicensesRoute>(path: 'licenses'),
   ],
 )
 final class const MoreRoute() extends GoRouteData with $MoreRoute {
@@ -42,4 +45,10 @@ final class const AccountRoute() extends GoRouteData with $AccountRoute {
 final class const SettingsRoute() extends GoRouteData with $SettingsRoute {
   @override
   Widget build(BuildContext context, GoRouterState state) => const SettingsPage();
+}
+
+final class const LicensesRoute() extends GoRouteData with $LicensesRoute {
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      LicensePage(applicationName: context.l10n.appTitle);
 }
