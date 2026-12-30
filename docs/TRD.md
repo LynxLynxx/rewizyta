@@ -1009,7 +1009,9 @@ been tried.
 three variables marked Secret: `INFISICAL_CLIENT_ID`,
 `INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID`. No webhook: Codemagic
 starts builds on push or pull request only through one, and the workflow has no
-`triggering` section. Codemagic reads `codemagic.yaml` from the branch it builds,
+`triggering` section. Check in the GitHub repository under Settings > Webhooks
+that none points at Codemagic: enabling a trigger in Codemagic's app settings can
+add one by itself. Codemagic reads `codemagic.yaml` from the branch it builds,
 so the workflow's `main` check guards against a mistake and is not a security
 boundary: whoever can start a build can pick a branch with a changed file that
 reads the group. With a webhook, such a branch could also add its own trigger.
@@ -1036,11 +1038,11 @@ project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
 
 ```bash
 cd apps/mobile/android
-bundle config set --local path vendor/bundle   # once
+export BUNDLE_PATH="$HOME/.gem/rewizyta"   # outside the repo: the secrets scan reads ignored folders
 bundle install
 infisical login --domain=https://eu.infisical.com
 infisical secrets-manager run --domain=https://eu.infisical.com --projectId=<project-id> \
-  --env=prod --expand=false -- \
+  --env=prod --expand=false --log-level=info -- \
   bundle exec fastlane android build version_name:1.0.0 version_code:1
 ```
 

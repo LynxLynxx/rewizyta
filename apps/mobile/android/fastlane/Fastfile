@@ -104,17 +104,25 @@ platform :android do
       expected = check_key(store_password, key_alias, key_password)
 
       FileUtils.rm_f(AAB)
-      # system, not sh: fastlane would print the command with its values.
-      built = system(
-        "flutter", "build", "appbundle", "--release",
-        "--build-name=#{version_name}", "--build-number=#{version_code}", *defines,
-        chdir: APP_DIR,
-      )
-      UI.user_error!("flutter build appbundle failed") unless built
+      # A bundle that did not pass the certificate check must not stay: the
+      # build would publish it as an artifact.
+      verified = false
+      begin
+        # system, not sh: fastlane would print the command with its values.
+        built = system(
+          "flutter", "build", "appbundle", "--release",
+          "--build-name=#{version_name}", "--build-number=#{version_code}", *defines,
+          chdir: APP_DIR,
+        )
+        UI.user_error!("flutter build appbundle failed") unless built
 
-      certificate = keytool("-printcert", "-jarfile", AAB)
-      UI.user_error!("The bundle is not signed with the given key") unless sha256(certificate) == expected
-      UI.success("Signed by #{certificate[/^Owner: *(.*)$/, 1]}, SHA256 #{expected}")
+        certificate = keytool("-printcert", "-jarfile", AAB)
+        UI.user_error!("The bundle is not signed with the given key") unless sha256(certificate) == expected
+        verified = true
+        UI.success("Signed by #{certificate[/^Owner: *(.*)$/, 1]}, SHA256 #{expected}")
+      ensure
+        FileUtils.rm_f(AAB) unless verified
+      end
     ensure
       created.each { |path| FileUtils.rm_f(path) }
     end

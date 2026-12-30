@@ -58,6 +58,9 @@ workflows:
         script: |
           #!/usr/bin/env bash
           set -euo pipefail
+          unset INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET # nothing here needs them
+          # Flutter would pick Android Studio's JDK over JAVA_HOME.
+          flutter config --jdk-dir="${JAVA_HOME:?}"
           export PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin"
           flutter pub get --enforce-lockfile
           dart pub global activate melos 8.10.1 # the version in pubspec.lock
@@ -68,6 +71,7 @@ workflows:
         script: |
           #!/usr/bin/env bash
           set -euo pipefail
+          unset INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET
           bundle install
       - name: Build, and upload if asked
         working_directory: apps/mobile/android
@@ -78,7 +82,7 @@ workflows:
           INFISICAL_TOKEN="$(
             INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$INFISICAL_CLIENT_ID" \
               INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$INFISICAL_CLIENT_SECRET" \
-              infisical login --method=universal-auth --silent --plain
+              infisical login --method=universal-auth --silent --plain --log-level=info
           )"
           [ -n "$INFISICAL_TOKEN" ] || { echo "ERROR: no Infisical token" >&2; exit 1; }
           export INFISICAL_TOKEN
@@ -87,15 +91,17 @@ workflows:
           lane=build
           if [ "$UPLOAD_TO_PLAY" = true ]; then lane=release; fi
           # --expand=false: a password with a $ is injected as it is stored.
+          # --log-level=info: at debug, which LOG_LEVEL can set, the CLI logs the values.
           infisical secrets-manager run --projectId="$INFISICAL_PROJECT_ID" --env=prod \
-            --expand=false --silent -- \
+            --expand=false --silent --log-level=info -- \
             bundle exec fastlane android "$lane" \
             version_name:"$VERSION" version_code:"$PROJECT_BUILD_NUMBER"
     artifacts:
       - apps/mobile/build/app/outputs/bundle/release/app-release.aab
     publishing:
       scripts:
-        # Runs whatever the build's status, should the lane not get to clean up.
+        # Should the lane not get to clean up. Runs after a failed build too,
+        # but not after a cancelled or timed-out one.
         - name: Delete the signing files
           script: |
             #!/usr/bin/env bash
