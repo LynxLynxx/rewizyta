@@ -1,0 +1,104 @@
+# The Android release, started by hand from main: see docs/TRD.md,
+# "Environments and deployment". No `triggering` section on purpose.
+workflows:
+  android-release:
+    name: Android release
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    inputs:
+      version:
+        description: Version, MAJOR.MINOR.PATCH
+        type: string
+      upload_to_play:
+        description: Upload to Google Play, internal track
+        type: boolean
+        default: false
+    environment:
+      flutter: 3.50.0
+      java: 21 # the release build's lint needs 21; 17 crashes it
+      groups:
+        - infisical # INFISICAL_CLIENT_ID, INFISICAL_CLIENT_SECRET, INFISICAL_PROJECT_ID
+      vars:
+        # Inputs reach the scripts only through these, never pasted into a script.
+        VERSION: "${{ inputs.version }}"
+        UPLOAD_TO_PLAY: "${{ inputs.upload_to_play }}"
+        INFISICAL_DOMAIN: https://eu.infisical.com
+        INFISICAL_DISABLE_TELEMETRY: "1"
+        INFISICAL_CLI_VERSION: "0.46.4"
+        INFISICAL_CLI_SHA256: "49e1eb29b957d2a5763cf6d18981d7a80ef9deea5609e7b436663c28dc80a925"
+        BUNDLE_FROZEN: "true" # like --enforce-lockfile, for Gemfile.lock
+    scripts:
+      - name: Check the request
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          problem() { echo "ERROR: $1" >&2; exit 1; }
+          [ "${CM_BRANCH:-}" = main ] || problem "a release is built from main only"
+          version_format='^[0-9]+\.[0-9]+\.[0-9]+$'
+          [[ "${VERSION:-}" =~ $version_format ]] || problem "the version must be MAJOR.MINOR.PATCH"
+          case "${UPLOAD_TO_PLAY:-}" in
+            true | false) ;;
+            *) problem "UPLOAD_TO_PLAY must be true or false" ;;
+          esac
+          for name in INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET INFISICAL_PROJECT_ID; do
+            [ -n "${!name:-}" ] || problem "$name is empty: set it in the variable group infisical"
+          done
+      - name: Install the Infisical CLI
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          dir="$HOME/infisical-cli"
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/cli.tar.gz" \
+            "https://github.com/Infisical/cli/releases/download/v${INFISICAL_CLI_VERSION}/cli_${INFISICAL_CLI_VERSION}_darwin_arm64.tar.gz"
+          echo "$INFISICAL_CLI_SHA256  $dir/cli.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$dir/cli.tar.gz" -C "$dir" infisical
+          echo "PATH=$dir:$PATH" >> "$CM_ENV"
+      - name: Get packages and generate code
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          export PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin"
+          flutter pub get --enforce-lockfile
+          dart pub global activate melos 8.10.1 # the version in pubspec.lock
+          melos run gen
+          melos run l10n
+      - name: Install fastlane
+        working_directory: apps/mobile/android
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          bundle install
+      - name: Build, and upload if asked
+        working_directory: apps/mobile/android
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          # On two lines: `export X="$(…)"` would hide a failed login.
+          INFISICAL_TOKEN="$(
+            INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="$INFISICAL_CLIENT_ID" \
+              INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="$INFISICAL_CLIENT_SECRET" \
+              infisical login --method=universal-auth --silent --plain
+          )"
+          [ -n "$INFISICAL_TOKEN" ] || { echo "ERROR: no Infisical token" >&2; exit 1; }
+          export INFISICAL_TOKEN
+          unset INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET
+
+          lane=build
+          if [ "$UPLOAD_TO_PLAY" = true ]; then lane=release; fi
+          # --expand=false: a password with a $ is injected as it is stored.
+          infisical secrets-manager run --projectId="$INFISICAL_PROJECT_ID" --env=prod \
+            --expand=false --silent -- \
+            bundle exec fastlane android "$lane" \
+            version_name:"$VERSION" version_code:"$PROJECT_BUILD_NUMBER"
+    artifacts:
+      - apps/mobile/build/app/outputs/bundle/release/app-release.aab
+    publishing:
+      scripts:
+        # Runs whatever the build's status, should the lane not get to clean up.
+        - name: Delete the signing files
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            rm -f "${CM_BUILD_DIR:?}/apps/mobile/android/key.properties" \
+              "${CM_BUILD_DIR:?}/apps/mobile/android/release.keystore"

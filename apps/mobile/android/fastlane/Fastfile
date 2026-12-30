@@ -1,0 +1,141 @@
+# Signs, builds and uploads the Android release. The secrets come from the
+# environment (Infisical): see docs/TRD.md, "Environments and deployment".
+require "fileutils"
+require "open3"
+
+opt_out_usage
+skip_docs
+
+ANDROID_DIR = File.expand_path("..", __dir__)
+APP_DIR = File.expand_path("..", ANDROID_DIR)
+KEY_PROPERTIES = File.join(ANDROID_DIR, "key.properties")
+# codemagic.yaml deletes both files too: keep the paths in step.
+KEYSTORE = File.join(ANDROID_DIR, "release.keystore")
+AAB = File.join(APP_DIR, "build/app/outputs/bundle/release/app-release.aab")
+
+def required_env(name)
+  value = ENV[name].to_s.dup.force_encoding(Encoding::UTF_8)
+  UI.user_error!("#{name} is empty or not set") if value.strip.empty?
+  value
+end
+
+# java.util.Properties reads a backslash as an escape and skips leading blanks.
+def property(name, value)
+  UI.user_error!("#{name} must not contain a line break") if value.match?(/[\r\n]/)
+  escaped = value.gsub("\\") { "\\\\" }.sub(/\A[ \t\f]/) { |blank| "\\#{blank}" }
+  "#{name}=#{escaped}\n"
+end
+
+# Never overwrites a file, and records it in [created] only once it is ours.
+def create_private(path, content, created)
+  File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+    created << path
+    file.binmode
+    file.write(content)
+  end
+end
+
+def keytool(*args, env: {})
+  output, status = Open3.capture2e(env, "keytool", "-J-Duser.language=en", *args)
+  UI.user_error!("keytool: #{output.strip}") unless status.success?
+  output
+end
+
+def sha256(keytool_output)
+  keytool_output[/SHA256: *([0-9A-F:]+)/, 1] || UI.user_error!("keytool printed no SHA256")
+end
+
+# Fails in seconds, not after the build, on a wrong keystore, alias or password.
+def check_key(store_password, key_alias, key_password)
+  env = { "STORE_PASSWORD" => store_password, "KEY_PASSWORD" => key_password }
+  args = ["-keystore", KEYSTORE, "-alias", key_alias, "-storepass:env", "STORE_PASSWORD"]
+  listing = keytool("-list", "-v", *args, env: env)
+  # -certreq needs the private key, so it proves the key password. For PKCS12
+  # keytool ignores -keypass and says so: there the key has the store's password.
+  request = keytool("-certreq", *args, "-keypass:env", "KEY_PASSWORD", env: env)
+  if key_password != store_password && request.include?("Ignoring user-specified -keypass")
+    UI.user_error!("ANDROID_KEY_PASSWORD must equal ANDROID_KEYSTORE_PASSWORD for a PKCS12 keystore")
+  end
+  sha256(listing)
+end
+
+platform :android do
+  desc "Signed app bundle. Options: version_name:1.0.0 version_code:1"
+  lane :build do |options|
+    version_name = options[:version_name].to_s
+    version_code = options[:version_code].to_s
+    UI.user_error!("version_name must be MAJOR.MINOR.PATCH") unless version_name.match?(/\A\d+\.\d+\.\d+\z/)
+    UI.user_error!("version_code must be a positive integer") unless version_code.match?(/\A[1-9]\d*\z/)
+
+    keystore_base64 = required_env("ANDROID_KEYSTORE_BASE64")
+    store_password = required_env("ANDROID_KEYSTORE_PASSWORD")
+    key_alias = required_env("ANDROID_KEY_ALIAS")
+    key_password = required_env("ANDROID_KEY_PASSWORD")
+    defines = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "POSTHOG_API_KEY"].map do |name|
+      "--dart-define=#{name}=#{required_env(name)}"
+    end
+    # flutter and the Gradle daemon must not inherit the secrets.
+    [
+      "ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS",
+      "ANDROID_KEY_PASSWORD", "SUPPLY_JSON_KEY_DATA", "INFISICAL_TOKEN",
+    ].each { |name| ENV.delete(name) }
+
+    # Outside the cleanup below: a file that is already there is never touched.
+    [KEY_PROPERTIES, KEYSTORE].each do |path|
+      if File.exist?(path) || File.symlink?(path)
+        UI.user_error!("#{path} already exists. Move it away: this lane never overwrites it.")
+      end
+    end
+
+    keystore = begin
+      keystore_base64.gsub(/\s+/, "").unpack1("m0")
+    rescue ArgumentError
+      UI.user_error!("ANDROID_KEYSTORE_BASE64 is not valid base64")
+    end
+    properties = property("storeFile", KEYSTORE) +
+      property("storePassword", store_password) +
+      property("keyAlias", key_alias) +
+      property("keyPassword", key_password)
+
+    created = []
+    begin
+      create_private(KEYSTORE, keystore, created)
+      create_private(KEY_PROPERTIES, properties, created)
+      expected = check_key(store_password, key_alias, key_password)
+
+      FileUtils.rm_f(AAB)
+      # system, not sh: fastlane would print the command with its values.
+      built = system(
+        "flutter", "build", "appbundle", "--release",
+        "--build-name=#{version_name}", "--build-number=#{version_code}", *defines,
+        chdir: APP_DIR,
+      )
+      UI.user_error!("flutter build appbundle failed") unless built
+
+      certificate = keytool("-printcert", "-jarfile", AAB)
+      UI.user_error!("The bundle is not signed with the given key") unless sha256(certificate) == expected
+      UI.success("Signed by #{certificate[/^Owner: *(.*)$/, 1]}, SHA256 #{expected}")
+    ensure
+      created.each { |path| FileUtils.rm_f(path) }
+    end
+  end
+
+  desc "Build and upload to Google Play's internal track. Same options as build."
+  lane :release do |options|
+    # Checked before the long build.
+    json_key = required_env("SUPPLY_JSON_KEY_DATA")
+    build(options)
+    # No release_status: SUPPLY_RELEASE_STATUS can set one, the default is completed.
+    upload_to_play_store(
+      package_name: "org.rsapps.rewizyta",
+      aab: AAB,
+      track: "internal",
+      json_key_data: json_key,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+end
