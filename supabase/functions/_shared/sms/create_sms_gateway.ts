@@ -17,9 +17,23 @@ export function createSmsGateway(env: Env): SmsGateway {
       // Trimmed: a token set from a file keeps its newline, which fetch refuses in a header.
       const token = env('SMSAPI_TOKEN')?.trim();
       if (!token) throw new Error('SMSAPI_TOKEN is not set');
-      return new SmsapiSmsGateway(token);
+      return new SmsapiSmsGateway(token, fetch, deliveryReportUrl(env));
     }
     default:
       throw new Error(`SMS_PROVIDER must be one of console, smsapi (got ${provider ?? 'nothing'})`);
   }
+}
+
+/** The sms-webhook function's address; its last path segment is the secret. */
+function deliveryReportUrl(env: Env): string {
+  const secret = env('SMS_WEBHOOK_SECRET')?.trim();
+  // The message names the setting, never its value.
+  if (!secret || !/^[A-Za-z0-9_-]+$/.test(secret)) {
+    throw new Error('SMS_WEBHOOK_SECRET must be set, using only letters, digits, - and _');
+  }
+  const supabaseUrl = env('SUPABASE_URL')?.trim().replace(/\/+$/, '');
+  const base = env('SMS_FUNCTIONS_URL')?.trim().replace(/\/+$/, '') ||
+    (supabaseUrl ? `${supabaseUrl}/functions/v1` : undefined);
+  if (!base) throw new Error('SMS_FUNCTIONS_URL is not set');
+  return `${base}/sms-webhook/${secret}`;
 }

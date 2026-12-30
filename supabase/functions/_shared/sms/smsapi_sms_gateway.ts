@@ -13,12 +13,13 @@ const smsapiTimeoutMs = 15_000;
  * API's 5xx, limits that pass with time (52 too many attempts to one number in
  * a minute, 74 outside the account's sending hours, 96 the country's volume
  * limit) and the account's own state (101, 102 authorisation, 103 no credit,
- * 105 IP filter): the message is fine, and once the operator fixes the token or
- * tops up, it can go out, so one bad run must not fail every reminder. Every
+ * 105 IP filter) and our own settings (70 a wrong callback address): the message
+ * is fine, and once the operator fixes the token or tops up, it can go out, so
+ * one bad run must not fail every reminder. Every
  * other code, a refusal of the message itself (13 number, 14 sender, 11/12
  * length) included, is final.
  */
-const retryableCodes = new Set([52, 74, 96, 101, 102, 103, 105, 200, 201, 202, 203, 999]);
+const retryableCodes = new Set([52, 70, 74, 96, 101, 102, 103, 105, 200, 201, 202, 203, 999]);
 
 /**
  * `SMS_PROVIDER=smsapi`: SMSAPI's `sms.do` (Poland, pay-as-you-go), one
@@ -30,6 +31,8 @@ export class SmsapiSmsGateway implements SmsGateway {
   constructor(
     private readonly token: string,
     private readonly fetchFn: typeof fetch = fetch,
+    /** Where SMSAPI sends the delivery reports; without it, none are asked for. */
+    readonly notifyUrl?: string,
   ) {}
 
   async send(message: SmsMessage): Promise<SentSms> {
@@ -41,6 +44,7 @@ export class SmsapiSmsGateway implements SmsGateway {
       // The Polish and English docs disagree on the default, so never rely on it.
       encoding: 'utf-8',
     });
+    if (this.notifyUrl) form.set('notify_url', this.notifyUrl);
     // Null or empty until a sender is approved: SMSAPI uses the account's default then.
     if (message.from) form.set('from', message.from);
     if (message.reference) {

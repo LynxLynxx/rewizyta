@@ -148,7 +148,14 @@ void Function(CommonDatabase) _setup(String key) =>
     (db) => _guarded(DatabaseEncryptionError.unreadable, () => _applyKey(db, key));
 
 void _applyKey(CommonDatabase db, String key) {
-  db.execute('PRAGMA key = "x\'$key\'"');
+  db
+    ..execute('PRAGMA key = "x\'$key\'"')
+    // Another connection's write is waited for. Not covered: a transaction that
+    // reads and then writes can still get "database is locked" at once, because
+    // waiting there would be a deadlock. On Linux and in debug builds on Android
+    // the wait can end much sooner (likely because the Dart profiler's signals
+    // cut SQLite's sleep short); a release build has not been checked.
+    ..execute('PRAGMA busy_timeout = 5000');
   _requireCipher(db);
 }
 

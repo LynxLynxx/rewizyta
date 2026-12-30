@@ -398,6 +398,112 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Starting the reminder functions from cron (docs/TRD.md, "SMS on the server";
+-- synced_cron.sql). The address and the secret are Vault entries the owner adds
+-- (README.md, "Reminder jobs"); without them the jobs stay idle. Cron only.
+-- ---------------------------------------------------------------------------
+
+-- Queues a POST to one reminder function. Returns pg_net's request id, or null
+-- when this project has no address or no secret. pg_net's own errors quote the
+-- address (or the whole row, secret included), and cron stores them, so they are
+-- replaced by a fixed one.
+create function public.call_reminder_job(p_function text)
+returns bigint
+language plpgsql
+volatile
+strict
+security invoker
+set search_path = ''
+as $$
+begin
+  return (
+    select net.http_post(
+      url := u.decrypted_secret || '/' || p_function,
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || s.decrypted_secret
+      ),
+      body := '{}'::jsonb,
+      -- A sending run takes 100 seconds plus one SMS; Supabase ends it at 150.
+      timeout_milliseconds := 150000
+    )
+    from vault.decrypted_secrets u
+    cross join vault.decrypted_secrets s
+    where u.name = 'reminder_jobs_url' and u.decrypted_secret is not null
+      and s.name = 'reminder_jobs_secret' and s.decrypted_secret is not null
+  );
+exception when others then
+  raise exception 'reminder jobs: the request for % was refused, check the Vault entry reminder_jobs_url', p_function;
+end;
+$$;
+
+-- Raises when the last night or the current sending does not look healthy.
+-- net.http_post only queues, so only the answers tell (pg_net keeps them 6
+-- hours). The messages are fixed text: nothing from Vault or from an answer.
+create function public.check_reminder_jobs()
+returns void
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_entries integer;
+  v_due jsonb;
+  v_sending jsonb;
+  v_problems text;
+begin
+  select count(*) into v_entries from vault.secrets
+  where name in ('reminder_jobs_url', 'reminder_jobs_secret');
+  if v_entries = 0 then
+    return;
+  elsif v_entries = 1 then
+    raise exception 'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists';
+  end if;
+
+  -- CASE, so nothing that is not JSON is ever cast.
+  select a.body into v_due
+  from (
+    select r.id, r.created,
+      case when r.status_code = 200 and pg_catalog.pg_input_is_valid(r.content, 'jsonb')
+        then r.content::jsonb end as body
+    from net._http_response r
+    where r.created > now() - interval '5 hours'
+  ) a
+  where jsonb_typeof(a.body) = 'object' and a.body ? 'created'
+  order by a.created desc, a.id desc
+  limit 1;
+
+  select a.body into v_sending
+  from (
+    select r.id, r.created,
+      case when r.status_code = 200 and pg_catalog.pg_input_is_valid(r.content, 'jsonb')
+        then r.content::jsonb end as body
+    from net._http_response r
+    where r.created > now() - interval '15 minutes'
+  ) a
+  where jsonb_typeof(a.body) = 'object' and a.body ? 'sent'
+  order by a.created desc, a.id desc
+  limit 1;
+
+  -- Healthy only on an exact 0 and false: a missing or null value is a fault.
+  v_problems := concat_ws('; ',
+    case
+      when v_due is null then 'send-due-reminders: no answer in the last 5 hours'
+      when v_due -> 'failed' is distinct from '0'::jsonb then 'send-due-reminders: accounts failed'
+    end,
+    case
+      when v_sending is null then 'send-pending-sms: no answer in the last 15 minutes'
+      when v_sending -> 'stopped' is distinct from 'false'::jsonb then 'send-pending-sms: the run stopped early'
+    end
+  );
+  if v_problems <> '' then
+    raise exception '%', v_problems;
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- The daily reminder job (docs/TRD.md, "SMS on the server"), run by the
 -- send-due-reminders function as the service role. It bypasses RLS, so every
 -- read and write below names the account. They return one value, not a set of
@@ -663,4 +769,30 @@ as $$
   set status = 'pending', sent_at = null,
     updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and r.kind = 'due' and r.status = 'sent' and r.provider_message_id is null;
+$$;
+
+-- One delivery report, from the sms-webhook function. p_error null: delivered,
+-- also over pending, failed or cancelled, because the SMS did arrive. Otherwise:
+-- failed, only from sent or pending, and sent_at stays because the message was
+-- sent. Both fill the gateway's id and sent_at only when null. True when the row
+-- changed.
+create function public.record_sms_delivery(p_id uuid, p_provider_message_id text, p_error text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with changed as (
+    update public.reminders r
+    set status = case when p_error is null then 'delivered' else 'failed' end,
+      error = p_error,
+      provider_message_id = coalesce(r.provider_message_id, p_provider_message_id),
+      sent_at = coalesce(r.sent_at, now()),
+      updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+    where r.id = p_id
+      and case when p_error is null then r.status <> 'delivered' else r.status in ('sent', 'pending') end
+    returning 1
+  )
+  select exists (select 1 from changed);
 $$;
