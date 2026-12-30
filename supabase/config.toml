@@ -456,6 +456,9 @@ verify_jwt = true
 [functions.delete-account]
 verify_jwt = true
 
+[functions.redeem-promo]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

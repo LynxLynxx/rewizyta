@@ -744,9 +744,30 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding; `redeem-promo` (service role) checks the code is unused, sets
-   `redeemed_at` / `redeemed_by` and grants the reward on `profiles`
-   (`sms_balance` credit or days on `paid_until`). One code, one account.
+   onboarding (the step is not built yet). The app sends `POST {"code": "<as
+   typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
+   function checks the caller itself and takes the user id from the token).
+   Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
+   and `L` read as `0` and `1`. `redeem_promo()` (service role,
+   `BACKEND_SCHEMA.md`) sets `redeemed_at` / `redeemed_by` and moves
+   `profiles.paid_until` to the later of its value and today + 90 days, today
+   being the date in `Europe/Warsaw`. One code, one account; one account, one
+   code (`promo_redemptions`). A repeat by the same account
+   succeeds while the code's row exists, so a lost answer is retried.
+
+   | Case | Status | Body |
+   |---|---|---|
+   | redeemed, or repeated by the same account | 200 | `{"status": "redeemed", "paid_until": "YYYY-MM-DD"}` |
+   | no such code, or not the shape of a code | 404 | `{"error": "unknown_code"}` |
+   | used by someone else | 409 | `{"error": "code_used"}` |
+   | the account has used another code | 409 | `{"error": "account_redeemed"}` |
+   | more than 10 tries in an hour | 429 | `{"error": "rate_limited"}` |
+   | not JSON, or `code` is not a string | 400 | `{"error": "invalid_request"}` |
+   | no signed-in user | 401 | `{"error": "unauthorized"}` |
+   | not `POST` | 405 | `{"error": "method_not_allowed"}` |
+   | anything else | 500 | `{"error": "server_error"}` |
+
+   The code reaches no log.
 
 Abuse controls on the public functions, all without a CAPTCHA or a third-party
 script: the decoy field (a filled one gets a fake success and nothing is

@@ -326,7 +326,7 @@ format → analyze matters; `melos run check` does it right.
   `waitlist-unsubscribe`) have none: the tokens are unguessable, and an
   opt-out from a mail provider must never be throttled; neither has
   `sms-webhook`, which checks only the secret in its path. Functions a user calls
-  with their own session (`export-account`, `delete-account`) keep
+  with their own session (`export-account`, `delete-account`, `redeem-promo`) keep
   `verify_jwt = true` and still verify the caller themselves with
   `signedInUser` from `_shared/auth.ts` (`getClaims`, then role, `sub` and
   `is_anonymous`), taking the user id only from that token: the gateway also
