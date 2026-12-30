@@ -35,13 +35,14 @@ abstract interface class CatalogService() {
   /// first pull is stored.
   Future<bool> isUntouched();
 
-  /// Copies the whole default catalogue when the user has no service type yet.
+  /// Copies the whole default catalogue when the user never had a catalogue.
   /// Called by skipping the first-run screen, and by the client form, which in
   /// a build without a backend has no first-run gate before it. Signed in
   /// before the first pull has finished, does nothing. Does nothing unless
-  /// [isUntouched]. A copy clears `SyncStatus.needsOnboarding`. The user is the one signed in when called: a sign-out or account
-  /// switch before the writes start writes nothing and completes normally; one
-  /// during them leaves every id that user's.
+  /// [isUntouched]. A copy clears `SyncStatus.needsOnboarding`. The user is the
+  /// one signed in when called: a sign-out or account switch before the writes
+  /// start writes nothing and completes normally; one during them leaves every
+  /// id that user's.
   Future<void> ensureDefaults();
 
   /// Copies [trades] and their service types into the user's rows, in one
