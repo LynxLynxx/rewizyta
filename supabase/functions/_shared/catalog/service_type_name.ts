@@ -14,6 +14,7 @@ export function serviceTypeName(row: { name: string | null; template_key: string
   if (row.name !== null) return row.name;
   const name = row.template_key === null ? undefined : defaultServiceTypeNames[row.template_key];
   if (name !== undefined) return name;
-  console.warn(`service type without a name and an unknown template_key: ${row.template_key}`);
+  // The key is user-writable text, so it stays out of the log.
+  console.warn('service type without a name and an unknown template_key');
   return unknownServiceTypeName;
 }

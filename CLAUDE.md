@@ -244,6 +244,7 @@ format → analyze matters; `melos run check` does it right.
   `const` constructors and literals everywhere; no `Widget _buildX()`
   methods. See `docs/plan/2026-12-08-refactor-pages-rebuild-scope-plan.md`
   for the refactor that brings the existing pages here.
+- **Gaps:** equal gaps in a `Column` or `Row` use `spacing`, not `SizedBox` children.
 - **go_router** with typed routes (`go_router_builder`), the Bodyspace /
   Catalyst Voices layout under `apps/mobile/lib/router/`: one
   `routes/routing/<feature>_route.dart` per feature (its `GoRouteData` classes),

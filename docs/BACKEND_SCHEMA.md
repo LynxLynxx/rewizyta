@@ -367,7 +367,7 @@ Only edge functions read tokens; the app never addresses another device.
 | (std) | | |
 | `client_id` | `uuid` → `clients` not null | |
 | `kind` | `text` not null | `due` (service due), `appointment` (confirmation, V1), `manual`. |
-| `equipment_id` | `uuid` → `equipment` | For `due`. |
+| `equipment_id` | `uuid` → `equipment` | For `due`: set when the reminder covers one piece of equipment, null when it covers more. |
 | `appointment_id` | `uuid` → `appointments` | For `appointment`. |
 | `due_on` | `date` | The due date the reminder is about (for `due`). |
 | `offset_days` | `integer` | 30, 7 … (for `due`). |
@@ -379,8 +379,16 @@ Only edge functions read tokens; the app never addresses another device.
 | `sent_at` | `timestamptz` | |
 | `error` | `text` | Gateway error, if any. |
 
-Unique partial index `(equipment_id, due_on, offset_days) where kind = 'due'`
-makes the daily job idempotent. Index `(user_id, status, send_at)` for the sender.
+Unique partial index `(client_id, due_on, offset_days) where kind = 'due'`
+makes the daily job idempotent: one reminder per client, due date and offset, so
+services due on the same date share one SMS. The guard is the index together
+with soft delete: a cancelled or soft-deleted reminder keeps its row, so it
+holds its place and is never recreated (until the purge, long after its day).
+Index `(user_id, status, send_at)` for the sender.
+
+The daily job reads and writes through `due_reminder_accounts()`,
+`due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
+executable by `service_role` only.
 
 Automatic reminders are created by the server, manual ones by the app; both
 sync like any other row, so the app can show the full message history.
@@ -389,7 +397,7 @@ The server owns delivery. The phone may create `manual` reminders and change a
 reminder only while it is `pending`: a manual one to edit or cancel it, an
 automatic one (`due`, `appointment`) only to cancel it or set `deleted_at`,
 every other column keeping its value, so the daily job's duplicate guard
-(`equipment_id`, `due_on`, `offset_days`) and the message stay the server's. It
+(`client_id`, `due_on`, `offset_days`) and the message stay the server's. It
 never writes `provider_message_id`, `sent_at` or `error`, and never moves
 `status` anywhere but `pending` → `cancelled`. `sync_push` enforces this rather
 than trusting last-write-wins, so a phone cancelling a stale copy cannot undo a
@@ -484,7 +492,9 @@ incremental pull sends the row again only when it changes).
 `reminder_offsets_days` is JSON text; `work_start` and `work_end` keep the
 `time` text as pulled. The pull writes it, and so does Ustawienia
 (`ProfilesRepository.upsert`: the row and an outbox row in one transaction,
-settings columns only; `ProfileService.save` validates and normalises); the day planner reads its planning columns (`TRD.md`, "Day planning").
+settings columns only; `ProfileService.save` validates and normalises, and
+`ProfileService.setRemindersEnabled` is the second writer, for the automatic
+reminders switch); the day planner reads its planning columns (`TRD.md`, "Day planning").
 
 ### `app_settings`
 
@@ -761,7 +771,7 @@ a person.
 | Transport | TLS everywhere; the app pins nothing extra. | always |
 | At rest, platform | Supabase encrypts disks and backups (AES-256). | always |
 | At rest, per user | The synced tables' personal-data columns above (marked **enc** under "Synced tables") are stored as `bytea` produced by `pgp_sym_encrypt` (`cipher-algo=aes256, s2k-mode=1`: the key is 256 random bits, so password stretching would only cost time) with a **per-user data key** kept in Supabase Vault as `pii_key:<user id>`, created by the sign-up trigger. Two `security definer` functions, `pii_encrypt(text) returns bytea` and `pii_decrypt(bytea) returns text`, look up the key for `auth.uid()` only, so a user can never reach another user's key and the key never leaves Postgres. Null stays null; a session without a key raises (SQLSTATE 28000) rather than writing a null; another user's ciphertext raises "Wrong key or corrupt data". `authenticated` may call both, `anon` neither, and the key lookup (`pii_key()`) nobody but the owner. `sync_push`/`sync_pull` call them. Server jobs have no user session, so they name the user: `pii_encrypt_for(p_user_id uuid, p_plain text) returns bytea` and `pii_decrypt_for(p_user_id uuid, p_cipher bytea) returns text`, `security definer`, executable by the service role only, with the same cipher options; a null id, an unknown user or a user without a key raises 28000, whatever the second argument. Their key lookup (`pii_key_for(uuid)`) nobody but the owner may call. They are the path for the reminder job (M6). `portal_overview()` (the client portal) also decrypts without a user session and still needs its own path, added with it. Studio then shows ciphertext. A dump or logical backup holds the ciphertext and, in Vault, the keys, so it is readable wherever the Vault root key is. Dropping a user's key makes their data undecryptable in the live database only: a backup taken before keeps it until the backup rolls off (see "Retention and purge"). Losing the Vault root key loses every user's data, so a self-hoster backs it up with the database. | built (M5); the key is dropped by `delete_account` (account deletion, 2026-12-03) |
-| On the phone | SQLite in the app sandbox, always encrypted with SQLCipher (the `sqlite3` package with the hook in the root `pubspec.yaml`), with no setting. The key is 256 random bits, used raw, in the platform keystore (`database.key`). A lost key (a database with no stored key, or one the stored key cannot open) means the file is deleted and the app starts empty: a signed-in user restores everything the server holds, and changes never sent are gone. A keystore that cannot be read deletes nothing. | built (M1) |
+| On the phone | SQLite in the app sandbox, always encrypted with SQLCipher (the `sqlite3` package with the hook in the root `pubspec.yaml`), with no setting. The key is 256 random bits, used raw, in the platform keystore (`database.key`). A lost key (a database with no stored key, or one the stored key cannot open) means the file is deleted and the app starts empty: a signed-in user restores everything the server holds, and changes never sent are gone. A keystore that cannot be read deletes nothing. A test (`apps/mobile/test/app/integrations/encrypted_database_test.dart`) reads a committed database from an earlier SQLCipher, so an update that cannot read existing files fails CI. | built (M1) |
 
 **What we do not do: end-to-end encryption.** The server has to read a phone
 number and a name to send `Dzień dobry {imie}…` while the phone is off; that is

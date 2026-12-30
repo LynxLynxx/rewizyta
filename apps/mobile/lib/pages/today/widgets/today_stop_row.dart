@@ -56,6 +56,7 @@ class const TodayStopRow({
               vertical: AppSpacing.sm,
             ),
             child: Row(
+              spacing: AppSpacing.sm,
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 50),
@@ -64,7 +65,6 @@ class const TodayStopRow({
                     style: context.textTheme.bodyMedium?.copyWith(fontFamily: AppFonts.mono),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,10 +89,7 @@ class const TodayStopRow({
                     ],
                   ),
                 ),
-                if (trailing != null && !stacked) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  trailing,
-                ],
+                if (trailing != null && !stacked) trailing,
               ],
             ),
           ),

@@ -67,8 +67,8 @@ class const _Preview() extends StatelessWidget {
       (cubit) => (cubit.state.template, cubit.state.businessName, cubit.state.phone),
     );
     final l10n = context.l10n;
-    final length = SmsLength.of(template);
     final text = smsPreview(l10n, template, business: business, phone: phone);
+    final length = SmsLength.of(text);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Card(

@@ -111,6 +111,68 @@ void main() {
     });
   });
 
+  group('setRemindersEnabled', () {
+    late Profile stored;
+
+    setUp(() {
+      stored = profile;
+      when(repository.watch).thenAnswer((_) => Stream.value(stored));
+      when(() => repository.upsert(any())).thenAnswer((invocation) async {
+        stored = invocation.positionalArguments.single as Profile;
+      });
+    });
+
+    test('S46: switches off once, and save keeps it off', () async {
+      await service.setRemindersEnabled(enabled: false);
+
+      expect(
+        verify(() => repository.upsert(captureAny())).captured.single,
+        profile.copyWith(remindersEnabled: false, updatedAt: now),
+      );
+
+      await service.setRemindersEnabled(enabled: false);
+      verifyNever(() => repository.upsert(any()));
+
+      expect((await save()).remindersEnabled, isFalse);
+    });
+
+    test('switches back on', () async {
+      stored = profile.copyWith(remindersEnabled: false);
+
+      await service.setRemindersEnabled(enabled: true);
+
+      expect(stored, profile.copyWith(updatedAt: now));
+    });
+
+    test('switches a profile that save would reject', () async {
+      stored = profile.copyWith(smsTemplate: '', reminderOffsetsDays: const []);
+
+      await service.setRemindersEnabled(enabled: false);
+
+      expect(stored.remindersEnabled, isFalse);
+    });
+
+    test('stamps just after a row that is not behind this clock', () async {
+      for (final ahead in [now, now.add(const Duration(hours: 1))]) {
+        stored = profile.copyWith(updatedAt: ahead);
+
+        await service.setRemindersEnabled(enabled: false);
+
+        expect(stored.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      }
+    });
+
+    test('S47: throws for an unknown profile and writes nothing', () async {
+      when(repository.watch).thenAnswer((_) => Stream.value(null));
+
+      await expectLater(
+        service.setRemindersEnabled(enabled: false),
+        throwsA(isA<ProfileNotFoundException>()),
+      );
+      verifyNever(() => repository.upsert(any()));
+    });
+  });
+
   group('save', () {
     test('writes the settings, leaving what the server owns as pulled', () async {
       final saved = await save();

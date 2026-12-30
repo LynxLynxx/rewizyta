@@ -55,9 +55,9 @@ class const _Form({
         const ClientFormAddressField(),
         const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.sm,
           children: [
             Expanded(flex: 2, child: ClientFormPostalCodeField()),
-            SizedBox(width: AppSpacing.sm),
             Expanded(flex: 3, child: ClientFormTownField()),
           ],
         ),

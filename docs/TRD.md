@@ -70,7 +70,7 @@
                                                     │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
-                                                    │   08:00  send-due-reminders  (materialise)  │
+                                                    │   daily  send-due-reminders  (materialise)  │
                                                     │   */5min send-pending-sms    (send)         │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
@@ -327,11 +327,11 @@ it offers no switch for, made at start and again after a failed try.
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
   a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The sync seeds a new
-  account's catalogue itself (`CatalogService.ensureDefaults` after every
-  pull, once its rows are stored, unless the account has a service type or
-  defaults, deleted ones included; a seeding that failed is retried with the
-  run); before the first pull, "Przywróć domyślne" says the data is still
+  rows with the same ids and overwrite them. The sync does not seed a new
+  account: the first-run screen does, by copying the picked trades or, when
+  skipped, the whole catalogue (`CatalogService.ensureDefaults`, which does
+  nothing once the account has a service type or defaults, deleted ones
+  included); before the first pull, "Przywróć domyślne" says the data is still
   downloading, and the client form fills its pickers when the types arrive.
 - Every synced table, locally and remotely, has `id`, `user_id`, `created_at`,
   `updated_at` (set by the writer, the LWW clock) and `deleted_at` (soft delete).
@@ -445,7 +445,8 @@ entry, so rows the purge queued go out parents first.
   recomputed.
 - Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
   default copied again takes a v4 id, since its v5 id stays tombstoned, and
-  `ensureDefaults` counts it as a deleted default.
+  it counts as a deleted default: the gate does not send such an account to the
+  first-run screen, and `ensureDefaults` copies nothing.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
@@ -480,7 +481,7 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe) and whether that account
 never had a catalogue (`SyncStatus.needsOnboarding`, from
 `CatalogService.isUntouched`, set in the same status change and cleared by
-`CatalogService.copyDefaults`), so the router's
+`CatalogService.copyDefaults` and `ensureDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session
@@ -515,13 +516,32 @@ already carries the timestamps that would need.
 
 ## SMS on the server
 
-1. **Materialise.** `send-due-reminders` runs daily at 08:00 Europe/Warsaw
-   (`pg_cron` → HTTP). For every user and every configured offset (default 30 and 7
-   days) it finds `equipment` where `next_due_at - offset = today` and the client
-   has a phone, renders the user's template with the client's data (`{usluga}`
-   through `serviceTypeName` in `_shared/catalog/`), and inserts
-   a `reminders` row (`kind = 'due'`, `status = 'pending'`). A unique index on
-   `(equipment_id, due_on, offset_days)` makes the job idempotent.
+1. **Materialise.** `send-due-reminders` runs once a day (`pg_cron` → HTTP `POST`
+   with `Authorization: Bearer <REMINDER_JOBS_SECRET>`). It may run at any time
+   between local midnight and 08:00, because `send_at` holds the hour. For each
+   account with reminders on and a business name and phone:
+   - Today is the run's time in `profiles.timezone`.
+   - A service is due when `equipment.next_due_at` minus one of
+     `profiles.reminder_offsets_days` (default 30 and 7) is today. A missed day is
+     not made up. Equipment without a `next_due_at` gets none; an archived service
+     type still counts.
+   - One reminder per client, due date and offset: services with the same due
+     date share one SMS, and `equipment_id` is set only when there is one piece
+     of equipment.
+   - None for a soft-deleted client or equipment, a client without a phone, or a
+     client with an open booking (status `planned`, not deleted, starting at or
+     after local midnight today, however far ahead).
+   - The row is `kind = 'due'`, `status = 'pending'`, `send_at` 08:00 of that
+     local day. A unique index on `(client_id, due_on, offset_days)` makes the job
+     idempotent, cancelled and deleted rows included.
+   - The text is the account's template with the five placeholders filled as on
+     the phone (`{usluga}` through `serviceTypeName` in `_shared/catalog/`, each
+     name once), then turned into plain letters (no Polish diacritics, typographic
+     dashes or quotes), so it stays in the 160-character alphabet
+     (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+
+   Accounts are handled one by one: one that fails is logged by its id and
+   counted, and the rest go on.
 2. **Send.** `send-pending-sms` runs every 5 minutes and sends every `pending`
    reminder with `send_at <= now()` through the gateway adapter, then stores
    `provider_message_id`, `sent_at` and `status = 'sent'` (or `failed` with the
@@ -746,6 +766,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
 - The app saves the ZIP through the system share sheet.
+- On the phone, `AccountApi` (`SupabaseAccountApi` in
+  `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
+  calls both functions, each with a 60-second limit. A failure is an
+  `AccountFailedException` that carries only its reason, never the answer.
+- The ZIP is the server's copy, so `AccountService.fetchExport` sends the
+  unsent changes first. When some stay unsent it throws
+  `UnsentChangesException` with their count and fetches nothing, unless the
+  caller asks to export without them.
 
 **Deletion** (`delete-account`):
 

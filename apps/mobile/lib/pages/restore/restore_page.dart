@@ -11,7 +11,8 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 /// The restore screen (`/restore`): the gate's stop between Logowanie and the
 /// app while the signed-in account's data comes back from the server. The
 /// only screen that waits on the network. Leaving it is the gate's job: the
-/// first pull committing sends the router to Dziś, a sign-out to Logowanie.
+/// first pull committing sends the router to the Today tab or the first-run
+/// screen, a sign-out to sign-in.
 class const RestorePage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
