@@ -1,12 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 
 void main() {
@@ -19,6 +21,8 @@ void main() {
 
     setUp(() {
       temp = Directory.systemTemp.createTempSync('rewizyta_dependencies');
+      // The database reads its key from the keystore.
+      FlutterSecureStorage.setMockInitialValues({});
       // drift_flutter asks where the database file and sqlite's temp files go.
       messenger.setMockMethodCallHandler(pathProvider, (_) async => temp.path);
     });
@@ -90,6 +94,9 @@ void main() {
         callFactories: true,
       );
 
+      // The database opens only on a query, and SyncService.init would swallow a failure.
+      final rows = await GetIt.instance<AppDatabase>().customSelect('SELECT 1').get();
+      expect(rows, hasLength(1));
       expect(resolved.whereType<SessionCubit>(), hasLength(1));
       expect(resolved.whereType<ConnectionCubit>(), hasLength(1));
       expect(resolved.whereType<SignInCubit>(), hasLength(1));

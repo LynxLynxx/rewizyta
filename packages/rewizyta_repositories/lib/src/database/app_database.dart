@@ -17,8 +17,8 @@ import 'package:rewizyta_repositories/src/database/tables/visits.dart';
 part 'app_database.g.dart';
 
 /// The one local database. The app passes the executor
-/// (`driftDatabase(name: 'rewizyta')` on a phone, `NativeDatabase.memory()`
-/// in tests), so this package stays free of Flutter.
+/// (`openEncryptedDatabase()`, SQLCipher with a keystore key, on a phone,
+/// `NativeDatabase.memory()` in tests), so this package stays free of Flutter.
 ///
 /// Foreign keys are enforced and deferred to the end of each transaction, so a
 /// sync pull can apply rows in any order. No build has shipped yet, so schema

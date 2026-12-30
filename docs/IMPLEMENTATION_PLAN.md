@@ -47,7 +47,7 @@ the security audit (2026-12-02).
 - [x] Due-date recompute in the services, inside one `TransactionRunner.run` with the writes that cause it: `VisitsService` (`saveVisit` ticks, unticks and restores items; `deleteVisit`), `EquipmentService.saveEquipment` (a new service type moves the dates), `CatalogService.setCycle` (all equipment of the type). They share an internal `DueDateUpdater` that reads `VisitsRepository.lastDoneAt`, applies `nextDue` and saves only equipment whose caches changed (2026-10-22).
 - [x] Repository tests on `NativeDatabase.memory()` (2026-10-01), service tests with mocktail (2026-10-22).
 - [x] `TransactionRunner`, the catalogue, equipment and visit repositories and their services registered in `dependencies.dart` (2026-10-22). Reminders, devices, settings and sync state wait for the services that use them.
-- [ ] SQLCipher for the local database (`sqlcipher_flutter_libs` with drift) behind a setting, key in the platform keystore (moved from V1 on 2026-12-02; `BACKEND_SCHEMA.md`, "Personal data, encryption and retention").
+- [x] SQLCipher for the local database, always on, with no setting: the `sqlite3` package built from SQLCipher by the hook in the root `pubspec.yaml`, and a random 256-bit key in the platform keystore (`openEncryptedDatabase` in `app/integrations/`; moved from V1 on 2026-12-02; `BACKEND_SCHEMA.md`, "Personal data, encryption and retention") (2026-12-30).
 - [ ] Before the first release: snapshot drift schema v1 with `make-migrations` (see `BACKEND_SCHEMA.md`, "Migrations").
 
 ## M2 – Clients

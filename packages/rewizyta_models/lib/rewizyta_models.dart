@@ -19,6 +19,7 @@ export 'src/client/picked_contact.dart';
 export 'src/common/phone_rules.dart';
 export 'src/common/polish_text.dart';
 export 'src/common/unknown_enum_value_exception.dart';
+export 'src/database/database_exceptions.dart';
 export 'src/device/device.dart';
 export 'src/due/due_date.dart';
 export 'src/equipment/equipment.dart';

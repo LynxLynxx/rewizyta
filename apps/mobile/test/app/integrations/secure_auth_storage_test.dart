@@ -60,6 +60,11 @@ void main() {
       expect(keystore, isEmpty);
     });
 
+    test('a keystore failure never resets the stored values, the database key among them', () {
+      expect(deviceStorage.aOptions.toMap()['resetOnError'], 'false');
+      expect(deviceStorage.iOptions.toMap()['accessibility'], 'first_unlock_this_device');
+    });
+
     test('keeps the PKCE code verifier in the keystore', () async {
       await storage.setItem(key: 'verifier', value: 'abc');
       expect(await storage.getItem(key: 'verifier'), 'abc');

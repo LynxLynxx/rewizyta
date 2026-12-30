@@ -1195,10 +1195,17 @@ that the portal shows a card on the technician's instruction.
 - **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
   would copy the local database (clients' personal data) to the user's Google
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").
+  On Android 12+ some vendors still run a device-to-device transfer, so
+  `res/xml/data_extraction_rules.xml` also excludes every domain from cloud
+  backup and device transfer: the database and the keystore plugin's
+  preferences must not arrive on a phone that lacks the Keystore key.
   The auth session (access and refresh tokens, PKCE verifier) lives in the
   platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
   supabase_flutter's plain SharedPreferences; on iOS its keychain items are
   `first_unlock_this_device`, so no iCloud or device backup carries them.
+  The database key (`database.key`) lives in the keystore next to the session,
+  with the same options. On Android `resetOnError` is off, so a keystore
+  failure never wipes the stored values.
 
 ## Decisions log
 
