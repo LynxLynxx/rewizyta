@@ -546,7 +546,13 @@ whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
 pg_net's answers and fails, with the reason in `cron.job_run_details`, when
 `send-due-reminders` gave no answer in the last 5 hours or an account failed, or
 nothing answered for sending in 15 minutes or the run stopped early. It looks at that
-moment only, and nobody is mailed. A reminder that expires because its account
+moment only. At 08:47 UTC `.github/workflows/check-reminder-night.yml` reads the
+stored result of that run on staging and production
+(`tool/check_reminder_night.sh`, which calls `reminder_jobs_status()` with the
+publishable key). Its run fails when the check failed, did not run or has not
+finished, or when the project does not answer, and GitHub mails whoever created
+the workflow, or last changed its cron line or switched it on again, if mail for
+failed runs is on in their notification settings. A reminder that expires because its account
 has no valid period, or has used up its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local

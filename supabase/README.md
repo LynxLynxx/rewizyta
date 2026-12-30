@@ -107,6 +107,17 @@ select public.call_reminder_job('send-pending-sms');
 
 pg_net keeps the answers for 6 hours in `net._http_response`.
 
+At 08:47 UTC the workflow `check-reminder-night.yml` reads the result of the
+check and fails when it is not fine, which sends a mail. After such a mail, read
+the failed checks (the query above), fix the cause and start the job by hand
+before 20:00 local time. The workflow reads the stored result, so it stays red
+until the next night's check. Start it by hand in the repository's Actions tab,
+or with:
+
+```bash
+gh workflow run check-reminder-night.yml
+```
+
 ## Changing the schema
 
 Edit `schemas/`, then let the CLI write the migration. Remote databases only
