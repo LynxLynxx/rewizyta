@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/common/launch_external.dart';
+import 'package:rewizyta/common/pop_if_current.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -37,10 +38,7 @@ class const DirectionsSheet({super.key, required final String address}) extends 
     Future<void> copy() async {
       final messenger = ScaffoldMessenger.of(context);
       await Clipboard.setData(ClipboardData(text: address));
-      // A sheet closing or gone must not pop the page under it.
-      if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        Navigator.of(context).pop();
-      }
+      if (context.mounted) context.popIfCurrent();
       messenger.showSnackBar(SnackBar(content: Text(l10n.directionsAddressCopied)));
     }
 

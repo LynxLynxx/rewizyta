@@ -1,8 +1,8 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/pop_if_current.dart';
 import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/clients/widgets/client_form_body.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -39,8 +39,7 @@ class _ClientFormViewState()
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showWriteConfirmation(signal.created ? l10n.clientAdded : l10n.clientSaved);
-    // A page already closing must not pop the one under it.
-    if (ModalRoute.of(context)?.isCurrent ?? false) context.pop(signal.created ? signal.id : null);
+    context.popIfCurrent(signal.created ? signal.id : null);
   }
 
   @override

@@ -161,8 +161,9 @@ format → analyze matters; `melos run check` does it right.
   `SignalHandlerStateMixin` from `apps/mobile/lib/common/handlers/`. Field
   validation is state (an enum on the state, localized in `view_models`). A failed read never
   shows the text of an empty list. A sheet or page that closes itself after an
-  `await` or on a late signal first checks that it is still the current route
-  (`ModalRoute.of(context)?.isCurrent`), or it pops the page under it.
+  `await` or on a late signal does it with `context.popIfCurrent(result)`
+  (`apps/mobile/lib/common/pop_if_current.dart`), which pops only while its
+  route is current, or it pops the page under it.
 - **Every error a service or repository throws is typed**: an
   `XNotFoundException(id)` or `XValidationException(XValidationError.…)` in
   `rewizyta_models` (see `client_exceptions.dart`), never a bare `StateError`,
