@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.ContextThemeWrapper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -18,7 +19,7 @@ import android.widget.TextView
 private const val MAX_FONT_SCALE = 1.4f
 
 /** The card or the strip, with what [DraggableFrame] needs to know about it. */
-class CardContent(val view: View, val close: View, val scrolls: (direction: Int) -> Boolean)
+class CardContent(val view: View, val close: View, val scrolls: (MotionEvent, direction: Int) -> Boolean)
 
 fun callerCardContent(
     appContext: Context,
@@ -99,7 +100,7 @@ fun callerCardContent(
             )
             addView(close, dp(48f), dp(48f))
         }
-        return CardContent(line, close) { false }
+        return CardContent(line, close) { _, _ -> false }
     }
 
     val header = LinearLayout(context).apply {
@@ -172,5 +173,7 @@ fun callerCardContent(
         addView(scroll)
     }
     // A drag that starts on overflowing text scrolls it; anywhere else it moves the card.
-    return CardContent(whole, close) { direction -> scroll.canScrollVertically(direction) }
+    return CardContent(whole, close) { event, direction ->
+        isOn(scroll, event) && scroll.canScrollVertically(direction)
+    }
 }

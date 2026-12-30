@@ -14,7 +14,7 @@ import kotlin.math.abs
 class DraggableFrame(
     context: Context,
     /** Whether what is under the finger scrolls that way itself. */
-    private val scrolls: (direction: Int) -> Boolean,
+    private val scrolls: (MotionEvent, direction: Int) -> Boolean,
     private val dragStart: () -> Int,
     private val dragTo: (top: Int) -> Unit,
     private val dragEnd: () -> Unit,
@@ -24,6 +24,7 @@ class DraggableFrame(
     private var downY = 0f
     private var startTop = 0
     private var dragging = false
+    private var moving = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -32,14 +33,17 @@ class DraggableFrame(
                 downY = event.rawY
                 startTop = dragStart()
                 dragging = false
+                moving = false
                 super.dispatchTouchEvent(event)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val moved = event.rawY - downY
-                if (!dragging && abs(moved) > slop && !scrolls(if (moved > 0) -1 else 1)) {
-                    dragging = true
-                    cancelChildren(event)
+                // Scroll or drag is decided once, and holds until the finger lifts.
+                if (!moving && abs(moved) > slop) {
+                    moving = true
+                    dragging = !scrolls(event, if (moved > 0) -1 else 1)
+                    if (dragging) cancelChildren(event)
                 }
                 if (dragging) {
                     dragTo(startTop + moved.toInt())
@@ -55,8 +59,8 @@ class DraggableFrame(
         super.dispatchTouchEvent(event)
         val held = event.eventTime - event.downTime
         if (event.actionMasked == MotionEvent.ACTION_UP &&
-            held < ViewConfiguration.getLongPressTimeout() &&
-            abs(event.rawY - downY) <= slop
+            !moving &&
+            held < ViewConfiguration.getLongPressTimeout()
         ) {
             tap(event)
         }

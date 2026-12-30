@@ -1329,7 +1329,9 @@ that the portal shows a card on the technician's instruction.
     ends. The end comes from `ACTION_POST_CALL`, which Telecom sends to the
     screening app as an activity (`PostCallActivity`, invisible), and from the
     audio mode. A call never answered is also closed after 60 seconds, in case
-    neither speaks (a silent ringer leaves the mode normal).
+    neither speaks (a silent ringer leaves the mode normal). A call waiting
+    behind another changes no mode when answered, so its card starts as after an
+    answer and has no limit.
   - It can be dragged up and down and remembers the place as a share of the
     screen height. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a

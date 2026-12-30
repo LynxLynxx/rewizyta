@@ -19,6 +19,6 @@ Not run yet. The emulator runs and their pictures are added here before the pull
 |---|---|
 | Debug and release builds compile | `flutter build apk --debug`, `flutter build apk --release` |
 | The sample client is not in the release build | `unzip -p app-release.apk 'classes*.dex' \| grep -ac Lewandowska` prints 0; the debug APK prints 1 |
-| Card place and the after-answer choice | `./gradlew :app:testDebugUnitTest` (in `apps/mobile/android`) |
+| Card place, the after-answer choice, reading answer and end from the audio mode | `./gradlew :app:testDebugUnitTest` (in `apps/mobile/android`) |
 
 CI does not run the Android unit tests.

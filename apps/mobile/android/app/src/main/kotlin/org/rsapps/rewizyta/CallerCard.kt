@@ -30,9 +30,6 @@ object CallerCard {
     private const val RINGING_LIMIT_MILLIS = 60_000L
     private const val POLL_MILLIS = 500L
 
-    /** Normal twice in a row, so a passing change of mode does not close the card. */
-    private const val QUIET_POLLS = 2
-
     private enum class Phase { RINGING, STRIP, OPEN }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -41,11 +38,9 @@ object CallerCard {
         val context: Context,
         val number: Uri,
         val caller: Caller,
-        val modeAtRing: Int,
+        val watch: CallWatch,
     ) {
         var phase = Phase.RINGING
-        var heard = false
-        var quiet = 0
         var view: DraggableFrame? = null
         var screenOff: BroadcastReceiver? = null
         var turned: ComponentCallbacks? = null
@@ -58,8 +53,10 @@ object CallerCard {
         // A new call replaces the card of the previous one.
         dismiss()
         val audio = context.getSystemService(AudioManager::class.java)
-        val ringing = Ringing(context, number, caller, audio.mode)
+        val ringing = Ringing(context, number, caller, CallWatch(audio.mode))
         current = ringing
+        // Already talking: start small, the other call's controls must stay free.
+        if (ringing.watch.waiting) answered(ringing)
         follow(ringing)
         // The lookup of the client will come first, and by then the system has let go of the
         // service. The wait proves that the card still opens then; #189 removes it.
@@ -83,18 +80,10 @@ object CallerCard {
 
     private fun follow(ringing: Ringing) {
         val audio = ringing.context.getSystemService(AudioManager::class.java)
-        val mode = audio.mode
-        if (mode != AudioManager.MODE_NORMAL) {
-            ringing.heard = true
-            ringing.quiet = 0
-        } else if (ringing.heard && ++ringing.quiet >= QUIET_POLLS) {
-            return dismiss()
-        }
-        if (ringing.phase == Phase.RINGING &&
-            mode == AudioManager.MODE_IN_CALL &&
-            ringing.modeAtRing != AudioManager.MODE_IN_CALL
-        ) {
-            answered(ringing)
+        when (ringing.watch.read(audio.mode)) {
+            CallWatch.Event.ANSWERED -> answered(ringing)
+            CallWatch.Event.ENDED -> return dismiss()
+            null -> Unit
         }
         handler.postDelayed({ follow(ringing) }, POLL_MILLIS)
     }
@@ -111,8 +100,8 @@ object CallerCard {
     }
 
     private fun open(ringing: Ringing) {
-        if (!Settings.canDrawOverlays(ringing.context)) return dismiss()
         render(ringing)
+        if (current !== ringing) return
         ringing.screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = dismiss()
         }.also { ringing.context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
@@ -135,6 +124,8 @@ object CallerCard {
     private fun render(shown: Ringing) {
         remove(shown)
         val context = shown.context
+        // Checked at every draw: it can be taken away while the card is up.
+        if (!Settings.canDrawOverlays(context)) return dismiss()
         val windows = context.getSystemService(WindowManager::class.java)
         val screen = windows.currentWindowMetrics
         val bars = screen.windowInsets.getInsetsIgnoringVisibility(
