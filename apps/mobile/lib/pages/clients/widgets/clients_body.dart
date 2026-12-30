@@ -20,7 +20,7 @@ class const ClientsBody({
     );
     if (status == ListStatus.loading) return const Center(child: CircularProgressIndicator());
     return _ClientsBody(
-      isFailed: status == ListStatus.failed,
+      status: status,
       isEmpty: isEmpty,
       onAdd: onAdd,
       onImport: onImport,
@@ -30,7 +30,7 @@ class const ClientsBody({
 }
 
 class const _ClientsBody({
-  required final bool isFailed,
+  required final ListStatus status,
   required final bool isEmpty,
   required final VoidCallback onAdd,
   required final VoidCallback onImport,
@@ -49,18 +49,20 @@ class const _ClientsBody({
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
           child: OutlinedButton(onPressed: onImport, child: Text(context.l10n.contactsImport)),
         ),
-        if (!isFailed && !isEmpty) const ClientsSearchField(),
+        if (status != ListStatus.failed && !isEmpty) const ClientsSearchField(),
         Expanded(
-          child: isFailed
-              ? SingleChildScrollView(child: EmptyMessage(text: context.l10n.listLoadFailed))
-              : isEmpty
-              ? SingleChildScrollView(
-                  child: EmptyMessage(
-                    title: context.l10n.clientsEmpty,
-                    text: context.l10n.clientsEmptyHint,
-                  ),
-                )
-              : ClientsList(onAdd: onAdd, onOpen: onOpen),
+          child: switch (status) {
+            ListStatus.failed => SingleChildScrollView(
+              child: EmptyMessage(text: context.l10n.listLoadFailed),
+            ),
+            _ when isEmpty => SingleChildScrollView(
+              child: EmptyMessage(
+                title: context.l10n.clientsEmpty,
+                text: context.l10n.clientsEmptyHint,
+              ),
+            ),
+            _ => ClientsList(onAdd: onAdd, onOpen: onOpen),
+          },
         ),
       ],
     );

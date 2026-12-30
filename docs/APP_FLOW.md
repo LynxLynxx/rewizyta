@@ -190,7 +190,7 @@ each path is a budget: a change that adds a step needs a reason.
   yet: it comes with export and delete account).
 - **Empty states.** Every list has one that says what to do next ("Dodaj
   pierwszego klienta", "Wolne." + "Otwórz terminy").
-- **Failed reads.** Klienci, Terminy, Usługi i cykle and Podsumowanie miesiąca
+- **Failed reads.** The client list, due list, catalogue and month summary
   never show the empty state when the local data could not be read: they say so
   (`listLoadFailed`) until data arrives. Rows already on screen stay.
 - **Toasts** sit at the bottom, ink with paper text, for 3.4 s. Errors reach
