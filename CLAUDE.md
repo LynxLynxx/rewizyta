@@ -353,6 +353,8 @@ format → analyze matters; `melos run check` does it right.
   GitHub environments; function secrets are set per project by hand. The app
   picks its backend with `.env`, `.env.staging` or `.env.production`, all
   git-ignored. See `docs/TRD.md`, "Environments and deployment".
+  The app is released by starting `codemagic.yaml`'s workflow by hand from
+  `main`; its fastlane lanes take the release keys from Infisical (EU).
 
 ## Claude Code setup (.claude/)
 
@@ -430,10 +432,10 @@ comment that names the limit.
   (PR required, five CI checks, squash-only, linear history). Releases start by
   hand from `main` (backend, website, app); no `develop` or `release/*`
   branches. Hotfixes are ordinary PRs.
-- Secrets stay in git-ignored `.env` files, GitHub environment secrets and
-  Supabase function secrets. No hosted secrets manager: Doppler was considered
-  and rejected (US-only hosting, a fourth account for self-hosters); sops + age
-  or Infisical are the EU-compatible options if a team ever needs one.
+- Secrets: the app's release keys are in Infisical (EU cloud, 2026-12-30); deploy
+  secrets stay in GitHub environments and Supabase function secrets; `.env` files
+  (git-ignored) are for development. Doppler was rejected (US-only hosting), and
+  a self-hoster needs no secrets manager.
 - CodeRabbit reviews every PR (`.coderabbit.yaml`, reads `CLAUDE.md`). It is
   free for the public repo and only sees code that is public anyway; it is not a
   required check and does not replace CI.
