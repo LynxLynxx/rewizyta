@@ -3,7 +3,7 @@
 -- constant: a sent_at that must be kept is set an hour back.
 begin;
 
-select plan(29);
+select plan(30);
 
 -- Start from no reminders whatever the local database holds; rolled back at the end.
 delete from public.reminders;
@@ -190,6 +190,13 @@ select is(
   (select updated_at from public.reminders), now() + interval '1 day 1 microsecond',
   'S144: updated_at is later also when the row is ahead of the clock'
 );
+reset role;
+
+delete from public.reminders;
+select pg_temp.reminder(8, p_updated => '294276-12-31T23:59:59.999999Z');
+set local role service_role;
+select lives_ok($$ select public.record_sms_delivery(pg_temp.rid(8), null, null) $$,
+  'a report for a row with the largest updated_at a phone can push does not overflow');
 reset role;
 
 select * from finish();
