@@ -1,0 +1,99 @@
+# Builds the Android App Bundle on pull requests that touch the release signing,
+# with a throwaway key, no backend and no secrets. Releasing is not done here:
+# see docs/TRD.md, "Environments and deployment".
+name: Android release build
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/check-android-release.yml
+      - apps/mobile/android/**
+      - apps/mobile/pubspec.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  check:
+    name: Check the release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21 # the release build's lint needs 21; 17 crashes it
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+      - run: dart pub global activate melos 8.10.1 # the version in pubspec.lock
+      - run: melos run gen
+      - run: melos run l10n
+
+      - name: Make a throwaway key
+        id: key
+        run: |
+          umask 077
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          export password
+          keytool -genkeypair -keystore "$RUNNER_TEMP/upload.keystore" -storetype PKCS12 \
+            -alias upload -keyalg RSA -keysize 2048 -validity 1 -dname "CN=throwaway" \
+            -storepass:env password -keypass:env password
+          echo "password=$password" >> "$GITHUB_OUTPUT"
+
+      - name: Write key.properties
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.key.outputs.password }}
+          KEY_ALIAS: upload
+          KEY_PASSWORD: ${{ steps.key.outputs.password }}
+        run: |
+          umask 077
+          # java.util.Properties reads a backslash as an escape.
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.keystore" "${KEYSTORE_PASSWORD//\\/\\\\}" \
+            "${KEY_ALIAS//\\/\\\\}" "${KEY_PASSWORD//\\/\\\\}" \
+            > apps/mobile/android/key.properties
+
+      # No dart-define: the bundle has no backend.
+      - name: Build the app bundle
+        working-directory: apps/mobile
+        run: flutter build appbundle --release
+
+      - name: Compare the bundle's certificate with the key
+        env:
+          KEYSTORE_PASSWORD: ${{ steps.key.outputs.password }}
+          KEY_ALIAS: upload
+        run: |
+          key=$(keytool -list -v -keystore "$RUNNER_TEMP/upload.keystore" \
+            -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD)
+          bundle=$(keytool -printcert -jarfile apps/mobile/build/app/outputs/bundle/release/app-release.aab)
+          expected=$(sed -n 's/.*SHA256: *//p' <<< "$key" | head -n 1)
+          actual=$(sed -n 's/.*SHA256: *//p' <<< "$bundle" | head -n 1)
+          echo "Key SHA256:    $expected"
+          echo "Bundle SHA256: $actual"
+          if [ -z "$expected" ] || [ -z "$actual" ] || [ "$expected" != "$actual" ]; then
+            echo "::error::The bundle is not signed with the given key"; exit 1
+          fi
+
+      - name: Delete the key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/upload.keystore" apps/mobile/android/key.properties

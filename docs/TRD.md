@@ -957,18 +957,15 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production`; the Play bundle gets the URL, the publishable key and the PostHog key as `--dart-define` from `release-android.yml` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml` on a `v*` tag, after approval on the `production` GitHub environment | `.env.production` |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
 linear history, no force-push. Every merge is deployable and lands on staging by
-itself. A release is an annotated `vX.Y.Z` tag on `main`; the same tag makes
-`release-android.yml` build the Android App Bundle, after approval on the
-`production` GitHub environment. The bundle is signed with the upload key,
-points at production, takes its version name from the tag and its version code
-from the workflow's run number, and is kept for 30 days as a workflow artifact;
-uploading it to Google Play is by hand. The repository is public, so any signed-in GitHub user can download the artifact; it holds only what every installed app ships. A pull request that touches the Android
-signing setup runs the same build with a throwaway key and no secrets. There is
+itself. A release is an annotated `vX.Y.Z` tag on `main`. The app is released
+through Codemagic and fastlane (Android first, started by hand from `main`),
+which a separate ticket sets up; `check-android-release.yml` only builds the
+release bundle on pull requests, with a throwaway key and no secrets. There is
 no `develop` branch and no release branch: one person does not need a release
 train, and the app-store review is already a gate. A hotfix is a normal PR plus
 a new patch tag.
@@ -982,23 +979,17 @@ reaches `main`, and so never reaches `supabase db push`.
 its target, never at repository level, so staging and production can never be
 mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD` (the ref is kept as a secret
-so the hosted project never appears in the public repo). The Android release
-reads from `production`: `ANDROID_KEYSTORE_BASE64` (the upload keystore,
-base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`ANDROID_KEY_PASSWORD`, `SUPABASE_PROJECT_REF` (the app's URL is
-`https://<ref>.supabase.co`), `SUPABASE_PUBLISHABLE_KEY` and, optionally,
-`POSTHOG_API_KEY` (empty means no error reports and no analytics). The keepalive
-job reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from
-a separate, unprotected `production-keepalive` environment (a scheduled run from
-`main` can't pass the `production` reviewer and tag rules; both values ship in
-the site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens,
-`BILLING_ENABLED`) are set once per project with `supabase secrets set
---project-ref`. The app's keys are in git-ignored `.env*` files and end up
-inside the binary, so anything that must stay private belongs behind an edge
-function, never in `.env`. There is no hosted secrets manager: Doppler was
-considered and rejected (US-only hosting, and a self-hoster would need a fourth
-account); if a team ever needs one, sops + age in the repo or self-hostable
-Infisical keep the EU stance.
+so the hosted project never appears in the public repo); the keepalive job reads
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
+unprotected `production-keepalive` environment (a scheduled run from `main`
+can't pass the `production` reviewer and tag rules; both values ship in the
+site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
+set once per project with `supabase secrets set --project-ref`. The app's keys
+are in git-ignored `.env*` files and end up inside the binary, so anything that
+must stay private belongs behind an edge function, never in `.env`. There is no
+hosted secrets manager: Doppler was considered and rejected (US-only hosting,
+and a self-hoster would need a fourth account); if a team ever needs one,
+sops + age in the repo or self-hostable Infisical keep the EU stance.
 
 **Expand, then contract.** Phones are offline-first and may run a build from a
 month ago when a migration lands. Every migration therefore keeps the previous
@@ -1241,3 +1232,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-10-01 | Client portal on the website after MVP, in two stages: e-mail code sign-in and a read-only list of the client's technicians, due dates and visits; then an account with phone verification and requests the technician accepts in the app | Replaces "no client-facing portal": the client-side half of "no client gets lost", a selling point, and a way in for technicians invited by their clients. Portal users are plain Auth users without a profile; links live in `client_links`, reads go through `security definer` functions, so no synced table gets a second RLS policy and the phone stays the source of truth. A web page, not an app, so the store listings are untouched. |
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
+| 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
