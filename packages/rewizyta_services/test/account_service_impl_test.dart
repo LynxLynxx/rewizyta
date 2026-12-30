@@ -71,6 +71,68 @@ void main() {
     verifyInOrder([sync.sync, () => api.export()]);
   });
 
+  group('redeemPromo', () {
+    const code = 'rewi-abcd-1234';
+    final paidUntil = DateTime.utc(2027, 3, 31);
+    late List<String> calls;
+
+    setUp(() {
+      calls = [];
+      when(sync.sync).thenAnswer((_) async => calls.add('sync'));
+      when(() => api.redeemPromo(code)).thenAnswer((_) async {
+        calls.add('redeem');
+        return paidUntil;
+      });
+    });
+
+    test('S257: syncs, calls, syncs again, whatever the outbox holds', () async {
+      leaveUnsent(3);
+
+      expect(await service.redeemPromo(code), paidUntil);
+
+      expect(calls, ['sync', 'redeem', 'sync']);
+      verifyNever(outbox.watchOutbox);
+    });
+
+    test('S257: the call waits for the first sync, the date not for the second', () async {
+      final first = Completer<void>();
+      final syncs = [first.future, Completer<void>().future];
+      when(sync.sync).thenAnswer((_) => syncs.removeAt(0));
+
+      final redeeming = service.redeemPromo(code);
+      await pumpEventQueue();
+      verifyNever(() => api.redeemPromo(any()));
+
+      first.complete();
+
+      expect(await redeeming, paidUntil);
+      expect(syncs, isEmpty);
+    });
+
+    for (final error in const <Exception>[
+      PromoRefusedException(PromoRefusal.codeUsed),
+      AccountFailedException(AccountFailure.offline),
+    ]) {
+      test('S257: no second sync after $error', () async {
+        when(() => api.redeemPromo(code)).thenAnswer((_) async => throw error);
+
+        await expectLater(service.redeemPromo(code), throwsA(same(error)));
+        await pumpEventQueue();
+
+        expect(calls, ['sync']);
+      });
+    }
+  });
+
+  test('S258: NoopAccountApi.redeemPromo is offline', () async {
+    await expectLater(
+      const NoopAccountApi().redeemPromo('rewi-abcd-1234'),
+      throwsA(
+        isA<AccountFailedException>().having((e) => e.failure, 'failure', AccountFailure.offline),
+      ),
+    );
+  });
+
   test('NoopAccountApi is offline', () async {
     const noop = NoopAccountApi();
     final offline = throwsA(
