@@ -516,9 +516,10 @@ reminders switch); the day planner reads its planning columns (`TRD.md`, "Day pl
 ### `app_settings`
 
 Key/value for device-only preferences: `onboarding_done`, `theme_mode`,
-`contacts_import_done`. Nothing here is synced. A sign-in by another account
-deletes the account's progress (`onboarding_done`, `contacts_import_done`)
-with its rows and keeps the device's preferences (`theme_mode`).
+`contacts_import_done`, `analytics_consent`. Nothing here is synced. A sign-in
+by another account deletes the account's keys (`onboarding_done`,
+`contacts_import_done`, `analytics_consent`) with its rows and keeps the device's
+preferences (`theme_mode`).
 
 ## Remote-only tables
 

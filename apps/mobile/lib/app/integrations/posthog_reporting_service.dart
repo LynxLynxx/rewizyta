@@ -4,9 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 
-/// What leaves the phone: errors only, with their type, stack trace, reason and the app's own
-/// log lines. Never an error's message text, a screen, a recording or a user.
-void configurePosthog(PostHogConfig config) {
+/// What leaves the phone: errors, with their type, stack trace, reason and the app's own log
+/// lines, never an error's message text, a screen, a recording or a user; and what [filter],
+/// analytics' own, lets through. Without a filter, errors only.
+void configurePosthog(PostHogConfig config, {BeforeSendCallback? filter}) {
   config
     ..captureApplicationLifecycleEvents = false
     ..preloadFeatureFlags = false
@@ -17,7 +18,10 @@ void configurePosthog(PostHogConfig config) {
     ..capturePushNotificationOpened = false
     ..personProfiles = PostHogPersonProfiles.never
     ..disableGeoIp = true
-    ..beforeSend = [_scrub];
+    // One callback: the SDK ends a list at the first null.
+    ..beforeSend = [
+      (event) => event.event == r'$exception' ? _scrub(event) : filter?.call(event),
+    ];
   config.rageClickConfig.enabled = false;
   // The app's own handlers call recordError; a native report would be sent
   // past beforeSend.
@@ -124,11 +128,31 @@ Map<String, Object> _scrubException(Map<Object?, Object?> exception) {
   };
 }
 
-/// [ReportingService] on PostHog error tracking. What a report holds is decided
-/// by [configurePosthog].
+/// Runs an SDK call in its own error zone: the SDK can also let a failed platform
+/// call escape as an unhandled error, which the app's handler would report, fail
+/// on and get back, without end. [what] names the lost data in the debug line.
+Future<void> guardPosthogCall(String what, Future<void> Function() call) {
+  final done = Completer<void>();
+  void failed(Object error) => debugPrint('$what not sent: ${error.runtimeType}');
+  runZonedGuarded(() async {
+    try {
+      await call();
+    } on Object catch (error) {
+      failed(error);
+    } finally {
+      done.complete();
+    }
+  }, (error, _) => failed(error));
+  return done.future;
+}
+
+/// [ReportingService] on PostHog error tracking, and the one place the SDK is set
+/// up. What a report holds is decided by [configurePosthog]; [filter] is what
+/// lets analytics events through.
 final class PosthogReportingService({
   required final String apiKey,
   required final String host,
+  final BeforeSendCallback? filter,
 }) implements ReportingService {
   final _customKeys = <String, Object>{};
   bool _started = false;
@@ -138,7 +162,7 @@ final class PosthogReportingService({
   Future<void> init() async {
     try {
       final config = PostHogConfig(apiKey)..host = host;
-      configurePosthog(config);
+      configurePosthog(config, filter: filter);
       await Posthog().setup(config);
       _started = true;
     } on Object catch (error) {
@@ -165,35 +189,21 @@ final class PosthogReportingService({
   @override
   void log(String message) => _send(() => Posthog().addExceptionStep(message));
 
-  /// Does nothing: a report is not tied to an account. #124 decides about
-  /// identity.
+  /// Does nothing: a report is never tied to an account, agreed to analytics or
+  /// not. So the SDK's identify and reset are never called; analytics sets the
+  /// account id on its own events in `beforeSend`.
   @override
   void setUserIdentifier(String? id) {}
 
   @override
   void setCustomKey(String key, Object value) => _customKeys['$_customPrefix$key'] = value;
 
-  /// Not the SDK's opt-out, which analytics needs for consent (#124). A report
-  /// already queued on the phone still goes out.
+  /// Never the SDK's opt-out, here or for analytics consent: it is one switch for
+  /// both, and error reports go out without consent. A report already queued on
+  /// the phone still goes out.
   @override
   Future<void> setEnabled({required bool enabled}) async => _enabled = enabled;
 
-  /// In its own error zone: the SDK can also let a failed platform call escape as
-  /// an unhandled error, which the app's handler would report, fail on and get
-  /// back, without end.
-  Future<void> _send(Future<void> Function() call) {
-    if (!_started || !_enabled) return Future.value();
-    final done = Completer<void>();
-    void failed(Object error) => debugPrint('error report not sent: ${error.runtimeType}');
-    runZonedGuarded(() async {
-      try {
-        await call();
-      } on Object catch (error) {
-        failed(error);
-      } finally {
-        done.complete();
-      }
-    }, (error, _) => failed(error));
-    return done.future;
-  }
+  Future<void> _send(Future<void> Function() call) =>
+      !_started || !_enabled ? Future.value() : guardPosthogCall('error report', call);
 }

@@ -482,7 +482,7 @@ void main() {
   group('wipe', () {
     test(
       "deletes the account's rows, its unsent changes and sync_state; keeps the device id "
-      'and the theme',
+      'and the theme (S191: and removes the analytics answer)',
       () async {
         await sync.applyPulled({
           'profiles': [profileJson()],
@@ -523,6 +523,7 @@ void main() {
         expect(await settings.read(AppSettingKey.themeMode), 'x');
         expect(await settings.read(AppSettingKey.onboardingDone), isNull);
         expect(await settings.read(AppSettingKey.contactsImportDone), isNull);
+        expect(await settings.read(AppSettingKey.analyticsConsent), isNull);
 
         // A write after the wipe gets a newer outbox id, so it still starts a run.
         await clients.upsert(client(id: 'c2'));
