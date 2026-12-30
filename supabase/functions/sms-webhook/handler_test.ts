@@ -14,13 +14,19 @@ type Call = [string, string | null, string | null];
 /** Runs one request against a fresh handler and checks every console line it wrote. */
 async function call(
   query: Record<string, string>,
-  { path = `/${secret}`, method = 'GET', failsFor }: { path?: string; method?: string; failsFor?: string } = {},
+  { path = `/${secret}`, method = 'GET', failsFor, unknown = false }: {
+    path?: string;
+    method?: string;
+    failsFor?: string;
+    /** The store finds no row. */
+    unknown?: boolean;
+  } = {},
 ) {
   const calls: Call[] = [];
   const store: SmsDeliveryStore = {
     recordSmsDelivery: (reminder, providerMessageId, error) => {
       calls.push([reminder, providerMessageId, error]);
-      return reminder === failsFor ? Promise.reject(new Error('record_sms_delivery: boom')) : Promise.resolve(true);
+      return reminder === failsFor ? Promise.reject(new Error('record_sms_delivery: boom')) : Promise.resolve(!unknown);
     },
   };
   const logs: string[] = [];
@@ -69,7 +75,9 @@ Deno.test('S146: every row of the answer table', async () => {
   assertEquals((await call(report(1), { path: '/wrong' })).body, '{"error":"unauthorized"}');
   const broken = await call(report(1), { failsFor: id(1) });
   assertEquals([broken.status, broken.body], [500, '{"error":"server_error"}']);
-  // An unknown id is the store's business; no parameters is a plain OK.
+  const unknown = await call(report(1), { unknown: true });
+  assertEquals([unknown.status, unknown.body], [200, 'OK']);
+  assertEquals(unknown.logs, ['sms-webhook: changed 0, failed 0']);
   const empty = await call({});
   assertEquals([empty.status, empty.body, empty.calls], [200, 'OK', []]);
 });
