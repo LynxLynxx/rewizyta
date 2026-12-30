@@ -9,4 +9,8 @@
     <color name="card_line">#DAD5CB</color>
     <color name="card_overdue_background">#F7D9D3</color>
     <color name="card_overdue_text">#8E2A1B</color>
+    <color name="card_soon_background">#FBE3CF</color>
+    <color name="card_soon_text">#8A3F0C</color>
+    <color name="card_later_background">#ECE8E0</color>
+    <color name="card_later_text">#3E3B36</color>
 </resources>

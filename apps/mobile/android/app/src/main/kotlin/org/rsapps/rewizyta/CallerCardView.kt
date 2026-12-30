@@ -15,29 +15,18 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** What the card shows; #189 and #127 fill it from the database. */
-class Caller(
-    val name: String,
-    val status: String,
-    val equipment: String,
-    val lastVisitLabel: String,
-    val lastVisit: String,
-    val address: String,
-)
-
-/** Invented, like supabase/seed.sql. The texts are the app's `dueOverdue` and `clientFormLastVisit`. */
-val SampleCaller = Caller(
-    name = "Małgorzata Lewandowska",
-    status = "po terminie 12 dni",
-    equipment = "Kocioł kondensacyjny, komin spalinowy",
-    lastVisitLabel = "Ostatnia wizyta",
-    lastVisit = "18.12.2025",
-    address = "ul. Leśna 21, Zabierzów",
-)
-
 private const val MAX_FONT_SCALE = 1.4f
 
-fun callerCardView(appContext: Context, caller: Caller, onClose: () -> Unit): View {
+/** The card or the strip, with what [DraggableFrame] needs to know about it. */
+class CardContent(val view: View, val close: View, val scrolls: (direction: Int) -> Boolean)
+
+fun callerCardContent(
+    appContext: Context,
+    caller: Caller,
+    strip: Boolean,
+    onClose: () -> Unit,
+    onSwitch: (() -> Unit)?,
+): CardContent {
     // The text grows with the system font up to 1.4 times; past that the card would
     // have to cover the call screen's controls, or hide its own last lines.
     val configuration = Configuration(appContext.resources.configuration)
@@ -73,6 +62,46 @@ fun callerCardView(appContext: Context, caller: Caller, onClose: () -> Unit): Vi
     fun spaced(top: Float, width: Int = MATCH_PARENT) =
         LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { topMargin = dp(top) }
 
+    fun statusTag() =
+        text(caller.status, 13f, "IBMPlexSans-SemiBold", caller.tag.text).apply {
+            background = shape(caller.tag.background, 5f)
+            setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
+        }
+
+    val close = text("×", 26f, "IBMPlexSans-Regular", R.color.card_text).apply {
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        contentDescription = context.getString(android.R.string.cancel)
+        isClickable = true
+        setOnClickListener { onClose() }
+    }
+
+    fun card() = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16f), dp(4f), 0, 0)
+        background = shape(R.color.card_background, 14f).apply {
+            setStroke(dp(1.5f), colour(R.color.card_border))
+        }
+    }
+
+    if (strip) {
+        val line = card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16f), dp(4f), 0, dp(4f))
+            addView(
+                text(caller.name, 17f, "IBMPlexSans-Bold", R.color.card_text),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+            )
+            addView(
+                statusTag(),
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8f) },
+            )
+            addView(close, dp(48f), dp(48f))
+        }
+        return CardContent(line, close) { false }
+    }
+
     val header = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(
@@ -81,52 +110,52 @@ fun callerCardView(appContext: Context, caller: Caller, onClose: () -> Unit): Vi
                 13f,
                 "IBMPlexSans-SemiBold",
                 R.color.card_muted,
-            ),
+            ).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(48f)
+                if (onSwitch != null) {
+                    setOnLongClickListener {
+                        onSwitch()
+                        true
+                    }
+                }
+            },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
         )
-        addView(
-            text("×", 26f, "IBMPlexSans-Regular", R.color.card_text).apply {
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                contentDescription = context.getString(android.R.string.cancel)
-                isClickable = true
-                setOnClickListener { onClose() }
-            },
-            LinearLayout.LayoutParams(dp(48f), dp(48f)),
-        )
+        addView(close, dp(48f), dp(48f))
     }
 
     val details = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, dp(16f), dp(16f))
         addView(text(caller.name, 22f, "IBMPlexSans-Bold", R.color.card_text, 2))
-        addView(
-            text(caller.status, 13f, "IBMPlexSans-SemiBold", R.color.card_overdue_text).apply {
-                background = shape(R.color.card_overdue_background, 5f)
-                setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
-            },
-            spaced(8f, WRAP_CONTENT),
-        )
-        addView(
-            text(caller.equipment, 16f, "IBMPlexSans-SemiBold", R.color.card_text, if (large) 1 else 2),
-            spaced(10f),
-        )
+        addView(statusTag(), spaced(8f, WRAP_CONTENT))
+        caller.equipment?.let {
+            addView(
+                text(it, 16f, "IBMPlexSans-SemiBold", R.color.card_text, if (large) 1 else 2),
+                spaced(10f),
+            )
+        }
         addView(
             View(context).apply { setBackgroundColor(colour(R.color.card_line)) },
             LinearLayout.LayoutParams(MATCH_PARENT, dp(1f)).apply { topMargin = dp(10f) },
         )
-        addView(
-            LinearLayout(context).apply {
-                isBaselineAligned = true
-                addView(text("${caller.lastVisitLabel} ", 14f, "IBMPlexSans-Regular", R.color.card_muted))
-                addView(text(caller.lastVisit, 14f, "IBMPlexMono-Medium", R.color.card_text))
-            },
-            spaced(10f),
-        )
-        addView(
-            text(caller.address, 15f, "IBMPlexSans-Regular", R.color.card_text2, if (large) 1 else 2),
-            spaced(4f),
-        )
+        caller.lastVisit?.let { (label, date) ->
+            addView(
+                LinearLayout(context).apply {
+                    isBaselineAligned = true
+                    addView(text("$label ", 14f, "IBMPlexSans-Regular", R.color.card_muted))
+                    addView(text(date, 14f, "IBMPlexMono-Medium", R.color.card_text))
+                },
+                spaced(10f),
+            )
+        }
+        caller.address?.let {
+            addView(
+                text(it, 15f, "IBMPlexSans-Regular", R.color.card_text2, if (large) 1 else 2),
+                spaced(4f),
+            )
+        }
     }
 
     // About a third of the screen at most; what does not fit scrolls.
@@ -138,13 +167,10 @@ fun callerCardView(appContext: Context, caller: Caller, onClose: () -> Unit): Vi
     }
     scroll.addView(details)
 
-    return LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16f), dp(4f), 0, 0)
-        background = shape(R.color.card_background, 14f).apply {
-            setStroke(dp(1.5f), colour(R.color.card_border))
-        }
+    val whole = card().apply {
         addView(header)
         addView(scroll)
     }
+    // A drag that starts on overflowing text scrolls it; anywhere else it moves the card.
+    return CardContent(whole, close) { direction -> scroll.canScrollVertically(direction) }
 }

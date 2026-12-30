@@ -1,97 +1,219 @@
 package org.rsapps.rewizyta
 
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.media.AudioManager
-import android.os.Build
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
+import android.view.View.MeasureSpec
+import android.view.WindowInsets
 import android.view.WindowManager
 
 /**
  * The card over a ringing phone: an overlay window as large as the card, which never takes focus,
  * so the phone's own call screen keeps every touch outside it.
  *
- * It goes with its close button, when the screen turns off, after [LIMIT_MILLIS], and when the call
- * ends. The end is read from the audio mode, which needs no permission: Android 12 and later, and
- * not with a silent ringer on a call nobody answers, hence the limit.
+ * It goes with its close button, when the screen turns off and when the call ends. The end comes
+ * from [PostCallActivity] and from the audio mode, neither of which needs a permission. A silent
+ * ringer leaves the mode normal, so should Telecom stay quiet too, [RINGING_LIMIT_MILLIS] closes a
+ * card whose call was never answered.
  */
 object CallerCard {
     private const val DELAY_MILLIS = 3_000L
-    private const val LIMIT_MILLIS = 60_000L
+    private const val RINGING_LIMIT_MILLIS = 60_000L
+    private const val POLL_MILLIS = 500L
+
+    /** Normal twice in a row, so a passing change of mode does not close the card. */
+    private const val QUIET_POLLS = 2
+
+    private enum class Phase { RINGING, STRIP, OPEN }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var card: View? = null
-    private var watcher: AudioManager.OnModeChangedListener? = null
-    private var screenOff: BroadcastReceiver? = null
 
-    fun ring(context: Context) {
-        // Sample data until #189 finds the client, so a release build shows nothing.
-        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+    private class Ringing(
+        val context: Context,
+        val number: Uri,
+        val caller: Caller,
+        val modeAtRing: Int,
+    ) {
+        var phase = Phase.RINGING
+        var heard = false
+        var quiet = 0
+        var view: DraggableFrame? = null
+        var screenOff: BroadcastReceiver? = null
+        var turned: ComponentCallbacks? = null
+    }
+
+    private var current: Ringing? = null
+
+    fun ring(context: Context, number: Uri) {
+        val caller = sampleCaller() ?: return
         // A new call replaces the card of the previous one.
-        dismiss(context)
-        watchCall(context)
+        dismiss()
+        val audio = context.getSystemService(AudioManager::class.java)
+        val ringing = Ringing(context, number, caller, audio.mode)
+        current = ringing
+        follow(ringing)
         // The lookup of the client will come first, and by then the system has let go of the
         // service. The wait proves that the card still opens then; #189 removes it.
-        handler.postDelayed({ show(context) }, DELAY_MILLIS)
+        handler.postDelayed({ open(ringing) }, DELAY_MILLIS)
     }
 
-    private fun dismiss(context: Context) {
+    /** Telecom's word that a call is over, which a silent ringer does not hide. */
+    fun ended(number: Uri) {
+        // Another number is another call, such as the one hung up to take the card's caller.
+        if (current?.number == number) dismiss()
+    }
+
+    private fun dismiss() {
         handler.removeCallbacksAndMessages(null)
-        card?.let { context.getSystemService(WindowManager::class.java).removeView(it) }
-        card = null
-        screenOff?.let(context::unregisterReceiver)
-        screenOff = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            watcher?.let(context.getSystemService(AudioManager::class.java)::removeOnModeChangedListener)
-            watcher = null
+        val ended = current ?: return
+        current = null
+        remove(ended)
+        ended.screenOff?.let(ended.context::unregisterReceiver)
+        ended.turned?.let(ended.context::unregisterComponentCallbacks)
+    }
+
+    private fun follow(ringing: Ringing) {
+        val audio = ringing.context.getSystemService(AudioManager::class.java)
+        val mode = audio.mode
+        if (mode != AudioManager.MODE_NORMAL) {
+            ringing.heard = true
+            ringing.quiet = 0
+        } else if (ringing.heard && ++ringing.quiet >= QUIET_POLLS) {
+            return dismiss()
         }
+        if (ringing.phase == Phase.RINGING &&
+            mode == AudioManager.MODE_IN_CALL &&
+            ringing.modeAtRing != AudioManager.MODE_IN_CALL
+        ) {
+            answered(ringing)
+        }
+        handler.postDelayed({ follow(ringing) }, POLL_MILLIS)
     }
 
-    /** Watched from the ring on, so a call that ends during the wait shows no card. */
-    private fun watchCall(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val audio = context.getSystemService(AudioManager::class.java)
-        var inCall = audio.mode != AudioManager.MODE_NORMAL
-        watcher = AudioManager.OnModeChangedListener { mode ->
-            if (mode != AudioManager.MODE_NORMAL) {
-                inCall = true
-            } else if (inCall) {
-                dismiss(context)
-            }
-        }.also { audio.addOnModeChangedListener(context.mainExecutor, it) }
+    private val expire = Runnable { dismiss() }
+
+    private fun answered(answered: Ringing) {
+        handler.removeCallbacks(expire)
+        answered.phase = when (behaviour(answered.context)) {
+            AfterAnswer.STRIP -> Phase.STRIP
+            AfterAnswer.FULL -> Phase.OPEN
+        }
+        if (answered.view != null) render(answered)
     }
 
-    private fun show(context: Context) {
-        if (!Settings.canDrawOverlays(context)) return
-        val view = callerCardView(context, SampleCaller) { dismiss(context) }
-        val metrics = context.resources.displayMetrics
-        val params = WindowManager.LayoutParams(
-            minOf(metrics.widthPixels - (24 * metrics.density).toInt(), (480 * metrics.density).toInt()),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            @Suppress("DEPRECATION") // The only way to ask for the lock screen without an activity.
-            (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED),
-            PixelFormat.TRANSLUCENT,
+    private fun open(ringing: Ringing) {
+        if (!Settings.canDrawOverlays(ringing.context)) return dismiss()
+        render(ringing)
+        ringing.screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = dismiss()
+        }.also { ringing.context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        // Turning the phone, the font size or the theme: draw it again.
+        ringing.turned = object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) = render(ringing)
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = Unit
+        }.also(ringing.context::registerComponentCallbacks)
+        if (ringing.phase == Phase.RINGING) handler.postDelayed(expire, RINGING_LIMIT_MILLIS)
+    }
+
+    private fun remove(shown: Ringing) {
+        val view = shown.view ?: return
+        shown.view = null
+        shown.context.getSystemService(WindowManager::class.java).removeView(view)
+    }
+
+    private fun render(shown: Ringing) {
+        remove(shown)
+        val context = shown.context
+        val windows = context.getSystemService(WindowManager::class.java)
+        val screen = windows.currentWindowMetrics
+        val bars = screen.windowInsets.getInsetsIgnoringVisibility(
+            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
         )
-        // Below the phone's call banner and above the controls that answer.
-        params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        params.y = (metrics.heightPixels * 0.21).toInt()
-        context.getSystemService(WindowManager::class.java).addView(view, params)
-        card = view
+        val usableHeight = screen.bounds.height() - bars.top - bars.bottom
+        val density = context.resources.displayMetrics.density
+        val width = minOf(screen.bounds.width() - (24 * density).toInt(), (480 * density).toInt())
+        val params = overlayParams(width)
+        // The strip and the card each remember their own place.
+        val place = if (shown.phase == Phase.STRIP) "strip_top" else "card_top"
+        val preferences = preferences(context)
 
-        screenOff = object : BroadcastReceiver() {
-            override fun onReceive(receiverContext: Context, intent: Intent) = dismiss(context)
-        }.also { context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
-        handler.postDelayed({ dismiss(context) }, LIMIT_MILLIS)
+        lateinit var view: DraggableFrame
+        val content = callerCardContent(
+            context,
+            shown.caller,
+            strip = shown.phase == Phase.STRIP,
+            onClose = ::dismiss,
+            onSwitch = if (CAN_SWITCH_BEHAVIOUR) ({ switchBehaviour(shown) }) else null,
+        )
+        fun moveTo(top: Int) {
+            params.y = CardPlace.clamp(top, usableHeight, view.height)
+            windows.updateViewLayout(view, params)
+        }
+        view = DraggableFrame(
+            content.view.context,
+            scrolls = content.scrolls,
+            dragStart = { params.y },
+            dragTo = ::moveTo,
+            dragEnd = {
+                preferences.edit().putFloat(place, CardPlace.share(params.y, usableHeight)).apply()
+            },
+            tap = { event ->
+                if (!isOn(content.close, event)) toggle(shown)
+            },
+        )
+        view.addView(content.view)
+        view.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(usableHeight, MeasureSpec.AT_MOST),
+        )
+        val share = preferences.getFloat(place, CardPlace.DEFAULT_SHARE)
+        params.y = CardPlace.top(share, usableHeight, view.measuredHeight)
+        windows.addView(view, params)
+        shown.view = view
     }
+
+    /** A tap opens the strip and shrinks the card again. */
+    private fun toggle(shown: Ringing) {
+        if (shown.phase == Phase.RINGING || behaviour(shown.context) != AfterAnswer.STRIP) return
+        shown.phase = if (shown.phase == Phase.STRIP) Phase.OPEN else Phase.STRIP
+        // Not from inside the touch of the view being replaced.
+        handler.post { if (current === shown) render(shown) }
+    }
+
+    private fun switchBehaviour(shown: Ringing) {
+        val next = behaviour(shown.context).other()
+        preferences(shown.context).edit().putString("after_answer", next.name).apply()
+        onBehaviourSwitched(shown.context, next)
+        if (shown.phase == Phase.RINGING) return
+        shown.phase = if (next == AfterAnswer.STRIP) Phase.STRIP else Phase.OPEN
+        handler.post { if (current === shown) render(shown) }
+    }
+
+    private fun behaviour(context: Context) =
+        AfterAnswer.of(preferences(context).getString("after_answer", null))
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("caller_card", Context.MODE_PRIVATE)
+
+    private fun overlayParams(width: Int) = WindowManager.LayoutParams(
+        width,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        @Suppress("DEPRECATION") // The only way to ask for the lock screen without an activity.
+        (WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED),
+        PixelFormat.TRANSLUCENT,
+    ).apply { gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL }
 }

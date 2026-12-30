@@ -253,10 +253,10 @@ top-ups instead of the price rising for everyone. The numbers behind this
 
 ## Platform decisions and risks
 
-- **Android first.** The caller card needs `READ_PHONE_STATE` and an overlay or a
-  `CallScreeningService`. Google Play restricts call-log permissions, but caller-ID
-  apps are a permitted category; plan for the review and a privacy-policy page on
-  the website. iOS does not allow a custom overlay; at most a CallKit caller-ID label.
+- **Android first.** The caller card needs the call-screening role
+  (`CallScreeningService`) and draws an overlay; it needs no call-log or
+  phone-state permission. Plan for Google Play's review and a privacy-policy page
+  on the website. iOS does not allow a custom overlay; at most a CallKit caller-ID label.
 - **SMS cost and sender name.** Registering an alphanumeric sender (e.g.
   `KOMINIARZ`) with a Polish gateway (SMSAPI, SerwerSMS) takes days and paperwork.
   Start it early. Messages are the main running cost; the app shows the balance.

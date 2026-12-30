@@ -13,8 +13,9 @@ class CallerCardService : CallScreeningService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) return
         // A hidden number has none.
-        if (callDetails.handle?.schemeSpecificPart.isNullOrEmpty()) return
+        val number = callDetails.handle ?: return
+        if (number.schemeSpecificPart.isNullOrEmpty()) return
 
-        CallerCard.ring(applicationContext)
+        CallerCard.ring(applicationContext, number)
     }
 }
