@@ -1,6 +1,6 @@
 // Test doubles shared by the waitlist handler tests. Not imported by any function.
 import type { WaitlistConfig } from './config.ts';
-import type { SignupInput, SignupResult, WaitlistStore } from './waitlist_store.ts';
+import type { LaunchRecipient, SignupInput, SignupResult, WaitlistStore } from './waitlist_store.ts';
 
 export const confirmToken = 'c'.repeat(43);
 export const unsubscribeToken = 'u'.repeat(43);
@@ -20,6 +20,7 @@ export class FakeWaitlistStore implements WaitlistStore {
   readonly hits: string[] = [];
   readonly confirmed: string[] = [];
   readonly unsubscribed: string[] = [];
+  readonly released: string[] = [];
 
   signupResult: SignupResult = {
     status: 'created',
@@ -33,6 +34,9 @@ export class FakeWaitlistStore implements WaitlistStore {
   /** Tokens [confirm] and [unsubscribe] know. */
   knownTokens = [confirmToken, unsubscribeToken];
   failWith: Error | null = null;
+  /** Handed out by [claimLaunchMail], in order. */
+  launchRecipients: LaunchRecipient[] = [];
+  private readonly claimed = new Set<string>();
 
   signup(input: SignupInput): Promise<SignupResult> {
     this.signups.push(input);
@@ -52,6 +56,18 @@ export class FakeWaitlistStore implements WaitlistStore {
   rateLimitHit(key: string): Promise<boolean> {
     this.hits.push(key);
     return this.answer(!this.limitedKeys.some((limited) => key.startsWith(limited)));
+  }
+
+  claimLaunchMail(): Promise<LaunchRecipient | null> {
+    const next = this.launchRecipients.find((recipient) => !this.claimed.has(recipient.id));
+    if (next !== undefined) this.claimed.add(next.id);
+    return this.answer(next ?? null);
+  }
+
+  releaseLaunchMail(id: string): Promise<void> {
+    this.released.push(id);
+    this.claimed.delete(id);
+    return this.answer(undefined);
   }
 
   private answer<T>(value: T): Promise<T> {

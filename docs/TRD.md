@@ -74,7 +74,8 @@
                                                     │   */5min send-pending-sms    (send)         │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
-                                                    │          waitlist-unsubscribe, redeem-promo │
+                                                    │          waitlist-unsubscribe, redeem-promo,│
+                                                    │          waitlist-launch-mail               │
                                                     └───────────────┬────────────────────────────┘
                                                                     │ HTTPS
                                             SMS gateway (SMSAPI / SerwerSMS, PL)   E-mail (Scaleway TEM / Brevo, FR)
@@ -90,7 +91,7 @@
 |---|---|---|
 | `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), geocoding (M4), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
 | `supabase/migrations` | SQL | Schema, RLS, indexes, triggers, `sync_push`/`sync_pull` RPCs, `keepalive()`, cron schedules. |
-| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
+| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
 | Supabase Auth | e-mail + password; sign-up confirmation and password reset by a 6-digit code typed into the app (no magic link, no deep links); custom SMTP (Brevo) | One account per technician. The JWT `sub` is the `user_id` on every row. |
 | `apps/website` | Jaspr 0.23 static, jaspr_router | The one site. Until launch: the waitlist page with the sign-up form, `/potwierdz/`, `/wypisz/`, privacy notice (Polish). After launch: the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms), PL + EN. Never a web version of the app. |
 | CI | GitHub Actions | Format, analyse, layering audit, test the workspace; format, analyse, test and build the site; keepalive ping for the free-tier project. |
@@ -280,17 +281,37 @@ self-hoster can build without any account:
 
 | Interface | Vendor (EU) | Alternative | Where the vendor code goes |
 |---|---|---|---|
-| `ReportingService` | Sentry, EU data residency (`de.sentry.io`) | self-hosted GlitchTip (same protocol) | `apps/mobile/lib/app/integrations/sentry_reporting_service.dart` |
+| `ReportingService` | PostHog error tracking, EU cloud (Frankfurt) | self-hosted PostHog, or none (leave the key empty) | `apps/mobile/lib/app/integrations/posthog_reporting_service.dart` |
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
 
-`AppConfig` reads the keys from `--dart-define-from-file`; an empty key selects
-the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
+`AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
+also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
 and the Flutter error handlers forward to `ReportingService` in every build
 mode. Push tokens are uploaded to `devices` and used only by edge functions
 (e.g. "your SMS balance is low", "3 clients due this week"); the app never
 addresses another device.
+
+Error reports go to PostHog (2026-12-29, instead of Sentry: PostHog is planned
+for analytics anyway, so there is one vendor, one key and one entry in the
+privacy policy). They go out without asking the user; analytics wait for consent,
+so until then the app sends errors and nothing else. A report is an
+`$exception` event holding the types and stack traces of the error and of its
+causes, `reason`, `fatal`, the app's own log lines (for a skipped sync row: its
+table, id and error type; a profile row
+without the id, which is the account's), custom keys the app sets, the app's name, id, version
+and build, the system's name and version, the device's manufacturer, model and
+type, the SDK's name and version, a random installation id, the event's id and
+time, and the SDK's own `$sdk_debug_*` session and queue counters. It never
+holds an error's message text, a name, phone number or address, the name the
+user gave the phone, a screen, a recording, a user account or a person profile:
+`beforeSend` keeps a list of allowed properties and drops every other event.
+The native SDKs capture no errors of their own. PostHog sees the sender's IP
+address on the connection; GeoIP lookup is off, and the project keeps "Discard
+client IP data" on. The native SDK also fetches the project's
+configuration (`/array/<project key>/config`), a request with no identifier that
+it offers no switch for, made at start and again after a failed try.
 
 ## Offline-first sync
 
@@ -636,10 +657,30 @@ We keep the mailing list ourselves so no vendor owns it:
    blocks the address at Brevo without telling us. Before launch, check with a
    real send which header wins; if Brevo's does, add a webhook that mirrors
    Brevo unsubscribes into `unsubscribed_at`.
-4. **Launch mail** is an edge function (not built yet) that takes addresses one
-   at a time from `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`,
-   and sends them in batches through the same adapter. Later sends need their
-   own mark.
+4. **Launch mail** is the edge function `waitlist-launch-mail`. There is no
+   schedule: the owner starts every batch with `POST` and
+   `Authorization: Bearer <WAITLIST_LAUNCH_SECRET>` (`verify_jwt` is off; the
+   function compares the secret in constant time before it reads the body, and
+   sends no CORS headers). The optional body `{"limit": n}` takes 1 to 100,
+   default 50. Up to `limit` times, the run takes one address from
+   `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`, and sends it
+   one mail through the same adapter, after logging the row id. A run that is cut
+   off leaves marked the address in flight and up to two refused ones it had not
+   released yet. No address is claimed once the run has taken 100 seconds
+   (`stopped`); there is no timeout on the provider call itself. It answers
+   `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
+   5xx) releases the address and stops the run (`stopped`). Any other provider
+   error counts in `failed`: the address stays marked if a later mail in the run
+   is sent and is released if none is, and three in a row stop the run and
+   release all three. A mail the provider accepted without a message id may have
+   gone out: it counts in `failed`, stays marked and stops the run. A dropped
+   connection or a 5xx after the provider accepted a mail cannot be told apart
+   from one before, so that address can get the mail twice. Releases happen after the last claim, or a released
+   address would be claimed again at once. A database error answers 500, and so
+   does an error that is not the provider's; that address stays marked, since
+   its mail may have gone out. `done` means no address was left and none was
+   released. Logs hold row ids, counts and database errors. Later sends need
+   their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding; `redeem-promo` (service role) checks the code is unused, sets
    `redeemed_at` / `redeemed_by` and grants the reward on `profiles`
@@ -775,7 +816,7 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
    - The PostHog person is deleted through the EU API.
-   - Sentry holds only the user id, scrubbed on deletion.
+     Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
@@ -861,7 +902,7 @@ why the mailing list lives in our own table.
 | SMS (reminders) | `functions/_shared/sms/SmsGateway`, `SMS_PROVIDER=smsapi\|serwersms\|console` | **SMSAPI** (Poland) pay-as-you-go, no subscription; "Eco" messages without a sender name for testing, "Pro" with the registered `KOMINIARZ` sender. New accounts get a few test messages free; there is no real free tier for SMS anywhere (rates in `docs/private/BUSINESS.md`) | **SerwerSMS** or **SMSPLANET** volume tiers – prices are close, so the deciding factor is the sender-name paperwork already done; migrate only if the difference pays for re-registering the sender | one class + `SMS_PROVIDER`; the delivery webhook is per vendor, so a second `sms-webhook-<vendor>` route |
 | Push | app: `PushNotificationsService`; server: `functions/_shared/push/PushSender`, `PUSH_PROVIDER=fcm\|ntfy\|console` | **FCM**: free, unlimited, the only reliable path on stock Android | stays free; self-hosters can run **ntfy** (free, EU-hostable) via UnifiedPush | one class each side |
 | Backend | – | Supabase free (EU) for staging and, until there are paying users, production; kept awake by the keepalive job | Pro $25/month, or self-hosted on a Hetzner VPS (~€5/month) | none: same migrations and functions |
-| Crash reporting | `ReportingService` | Sentry free tier (EU data residency), or GlitchTip self-hosted | Sentry Team, or keep GlitchTip | DSN only; same protocol |
+| Error reports | `ReportingService` | PostHog EU free tier, or PostHog self-hosted | PostHog usage-based | key and host only |
 | Analytics | `AnalyticsService` | PostHog EU free tier (1M events/month) | PostHog usage-based | key only |
 
 Costs that actually scale with users are SMS and Supabase. SMS is passed
@@ -971,7 +1012,7 @@ Every hosted dependency, with the EU option chosen and the reason:
 | Need | Choice | Why |
 |---|---|---|
 | Backend | Supabase, `eu-central-1` (Frankfurt); self-host on Hetzner as the fully-EU path | Supabase Inc. is US, but data stays in the EU and the stack is open source |
-| Crash reporting | Sentry with EU data residency, or self-hosted GlitchTip | GlitchTip is the zero-vendor fallback behind the same adapter |
+| Error reports | PostHog EU cloud (Frankfurt), or self-hosted PostHog (2026-12-29) | the same vendor, key and privacy-policy entry as analytics; the app works with the key empty |
 | Product analytics | PostHog EU cloud (Frankfurt) | EU ingest host; the app works with the key empty |
 | Push | FCM behind an adapter | no EU service delivers reliably on stock Android; the adapter keeps UnifiedPush possible for self-hosters |
 | SMS | SMSAPI or SerwerSMS (Poland) | needed for a registered Polish sender name anyway |
@@ -1113,7 +1154,7 @@ that the portal shows a card on the technician's instruction.
 ## Open source and self-hosting
 
 - The app reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (plus the optional
-  Sentry and PostHog keys) from `--dart-define-from-file`, so one build works
+  PostHog key) from `--dart-define-from-file`, so one build works
   against local, staging or a self-hoster's project.
 - `supabase/` is the whole backend: `supabase start && supabase db reset` gives a
   working instance; `supabase functions serve` runs the functions; the SMS and
@@ -1194,3 +1235,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-09-28 | Two-way SMS stays in "Later"; reminders carry `{telefon}` | A receiving number is a fixed monthly cost, but an alphanumeric sender cannot receive replies, so two-way costs the `KOMINIARZ` branding. |
 | 2026-10-01 | Client portal on the website after MVP, in two stages: e-mail code sign-in and a read-only list of the client's technicians, due dates and visits; then an account with phone verification and requests the technician accepts in the app | Replaces "no client-facing portal": the client-side half of "no client gets lost", a selling point, and a way in for technicians invited by their clients. Portal users are plain Auth users without a profile; links live in `client_links`, reads go through `security definer` functions, so no synced table gets a second RLS policy and the phone stays the source of truth. A web page, not an app, so the store listings are untouched. |
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
+| 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |

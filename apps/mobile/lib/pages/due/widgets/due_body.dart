@@ -12,7 +12,7 @@ const _sectionPadding = EdgeInsets.fromLTRB(
   AppSpacing.sm,
 );
 
-/// The spinner or the two groups, an empty one with its note. It renders the
+/// The spinner, the failed read, or the two groups, an empty one with its note. It renders the
 /// whole state, and `DueCubit` builds both lists fresh per emit, so there is
 /// nothing narrower to select.
 class const DueBody({super.key, required final ValueChanged<String> onOpenClient})
@@ -21,12 +21,15 @@ class const DueBody({super.key, required final ValueChanged<String> onOpenClient
   Widget build(BuildContext context) {
     return BlocBuilder<DueCubit, DueState>(
       builder: (context, state) {
-        if (state.isLoading) return const Center(child: CircularProgressIndicator());
-        return _DueGroups(
-          overdue: state.overdue,
-          upcoming: state.upcoming,
-          onOpenClient: onOpenClient,
-        );
+        return switch (state.status) {
+          ListStatus.loading => const Center(child: CircularProgressIndicator()),
+          ListStatus.failed => EmptyMessage(text: context.l10n.listLoadFailed),
+          ListStatus.ready => _DueGroups(
+            overdue: state.overdue,
+            upcoming: state.upcoming,
+            onOpenClient: onOpenClient,
+          ),
+        };
       },
     );
   }

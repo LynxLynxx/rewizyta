@@ -91,7 +91,7 @@ melos:
       packageFilters:
         dirExists: test
     test:integration:
-      description: The sync round trip (apps/mobile/test/integration) against the local stack, with the URL and keys from `supabase status` (needs `supabase start` and `supabase db reset`).
+      description: The integration tests (apps/mobile/test/integration; sync round trip, mailed auth codes) against the local stack, with the URLs and keys from `supabase status` (needs `supabase start` and `supabase db reset`).
       run: >-
         stack=$(supabase status -o env) && eval "$stack" &&
         cd apps/mobile && flutter test --tags integration test/integration
@@ -99,6 +99,7 @@ melos:
         --dart-define=SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY"
         --dart-define=SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
         --dart-define=DB_URL="$DB_URL"
+        --dart-define=MAIL_URL="$MAILPIT_URL"
     coverage:
       description: Run the workspace tests with coverage and print line coverage per package.
       run: >-

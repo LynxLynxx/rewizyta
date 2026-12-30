@@ -25,6 +25,7 @@ dependencies:
   intl: ^0.20.3
   material_ui: ^1.11.1
   path_provider: ^2.1.6
+  posthog_flutter: ^6.7.0
   rewizyta_blocs:
     path: ../../packages/rewizyta_blocs
   rewizyta_localization:

@@ -62,7 +62,7 @@ void main() {
     tester,
   ) async {
     when(() => cubit.state).thenReturn(
-      MonthSummaryState(summary: summary(), canGoPrevious: true, isLoading: false),
+      MonthSummaryState(summary: summary(), canGoPrevious: true, status: ListStatus.ready),
     );
 
     await tester.pumpApp(subject());
@@ -93,7 +93,7 @@ void main() {
           weeks: const [],
           services: const [],
         ),
-        isLoading: false,
+        status: ListStatus.ready,
       ),
     );
 
@@ -110,7 +110,7 @@ void main() {
     tester,
   ) async {
     when(() => cubit.state).thenReturn(
-      MonthSummaryState(summary: summary(), canGoPrevious: true, isLoading: false),
+      MonthSummaryState(summary: summary(), canGoPrevious: true, status: ListStatus.ready),
     );
 
     await tester.pumpApp(subject());
@@ -127,7 +127,10 @@ void main() {
   });
 
   testWidgets('moving to another month redraws the numbers', (tester) async {
-    final states = emitStates(cubit, MonthSummaryState(summary: summary(), isLoading: false));
+    final states = emitStates(
+      cubit,
+      MonthSummaryState(summary: summary(), status: ListStatus.ready),
+    );
     await tester.pumpApp(subject());
 
     states.add(
@@ -142,11 +145,21 @@ void main() {
           weeks: const [],
           services: const [],
         ),
-        isLoading: false,
+        status: ListStatus.ready,
       ),
     );
     await tester.pump();
 
     expect(find.text('Sierpień 2026'), findsOneWidget);
+  });
+
+  testWidgets('a failed read says so instead of the spinner', (tester) async {
+    when(() => cubit.state).thenReturn(const MonthSummaryState(status: ListStatus.failed));
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Nie udało się wczytać danych. Uruchom aplikację ponownie.'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('W tym miesiącu jeszcze bez wizyt.'), findsNothing);
   });
 }

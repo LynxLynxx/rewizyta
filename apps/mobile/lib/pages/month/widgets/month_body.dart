@@ -8,13 +8,15 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Below the app bar: the spinner, or the switcher over the month's numbers.
+/// Below the app bar: the spinner, the failed read, or the switcher over the month's numbers.
 class const MonthBody({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final summary = context.select<MonthSummaryCubit, MonthSummaryViewModel?>(
-      (cubit) => cubit.state.summary,
-    );
+    final (status, summary) = context
+        .select<MonthSummaryCubit, (ListStatus, MonthSummaryViewModel?)>(
+          (cubit) => (cubit.state.status, cubit.state.summary),
+        );
+    if (status == ListStatus.failed) return EmptyMessage(text: context.l10n.listLoadFailed);
     if (summary == null) return const Center(child: CircularProgressIndicator());
     return _MonthBody(summary: summary);
   }

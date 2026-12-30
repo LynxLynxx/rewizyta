@@ -134,6 +134,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `sms_sender_name` | `text` | Registered alphanumeric sender, e.g. `KOMINIARZ`; null until approved. Only the server changes it (approval). |
 | `sms_template` | `text` not null | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
 | `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
+| `reminders_enabled` | `boolean` not null default true | Automatic reminders. When false, the daily job creates no due reminders for this account. |
 | `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
 | `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
 | `home_lat`, `home_lng` | `double precision` **enc** | Where the day starts and ends; null = first stop. Usually the technician's home, so encrypted as text like `clients.lat/lng`. |
@@ -804,7 +805,8 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 client in the app; the soft delete syncs, pending reminders for that client are
 cancelled by the same service call, and the purge removes the rows after 30
 days. The app has an "export this client" action so the technician can answer
-an access request.
+an access request. Undoing the delete does not bring the cancelled reminders
+back; the client is reminded again from the next offset on.
 
 **The technician deletes the account** – see `TRD.md`, "Account
 export and deletion".
