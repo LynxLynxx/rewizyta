@@ -1166,6 +1166,78 @@ void main() {
     });
   });
 
+  /// A new account and two phones of it, both signed in and past their first
+  /// pull, so both may copy the defaults.
+  Future<(String, _Phone, _Phone)> twoNewPhones(String tag) async {
+    final email = '$tag-${DateTime.now().millisecondsSinceEpoch}@example.com';
+    final userId = (await admin.auth.admin.createUser(
+      AdminUserAttributes(email: email, password: _password, emailConfirm: true),
+    )).user!.id;
+    final phones = [_Phone('$tag-1'), _Phone('$tag-2')];
+    for (final phone in phones) {
+      addTearDown(phone.dispose);
+      await phone.start();
+      await phone.signIn(email, userId);
+      expect(await phone.settle(), isEmpty, reason: '${phone.name} first sync');
+    }
+    return (userId, phones.first, phones.last);
+  }
+
+  test('S102 a late copy of the defaults keeps an edit made on another phone', () async {
+    await scenario('S102', () async {
+      final (userId, first, second) = await twoNewPhones('s102');
+      second.http.offline = true;
+      await first.catalog.copyDefaults(TradeTemplate.values);
+      final id = await v5(userId, 'chimney_inspection');
+      final type = (await first.serviceTypesRepo.find(id))!;
+      // The catalogue's cycle is 12.
+      await first.catalog.saveServiceType(id: id, tradeId: type.tradeId!, name: '', cycleMonths: 7);
+      expect(await first.settle(), isEmpty, reason: 'first outbox');
+
+      second.http.offline = false;
+      await second.catalog.copyDefaults(TradeTemplate.values);
+      expect(await second.settle(), isEmpty, reason: 'second outbox');
+      expect(await first.settle(), isEmpty, reason: 'first outbox, last');
+
+      for (final phone in [first, second]) {
+        expect((await phone.row('service_types', id))!['cycle_months'], 7, reason: phone.name);
+        expect(phone.sync.status.lastError, isNull, reason: phone.name);
+        expect(phone.reporting.errors, isEmpty, reason: phone.name);
+      }
+      expect(await psql("select cycle_months from public.service_types where id = '$id'"), '7');
+    });
+  });
+
+  test('S103 two unedited copies of the defaults converge', () async {
+    await scenario('S103', () async {
+      final (userId, first, second) = await twoNewPhones('s103');
+      await first.catalog.copyDefaults(TradeTemplate.values);
+      expect(await first.settle(), isEmpty, reason: 'first outbox');
+      await second.catalog.copyDefaults(TradeTemplate.values);
+      expect(await second.settle(), isEmpty, reason: 'second outbox');
+      expect(await first.settle(), isEmpty, reason: 'first outbox, last');
+
+      for (final (table, count) in [
+        ('trades', TradeTemplate.values.length),
+        ('service_types', ServiceTypeTemplate.values.length),
+      ]) {
+        // Without created_at: an equal updated_at is neither written nor
+        // applied, so each phone keeps the time of its own copy.
+        List<Map<String, Object?>> withoutCreatedAt(List<Map<String, Object?>> rows) => [
+          for (final row in _comparable(rows)) row..remove('created_at'),
+        ];
+        final rows = withoutCreatedAt(await first.rows(table));
+        expect(rows, hasLength(count), reason: table);
+        expect(withoutCreatedAt(await second.rows(table)), rows, reason: table);
+        expect(await serverRows(table, "user_id = '$userId'"), hasLength(count), reason: table);
+      }
+      for (final phone in [first, second]) {
+        expect(phone.sync.status.lastError, isNull, reason: phone.name);
+        expect(phone.reporting.errors, isEmpty, reason: phone.name);
+      }
+    });
+  });
+
   test('enum spellings vs check constraints', () async {
     final enums = <String, List<Enum>>{
       'appointments.status': AppointmentStatus.values,
