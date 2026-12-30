@@ -2,8 +2,20 @@ import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
-/// The first-run screen: which default trades the user has and picks, and the
-/// business details reminder texts use.
+/// The first run's steps, in order.
+enum OnboardingStep() {
+  profile,
+  source,
+}
+
+/// Where the technician takes the first clients from.
+enum OnboardingSource() {
+  contacts,
+  manual,
+}
+
+/// The first-run screen: which default trades the user has and picks, the
+/// business details reminder texts use, and where the clients come from.
 final class const OnboardingState({
   final bool isLoading = true,
   final bool isSaving = false,
@@ -24,6 +36,8 @@ final class const OnboardingState({
 
   /// The service's verdict on the last save; cleared by the next edit.
   final ProfileValidationError? error,
+  final OnboardingStep step = OnboardingStep.profile,
+  final OnboardingSource source = OnboardingSource.contacts,
 }) with Equatable {
   bool get canSubmit =>
       !isLoading &&
@@ -42,6 +56,8 @@ final class const OnboardingState({
     String? ownerName,
     String? phone,
     Optional<ProfileValidationError>? error,
+    OnboardingStep? step,
+    OnboardingSource? source,
   }) => OnboardingState(
     isLoading: isLoading ?? this.isLoading,
     isSaving: isSaving ?? this.isSaving,
@@ -53,6 +69,8 @@ final class const OnboardingState({
     ownerName: ownerName ?? this.ownerName,
     phone: phone ?? this.phone,
     error: error.dataOr(this.error),
+    step: step ?? this.step,
+    source: source ?? this.source,
   );
 
   @override
@@ -67,10 +85,12 @@ final class const OnboardingState({
     ownerName,
     phone,
     error,
+    step,
+    source,
   ];
 }
 
 enum OnboardingSignal() {
-  /// The catalogue is in place; the page opens Dziś.
+  /// Skipped, with the catalogue in place; the page opens Dziś.
   finished,
 }

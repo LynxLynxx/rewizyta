@@ -129,7 +129,7 @@ void main() {
     expect(signals, isEmpty);
   });
 
-  test('submit copies only the newly picked trades, then finishes', () async {
+  test('submit copies only the newly picked trades, then asks for the source', () async {
     owns([chimney]);
     await cubit.init();
     cubit.toggleTrade(TradeTemplate.gas);
@@ -139,10 +139,18 @@ void main() {
 
     verify(() => catalogService.copyDefaults({TradeTemplate.gas})).called(1);
     verifyNever(catalogService.ensureDefaults);
-    expect(signals, [OnboardingSignal.finished]);
+    expect(signals, isEmpty);
+    expect(
+      cubit.state,
+      const OnboardingState(
+        isLoading: false,
+        ownedTrades: {TradeTemplate.chimney, TradeTemplate.gas},
+        step: OnboardingStep.source,
+      ),
+    );
   });
 
-  test('submit with nothing newly picked copies nothing and finishes', () async {
+  test('submit with nothing newly picked copies nothing and goes on', () async {
     owns([chimney]);
     await cubit.init();
 
@@ -150,7 +158,28 @@ void main() {
     await flush();
 
     verifyNever(() => catalogService.copyDefaults(any()));
-    expect(signals, [OnboardingSignal.finished]);
+    expect(signals, isEmpty);
+    expect(cubit.state.step, OnboardingStep.source);
+  });
+
+  test('selectSource picks, and back keeps the pick and the owned trades', () async {
+    await cubit.init();
+    cubit.toggleTrade(TradeTemplate.gas);
+    await cubit.submit();
+    expect(cubit.state.source, OnboardingSource.contacts);
+
+    cubit.selectSource(OnboardingSource.manual);
+    expect(cubit.state.source, OnboardingSource.manual);
+
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.profile);
+    expect(cubit.state.source, OnboardingSource.manual);
+    expect(cubit.state.ownedTrades, {TradeTemplate.gas});
+    expect(cubit.state.canSubmit, isTrue);
+
+    await cubit.submit();
+    expect(cubit.state.step, OnboardingStep.source);
+    verify(() => catalogService.copyDefaults({TradeTemplate.gas})).called(1);
   });
 
   test('skip ensures the defaults, then finishes', () async {
@@ -182,6 +211,7 @@ void main() {
       expect(errors.single, isA<LocalizedCatalogNotSyncedException>());
       expect(signals, isEmpty);
       expect(cubit.state.isSaving, isFalse);
+      expect(cubit.state.step, OnboardingStep.profile);
     });
   }
 
@@ -201,7 +231,8 @@ void main() {
 
     verify(() => catalogService.copyDefaults(any())).called(1);
     verifyNever(catalogService.ensureDefaults);
-    expect(signals, [OnboardingSignal.finished]);
+    expect(signals, isEmpty);
+    expect(cubit.state.step, OnboardingStep.source);
   });
 
   test('while skip is pending, another skip, submit or toggle does nothing', () async {
@@ -327,7 +358,7 @@ void main() {
       ),
       () => catalogService.copyDefaults({TradeTemplate.gas}),
     ]);
-    expect(signals, [OnboardingSignal.finished]);
+    expect(cubit.state.step, OnboardingStep.source);
   });
 
   test('all three fields may stay blank', () async {
@@ -341,7 +372,7 @@ void main() {
     await flush();
 
     verify(save).called(1);
-    expect(signals, [OnboardingSignal.finished]);
+    expect(cubit.state.step, OnboardingStep.source);
   });
 
   test('an invalid phone stays on the field until the next edit', () async {
@@ -387,7 +418,7 @@ void main() {
     await flush();
 
     verifyNever(save);
-    expect(signals, [OnboardingSignal.finished]);
+    expect(cubit.state.step, OnboardingStep.source);
   });
 
   test('a profile gone by submit goes to the error channel and copies nothing', () async {
