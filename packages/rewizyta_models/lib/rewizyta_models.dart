@@ -2,6 +2,7 @@
 /// pure rules (due dates, day planning). Depends on nothing else in the repo.
 library;
 
+export 'src/account/account_exceptions.dart';
 export 'src/appointment/appointment.dart';
 export 'src/appointment/appointment_exceptions.dart';
 export 'src/auth/auth_exceptions.dart';

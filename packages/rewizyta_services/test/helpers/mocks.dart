@@ -27,6 +27,10 @@ class MockGeocodingService() extends Mock implements GeocodingService;
 
 class MockSyncApi() extends Mock implements SyncApi;
 
+class MockAccountApi() extends Mock implements AccountApi;
+
+class MockSyncService() extends Mock implements SyncService;
+
 class MockReportingService() extends Mock implements ReportingService;
 
 class MockCatalogService() extends Mock implements CatalogService;
