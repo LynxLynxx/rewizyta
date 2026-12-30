@@ -144,7 +144,8 @@ void main() {
           },
         );
 
-        await tester.tap(find.text('Kopiuj adres'));
+        final l10n = tester.element(find.byType(DirectionsSheet)).l10n;
+        await tester.tap(find.text(l10n.directionsCopyAddress));
         await tester.binding.handlePopRoute();
         await tester.pump();
         if (isGone) await tester.pumpAndSettle();
