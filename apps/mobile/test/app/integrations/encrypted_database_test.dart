@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -12,6 +13,20 @@ import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 class MockFlutterSecureStorage() extends Mock implements FlutterSecureStorage;
+
+/// Holds a write lock on the database at `path` from its own isolate, so it can
+/// let go on its own clock while the test's isolate waits inside SQLite.
+void holdWriteLock((String path, String key, SendPort locked) message) {
+  final (path, key, locked) = message;
+  final db = sqlite3.open(path)
+    ..execute('PRAGMA key = "x\'$key\'"')
+    ..execute('BEGIN EXCLUSIVE');
+  locked.send(null);
+  sleep(const Duration(milliseconds: 500));
+  db
+    ..execute('ROLLBACK')
+    ..close();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -206,6 +221,38 @@ void main() {
     expect(file.readAsBytesSync(), bytes);
     expect(await onDatabase(notes), [secret]);
   });
+
+  test('the connection waits five seconds for another lock', () async {
+    final row = await onDatabase((db) => db.customSelect('PRAGMA busy_timeout').getSingle());
+
+    expect(row.read<int>('timeout'), 5000);
+  });
+
+  test(
+    'S176 a write lock held by another connection is waited for',
+    () async {
+      await onDatabase(write);
+      final locked = ReceivePort();
+      final exited = ReceivePort();
+      final done = exited.first;
+      await Isolate.spawn(
+        holdWriteLock,
+        (file.path, keystore[databaseKeyName]!, locked.sendPort),
+        onExit: exited.sendPort,
+      );
+      // Runs before the tearDown that deletes the directory, also on failure.
+      addTearDown(() => done);
+      await locked.first;
+
+      await onDatabase(write);
+
+      expect(await onDatabase(notes), [secret, secret]);
+    },
+    skip: Platform.isLinux
+        ? 'On the Linux runner the wait ended after about 0.2 s; the Dart profiler signal is the '
+              'likely cause, not a proven one.'
+        : false,
+  );
 
   test('a write cut off by a kill is rolled back, not taken for a lost key', () async {
     String insertRows(int count) =>

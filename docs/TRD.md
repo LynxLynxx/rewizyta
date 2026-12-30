@@ -1376,6 +1376,10 @@ that the portal shows a card on the technician's instruction.
   The database key (`database.key`) lives in the keystore next to the session,
   with the same options. On Android `resetOnError` is off, so a keystore
   failure never wipes the stored values.
+- **The database file can have more than one connection**, and each waits up to
+  five seconds for another's lock before it fails. On Linux and in debug builds
+  on Android the wait can end much sooner (likely because the Dart profiler's
+  signals cut SQLite's sleep short), and a release build has not been checked.
 
 ## Decisions log
 
