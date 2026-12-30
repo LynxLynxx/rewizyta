@@ -16,6 +16,8 @@ export 'src/account/account_api.dart';
 export 'src/account/account_service.dart';
 export 'src/account/account_service_impl.dart';
 export 'src/account/noop_account_api.dart';
+export 'src/analytics/analytics_consent_service.dart';
+export 'src/analytics/analytics_consent_service_impl.dart';
 export 'src/analytics/analytics_service.dart';
 export 'src/analytics/noop_analytics_service.dart';
 export 'src/appointment/appointments_service.dart';
