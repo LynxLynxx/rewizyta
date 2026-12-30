@@ -17,7 +17,7 @@ void main() {
 
     expect(
       preview,
-      'Dzień dobry Jan, przegląd kominiarski – 14.10.2026. Tel. 601 234 567. Kominiarstwo Nowak',
+      'Dzien dobry Jan, przeglad kominiarski - 14.10.2026. Tel. 601 234 567. Kominiarstwo Nowak',
     );
   });
 
@@ -26,7 +26,7 @@ void main() {
   });
 
   test('leaves an unknown placeholder as typed, so a typo shows', () {
-    expect(smsPreview(l10n, '{imię} {imie}', business: '', phone: ''), '{imię} Jan');
+    expect(smsPreview(l10n, '{imię} {imie}', business: '', phone: ''), '{imie} Jan');
   });
 
   test('offers the five placeholders the renderer knows', () {

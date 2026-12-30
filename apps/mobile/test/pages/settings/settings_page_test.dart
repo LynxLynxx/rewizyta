@@ -89,18 +89,20 @@ void main() {
     verify(() => cubit.update(phone: '+48 601 234 567')).called(1);
   });
 
-  testWidgets('previews the template and counts its SMS', (tester) async {
-    when(() => cubit.state).thenReturn(loaded);
+  testWidgets('previews the template in plain letters and counts the shown text', (tester) async {
+    when(() => cubit.state).thenReturn(
+      loaded.copyWith(template: 'Dzień dobry {imie}, {usluga} – {termin}. Zapraszam. {firma}'),
+    );
 
     await tester.pumpApp(subject());
     await scrollTo(tester, find.text('Tak zobaczy to klient'));
 
-    expect(
-      find.text('Dzień dobry Jan, przegląd kominiarski 14.10.2026. Kominiarstwo Testowe'),
-      findsOneWidget,
-    );
-    // Polish letters make it UCS-2: 70 characters to an SMS.
-    expect(find.textContaining('1 SMS'), findsOneWidget);
+    const shown =
+        'Dzien dobry Jan, przeglad kominiarski - 14.10.2026. Zapraszam. Kominiarstwo Testowe';
+    expect(find.text(shown), findsOneWidget);
+    // Over 70 characters, so one SMS only because the count is of the plain text.
+    expect(shown.length, 83);
+    expect(find.text('83 znaki · 1 SMS'), findsOneWidget);
   });
 
   testWidgets('a placeholder chip adds it to the template', (tester) async {
