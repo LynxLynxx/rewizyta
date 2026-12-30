@@ -76,23 +76,37 @@ class OnboardingCubit(
     );
   }
 
-  /// Saves the business details, copies the newly picked trades, then signals
-  /// [OnboardingSignal.finished].
+  /// Saves the business details, copies the newly picked trades, then moves to
+  /// [OnboardingStep.source] with them owned.
   Future<void> submit() async {
     if (!state.canSubmit) return;
     // Only the new ones: a copy restores the deleted services of its trade.
     final added = state.pickedTrades.difference(state.ownedTrades);
-    await _finish(() async {
+    final saved = await _save(() async {
       if (state.hasProfile) await _saveDetails();
       if (added.isNotEmpty) await _catalogService.copyDefaults(added);
     });
+    if (!saved) return;
+    emit(
+      state.copyWith(
+        isSaving: false,
+        ownedTrades: state.ownedTrades.union(added),
+        pickedTrades: const {},
+        step: OnboardingStep.source,
+      ),
+    );
   }
 
   /// `CatalogService.ensureDefaults()`, then [OnboardingSignal.finished].
+  /// [state] stays saving after success: the page is leaving.
   Future<void> skip() async {
     if (state.isSaving) return;
-    await _finish(_catalogService.ensureDefaults);
+    if (await _save(_catalogService.ensureDefaults)) emitSignal(OnboardingSignal.finished);
   }
+
+  void selectSource(OnboardingSource source) => emit(state.copyWith(source: source));
+
+  void back() => emit(state.copyWith(step: OnboardingStep.profile));
 
   /// The three typed values; everything else as the profile is now.
   Future<void> _saveDetails() async {
@@ -113,15 +127,15 @@ class OnboardingCubit(
     );
   }
 
-  /// [state] stays saving after success: the page is leaving.
-  Future<void> _finish(Future<void> Function() save) async {
+  /// True when [save] went through and the cubit is still open; [state] is then
+  /// still saving. A failure ends the saving and is said here.
+  Future<bool> _save(Future<void> Function() save) async {
     emit(state.copyWith(isSaving: true));
     try {
       await save();
-      if (isClosed) return;
-      emitSignal(OnboardingSignal.finished);
+      return !isClosed;
     } on Exception catch (error) {
-      if (isClosed) return;
+      if (isClosed) return false;
       // Only the phone has a field to show its verdict under.
       if (error case ProfileValidationException(error: ProfileValidationError.phoneInvalid)) {
         emit(
@@ -130,10 +144,11 @@ class OnboardingCubit(
             error: const Optional(ProfileValidationError.phoneInvalid),
           ),
         );
-        return;
+        return false;
       }
       emit(state.copyWith(isSaving: false));
       emitError(LocalizedException.create(error));
+      return false;
     }
   }
 

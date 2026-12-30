@@ -4,16 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/signal_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
+import 'package:rewizyta/pages/contacts_import/contacts_import_sheet.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_actions.dart';
-import 'package:rewizyta/pages/onboarding/widgets/onboarding_profile_fields.dart';
-import 'package:rewizyta/pages/onboarding/widgets/onboarding_trade_chips.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_pop_scope.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_progress.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_step_body.dart';
+import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Pierwsze uruchomienie (`/onboarding`): business details and trades, or skip
-/// and take all of the trades. Either way Dziś follows.
+/// First run (`/onboarding`): business details and trades, then
+/// where the clients come from. Skipping takes all of the trades and opens the Today tab.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -47,40 +50,36 @@ class _OnboardingViewState()
     }
   }
 
+  /// `onboardingStart` on the second step: to the import or to the new-client form.
+  Future<void> _start() async {
+    switch (context.read<OnboardingCubit>().state.source) {
+      case OnboardingSource.manual:
+        const ClientNewRoute().go(context);
+      case OnboardingSource.contacts:
+        final added = await ContactsImportSheet.show(context);
+        if (added == null || !mounted) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+        // Read before leaving: this view goes away with the route.
+        final messenger = ScaffoldMessenger.of(context);
+        final l10n = context.l10n;
+        const ClientsRoute().go(context);
+        if (added > 0) messenger.showWriteConfirmation(l10n.contactsImportAdded(added));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      // Android marks a heading by its level alone.
-                      headingLevel: 1,
-                      child: Text(l10n.onboardingTitle, style: context.textTheme.headlineMedium),
-                    ),
-                    const OnboardingProfileFields(),
-                    FieldLabel(label: l10n.onboardingTrades),
-                    const OnboardingTradeChips(),
-                  ],
-                ),
-              ),
-            ),
-            const OnboardingActions(),
-          ],
+    return OnboardingPopScope(
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const OnboardingProgress(),
+              const Expanded(child: OnboardingStepBody()),
+              OnboardingActions(onStart: _start),
+            ],
+          ),
         ),
       ),
     );
