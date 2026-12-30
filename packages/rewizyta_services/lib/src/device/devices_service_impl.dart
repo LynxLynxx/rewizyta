@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/device/devices_service.dart';
 import 'package:rewizyta_services/src/push/push_notifications_service.dart';
 import 'package:rewizyta_services/src/reporting/reporting_service.dart';
@@ -116,7 +117,7 @@ final class DevicesServiceImpl(
         await _devices.upsert(
           row?.copyWith(
                 pushToken: Optional(token),
-                updatedAt: now,
+                updatedAt: stampAfter(row.updatedAt, now),
                 deletedAt: const Optional.empty(),
               ) ??
               Device(

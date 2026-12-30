@@ -6,6 +6,7 @@ import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/catalog/catalog_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
 import 'package:rewizyta_services/src/sync/sync_status_observer.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -116,7 +117,7 @@ final class CatalogServiceImpl(
       if (updated == existing) {
         return;
       }
-      await _serviceTypes.upsert(updated.copyWith(updatedAt: now));
+      await _serviceTypes.upsert(updated.copyWith(updatedAt: stampAfter(existing.updatedAt, now)));
       if (updated.cycleMonths != existing.cycleMonths) {
         await _due.updateServiceType(updated, now);
       }
@@ -194,12 +195,20 @@ final class CatalogServiceImpl(
           );
         } else if (existing.isDeleted) {
           await _serviceTypes.upsert(
-            existing.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
+            existing.copyWith(
+              updatedAt: stampAfter(existing.updatedAt, now),
+              deletedAt: const Optional.empty(),
+            ),
           );
         }
         final moved = await _equipment.findByServiceType(id, includeDeleted: true);
         for (final equipment in moved) {
-          await _equipment.upsert(equipment.copyWith(serviceTypeId: copyId, updatedAt: now));
+          await _equipment.upsert(
+            equipment.copyWith(
+              serviceTypeId: copyId,
+              updatedAt: stampAfter(equipment.updatedAt, now),
+            ),
+          );
         }
         // Only a reused copy with another cycle moves the due dates.
         if (existing != null && existing.cycleMonths != type.cycleMonths) {
@@ -264,7 +273,10 @@ final class CatalogServiceImpl(
       return existing;
     }
     final trade =
-        existing?.copyWith(updatedAt: now, deletedAt: const Optional.empty()) ??
+        existing?.copyWith(
+          updatedAt: stampAfter(existing.updatedAt, now),
+          deletedAt: const Optional.empty(),
+        ) ??
         Trade(
           id: await _defaultId(userId, template),
           template: template,
@@ -307,7 +319,7 @@ final class CatalogServiceImpl(
       await _serviceTypes.upsert(
         existing.copyWith(
           tradeId: Optional(current != null && !current.isDeleted ? current.id : tradeId),
-          updatedAt: now,
+          updatedAt: stampAfter(existing.updatedAt, now),
           deletedAt: const Optional.empty(),
         ),
       );
