@@ -6,6 +6,7 @@ import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
+import 'package:rewizyta/app/integrations/posthog_analytics_service.dart';
 import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta/app/integrations/supabase_account_api.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
@@ -101,6 +102,7 @@ final class Dependencies._() extends DependencyProvider {
 
   /// Tier 4 - repositories over the database. No caching, no orchestration.
   void _registerRepositories() {
+    registerLazySingleton<AppSettingsRepository>(() => AppSettingsRepositoryImpl(get<AppDatabase>()));
     registerLazySingleton<TransactionRunner>(() => TransactionRunnerImpl(get<AppDatabase>()));
     registerLazySingleton<AppointmentsRepository>(
       () => AppointmentsRepositoryImpl(get<AppDatabase>()),
@@ -132,10 +134,20 @@ final class Dependencies._() extends DependencyProvider {
     registerLazySingleton<ReportingService>(() {
       final config = get<AppConfig>();
       return config.hasPosthog
-          ? PosthogReportingService(apiKey: config.posthogApiKey, host: config.posthogHost)
+          ? PosthogReportingService(
+              apiKey: config.posthogApiKey,
+              host: config.posthogHost,
+              // The SDK is set up once, with both filters.
+              filter: switch (get<AnalyticsService>()) {
+                final PosthogAnalyticsService analytics => analytics.filter,
+                _ => null,
+              },
+            )
           : const NoopReportingService();
     });
-    registerLazySingleton<AnalyticsService>(NoopAnalyticsService.new);
+    registerLazySingleton<AnalyticsService>(
+      () => get<AppConfig>().hasPosthog ? PosthogAnalyticsService() : const NoopAnalyticsService(),
+    );
     registerLazySingleton<PushNotificationsService>(NoopPushNotificationsService.new);
     registerLazySingleton<ContactsService>(FlutterContactsService.new);
     registerLazySingleton<GeocodingService>(PlatformGeocodingService.new);
@@ -143,6 +155,16 @@ final class Dependencies._() extends DependencyProvider {
 
   /// Tier 7 - domain services, the only tier cubits may inject.
   void _registerServices() {
+    registerLazySingleton<AnalyticsConsentService>(
+      () => AnalyticsConsentServiceImpl(
+        get<AnalyticsService>(),
+        get<AppSettingsRepository>(),
+        get<TransactionRunner>(),
+        get<UserSessionObserver>(),
+        available: get<AppConfig>().hasPosthog,
+      ),
+      dispose: (service) => service.dispose(),
+    );
     registerLazySingleton<AuthService>(
       () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
       dispose: (service) => service.dispose(),
