@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../helpers/fake_url_launcher.dart';
@@ -128,5 +131,35 @@ void main() {
       expect(find.text('Skopiowano adres.'), findsOneWidget);
       expect(launcher.launched, isEmpty);
     });
+
+    for (final (moment, isGone) in [('while the sheet closes', false), ('after it closed', true)]) {
+      testWidgets('a copy ending $moment leaves the opener', (tester) async {
+        await open(tester);
+        final clipboard = Completer<void>();
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') await clipboard.future;
+            return null;
+          },
+        );
+
+        await tester.tap(find.text('Kopiuj adres'));
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        if (isGone) await tester.pumpAndSettle();
+        expect(find.byType(DirectionsSheet), isGone ? findsNothing : findsOneWidget);
+        clipboard.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(DirectionsSheet), findsNothing);
+        expect(find.text('open'), findsOneWidget);
+        expect(
+          find.text(tester.element(find.text('open')).l10n.directionsAddressCopied),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

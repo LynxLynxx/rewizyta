@@ -36,7 +36,8 @@ class _ClientDetailViewState()
   void handleSignal(ClientDetailSignal signal) {
     switch (signal) {
       case ClientDetailSignal.deleted:
-        context.pop(true);
+        // A page already closing must not pop the one under it.
+        if (ModalRoute.of(context)?.isCurrent ?? false) context.pop(true);
     }
   }
 

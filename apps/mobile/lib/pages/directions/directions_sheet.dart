@@ -36,9 +36,11 @@ class const DirectionsSheet({super.key, required final String address}) extends 
 
     Future<void> copy() async {
       final messenger = ScaffoldMessenger.of(context);
-      final navigator = Navigator.of(context);
       await Clipboard.setData(ClipboardData(text: address));
-      navigator.pop();
+      // A sheet closing or gone must not pop the page under it.
+      if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.of(context).pop();
+      }
       messenger.showSnackBar(SnackBar(content: Text(l10n.directionsAddressCopied)));
     }
 

@@ -39,7 +39,8 @@ class _ClientFormViewState()
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showWriteConfirmation(signal.created ? l10n.clientAdded : l10n.clientSaved);
-    context.pop(signal.created ? signal.id : null);
+    // A page already closing must not pop the one under it.
+    if (ModalRoute.of(context)?.isCurrent ?? false) context.pop(signal.created ? signal.id : null);
   }
 
   @override

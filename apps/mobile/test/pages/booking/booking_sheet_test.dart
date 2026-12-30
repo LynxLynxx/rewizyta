@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -217,6 +218,42 @@ void main() {
     await tester.ensureVisible(find.text('Odwołaj wizytę'));
     await tester.tap(find.text('Odwołaj wizytę'));
     verify(cubit.cancel).called(1);
+  });
+
+  testWidgets('a save ending while the sheet closes leaves the opener', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+    Object? result;
+    await tester.pumpApp(
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showModalBottomSheet<Object>(
+              context: context,
+              isScrollControlled: true,
+              builder: (sheetContext) => BlocProvider<BookingCubit>.value(
+                value: cubit,
+                child: const BookingSheetView(),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(BookingSheetView), findsOneWidget);
+    signals.add(BookingSignal.booked);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BookingSheetView), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(find.text(tester.element(find.text('open')).l10n.bookingBooked), findsOneWidget);
+    expect(result, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a booked signal closes the sheet and says so', (tester) async {

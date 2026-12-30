@@ -43,7 +43,8 @@ class _BookingSheetViewState()
       BookingSignal.booked => l10n.bookingBooked,
       BookingSignal.cancelled => l10n.bookingCancelled,
     });
-    Navigator.of(context).pop();
+    // A sheet already closing must not pop the page under it.
+    if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
   }
 
   @override

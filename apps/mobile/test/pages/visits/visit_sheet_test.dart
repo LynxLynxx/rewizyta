@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
@@ -227,6 +228,77 @@ void main() {
 
     expect(find.byType(VisitSheetView), findsNothing);
     expect(result, isTrue);
+  });
+
+  testWidgets('a save ending while the sheet closes leaves the opener', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+    Object? result;
+    await tester.pumpApp(
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              builder: (sheetContext) => BlocProvider<VisitFormCubit>.value(
+                value: cubit,
+                child: const VisitSheetView(),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(VisitSheetView), findsOneWidget);
+    signals.add(VisitFormSignal.saved);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(VisitSheetView), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(find.text(tester.element(find.text('open')).l10n.visitSaved), findsOneWidget);
+    expect(result, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a delete ending while the sheet closes leaves the opener', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+    Object? result;
+    await tester.pumpApp(
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showModalBottomSheet<bool>(
+              context: context,
+              isScrollControlled: true,
+              builder: (sheetContext) => BlocProvider<VisitFormCubit>.value(
+                value: cubit,
+                child: const VisitSheetView(),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(VisitSheetView), findsOneWidget);
+    signals.add(VisitFormSignal.deleted);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(VisitSheetView), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(result, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   group('show', () {

@@ -53,7 +53,8 @@ class _ServiceTypeSheetViewState()
     switch (signal) {
       case ServiceTypeFormSignal.saved:
         ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.catalogSaved);
-        Navigator.of(context).pop();
+        // A sheet already closing must not pop the page under it.
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
     }
   }
 

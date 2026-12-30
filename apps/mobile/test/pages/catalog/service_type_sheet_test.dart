@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 
 import '../../helpers/emit_states.dart';
@@ -104,6 +105,42 @@ void main() {
     expect(find.text('Wpisz liczbę miesięcy od 1 do 120.'), findsOneWidget);
     expect(find.text('Wpisz kwotę jak 180 albo 180,50.'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+  });
+
+  testWidgets('a save ending while the sheet closes leaves the opener', (tester) async {
+    when(() => cubit.state).thenReturn(boiler);
+    Object? result;
+    await tester.pumpApp(
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showModalBottomSheet<Object>(
+              context: context,
+              isScrollControlled: true,
+              builder: (sheetContext) => BlocProvider<ServiceTypeFormCubit>.value(
+                value: cubit,
+                child: const ServiceTypeSheetView(),
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(ServiceTypeSheetView), findsOneWidget);
+    signals.add(ServiceTypeFormSignal.saved);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ServiceTypeSheetView), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+    expect(find.text(tester.element(find.text('open')).l10n.catalogSaved), findsOneWidget);
+    expect(result, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   for (final (isOffline, toast) in [

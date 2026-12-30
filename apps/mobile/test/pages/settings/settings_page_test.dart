@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/settings/settings_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
@@ -302,6 +303,37 @@ void main() {
     await tester.tap(save);
 
     verify(() => cubit.save()).called(1);
+  });
+
+  testWidgets('a save ending while the page closes leaves the one under it', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (context, state) => const Scaffold()),
+        GoRoute(
+          path: '/under',
+          builder: (context, state) => const Scaffold(body: Text('under')),
+        ),
+        GoRoute(path: '/page', builder: (context, state) => subject()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    unawaited(router.push('/under'));
+    await tester.pumpAndSettle();
+    unawaited(router.push('/page'));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(SettingsView), findsOneWidget);
+    signals.add(SettingsSignal.saved);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsView), findsNothing);
+    expect(find.text('under'), findsOneWidget);
+    expect(find.text(tester.element(find.text('under')).l10n.clientSaved), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   for (final (isOffline, toast) in [

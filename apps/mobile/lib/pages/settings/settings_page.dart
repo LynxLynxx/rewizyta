@@ -38,7 +38,8 @@ class _SettingsViewState()
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showWriteConfirmation(context.l10n.clientSaved);
-        context.pop();
+        // A page already closing must not pop the one under it.
+        if (ModalRoute.of(context)?.isCurrent ?? false) context.pop();
     }
   }
 

@@ -57,12 +57,13 @@ class _VisitSheetViewState()
         SignalHandlerStateMixin<VisitFormCubit, VisitFormSignal, VisitSheetView> {
   @override
   void handleSignal(VisitFormSignal signal) {
+    // A sheet already closing must not pop the page under it.
     switch (signal) {
       case VisitFormSignal.saved:
         ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.visitSaved);
-        Navigator.of(context).pop();
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
       case VisitFormSignal.deleted:
-        Navigator.of(context).pop(true);
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop(true);
     }
   }
 

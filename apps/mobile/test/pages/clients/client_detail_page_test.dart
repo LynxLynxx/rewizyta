@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
@@ -55,6 +57,69 @@ void main() {
 
   Widget subject() =>
       BlocProvider<ClientDetailCubit>.value(value: cubit, child: const ClientDetailView());
+
+  testWidgets('the deleted signal closes the card with true', (tester) async {
+    final signals = StreamController<ClientDetailSignal>.broadcast();
+    addTearDown(signals.close);
+    when(() => cubit.state).thenReturn(_withPhone);
+    when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (context, state) => const Scaffold()),
+        GoRoute(
+          path: '/under',
+          builder: (context, state) => const Scaffold(body: Text('under')),
+        ),
+        GoRoute(path: '/page', builder: (context, state) => subject()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    unawaited(router.push('/under'));
+    await tester.pumpAndSettle();
+    final popped = router.push<bool>('/page');
+    await tester.pumpAndSettle();
+
+    signals.add(ClientDetailSignal.deleted);
+    await tester.pumpAndSettle();
+
+    expect(find.text('under'), findsOneWidget);
+    expect(await popped, isTrue);
+  });
+
+  testWidgets('a delete ending while the page closes leaves the one under it', (tester) async {
+    final signals = StreamController<ClientDetailSignal>.broadcast();
+    addTearDown(signals.close);
+    when(() => cubit.state).thenReturn(_withPhone);
+    when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (context, state) => const Scaffold()),
+        GoRoute(
+          path: '/under',
+          builder: (context, state) => const Scaffold(body: Text('under')),
+        ),
+        GoRoute(path: '/page', builder: (context, state) => subject()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    unawaited(router.push('/under'));
+    await tester.pumpAndSettle();
+    final popped = router.push<bool>('/page');
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(ClientDetailView), findsOneWidget);
+    signals.add(ClientDetailSignal.deleted);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ClientDetailView), findsNothing);
+    expect(find.text('under'), findsOneWidget);
+    expect(await popped, isNull);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('shows a spinner until the client loads', (tester) async {
     when(() => cubit.state).thenReturn(const ClientDetailState());
