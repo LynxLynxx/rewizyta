@@ -177,7 +177,15 @@ void main() {
   });
 
   test('a write cut off by a kill is rolled back, not taken for a lost key', () async {
-    await onDatabase(write);
+    String insertRows(int count) =>
+        'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $count) '
+        "INSERT INTO notes SELECT printf('%0500d', i) FROM n";
+    // Enough committed rows that the cut-off write overwrites pages holding them.
+    await onDatabase((db) async {
+      await write(db);
+      await db.customStatement(insertRows(200));
+    });
+    final before = await onDatabase(notes);
     final committed = file.readAsBytesSync();
     // A cache this small makes the open transaction spill into the database.
     final writer = sqlite3.open(file.path)
@@ -185,10 +193,7 @@ void main() {
       ..execute('PRAGMA cache_size = 1')
       ..execute('BEGIN')
       ..execute('UPDATE notes SET body = ?', ['overwritten'])
-      ..execute(
-        'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) '
-        "INSERT INTO notes SELECT printf('%0500d', i) FROM n",
-      );
+      ..execute(insertRows(2000));
     // What the disk holds if the process dies now.
     final torn = file.readAsBytesSync();
     final journal = File('${file.path}-journal').readAsBytesSync();
@@ -199,7 +204,7 @@ void main() {
     file.writeAsBytesSync(torn);
     File('${file.path}-journal').writeAsBytesSync(journal);
 
-    expect(await onDatabase(notes), [secret]);
+    expect(await onDatabase(notes), before);
   });
 
   test('S35 a plain database keeps its data and is encrypted', () async {
