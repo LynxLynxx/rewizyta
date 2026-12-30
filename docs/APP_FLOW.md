@@ -74,7 +74,7 @@ launch
   committing opens the gate, even when the push of the same run failed.
 - The first-run gate: the server creates the profile at sign-up, so the
   profile says nothing and the catalogue decides. A restored account that
-  never had one (no service type, deleted and purged defaults counted as had)
+  never had one (no service type, deleted defaults counted as had, and purged ones this phone heard of)
   goes to the first-run screen (`/onboarding`); saving trades or skipping
   opens the gate without the network. `moreOnboarding` opens the same screen
   later.
