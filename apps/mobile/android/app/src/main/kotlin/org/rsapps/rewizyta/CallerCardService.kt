@@ -19,9 +19,12 @@ class CallerCardService : CallScreeningService() {
         if (callDetails.handle?.schemeSpecificPart.isNullOrEmpty()) return
 
         val context = applicationContext
+        // Watched from here, so a call that ends during the wait opens no card.
+        CallEnd.watch(context)
         // The lookup of the client will come first, and by then the system has let go of this
         // service. The wait proves that the card still opens then; #189 removes it.
         Handler(Looper.getMainLooper()).postDelayed({
+            if (CallEnd.isOver) return@postDelayed
             // CLEAR_TASK: a new call replaces the card of the previous one.
             context.startActivity(
                 Intent(context, CallerCardActivity::class.java)

@@ -1,75 +1,86 @@
-# Issue #126: proof of the caller card
+# Issue #126: proof of the caller card, second attempt
 
-Result: **stopped**. The card is opened in all eight cases, but on an unlocked phone the system's
-incoming-call banner covers it, and on a locked phone it stops the swipe that answers the call.
+Result: **stopped**. The card is now fully visible in all sixteen cases and the banner's answer
+button works, but on a locked phone the call cannot be answered while the card is open. The card
+also swallows every touch outside it, and a back press makes the app stop responding.
 
-Setup: debug build without `.env`; `rewizyta_qa` (API 33, `google_apis`) and a new
-`rewizyta_call_api35` (API 35, `google_apis_playstore`); role given with
-`cmd role add-role-holder`; calls made with `emu gsm call 601234567`. The overlay app-op was never
-set by hand: the role grants it (API 33: app-op `allow`, permission flag `GRANTED_BY_ROLE`; API 35:
-app-op `allow`), and without the role no card opens on either. The lock screen had a PIN for the
-locked cases. Android's one-time full screen hint was switched off, because it hid the first runs.
+## The card tried
 
-## The eight results
+One activity, no overlay, no notification. Its window is as wide as the screen and as high as the
+card, in the middle of the screen, `FLAG_NOT_FOCUSABLE` and `FLAG_NOT_TOUCH_MODAL`. It closes when
+the audio mode returns to normal (Android 12 and later).
 
-| API | State before the call | Card started | Visible while ringing | `Background activity launch blocked` |
-|---|---|---|---|---|
-| 33 | Unlocked, another app in front | yes | **no, covered by the call banner** | 0 |
-| 33 | Locked, screen off | yes | yes, **but the call cannot be swiped to answer** | 0 |
-| 33 | Rewizyta in front | yes | **no, covered by the call banner** | 0 |
-| 33 | Rewizyta not running (`am kill`, no pid) | yes | **no, covered by the call banner** | 0 |
-| 35 | Unlocked, another app in front | yes | **no, covered by the call banner** | 0 |
-| 35 | Locked, screen off | yes | yes, **but the call cannot be swiped to answer** | 0 |
-| 35 | Rewizyta in front | yes | **no, covered by the call banner** | 0 |
-| 35 | Rewizyta not running (`am kill`, no pid) | yes | **no, covered by the call banner** | 0 |
+## The sixteen results
 
-In the unlocked states other than "Rewizyta in front", the system log allows the start because
-`SYSTEM_ALERT_WINDOW` is granted, and so for the locked case. With Rewizyta in front the app already
-has a visible window (API 35 logs that as the reason; no reason was logged on API 33), so those two
-rows do not test the permission.
+Debug build without `.env`, role given with `cmd role add-role-holder`, calls made with
+`emu gsm call 601234567`. API 33 and 36 are `google_apis` images, 35 and 37 `google_apis_playstore`.
+
+| API | State before the call | Whole card visible | Answered with the phone's own control, card open |
+|---|---|---|---|
+| 33 | Unlocked, another app in front | yes | yes, banner button [1] |
+| 33 | Locked, screen off | yes | **no, swipe up leaves it ringing** |
+| 33 | Rewizyta in front | yes | yes, banner button |
+| 33 | Rewizyta not running | yes | yes, banner button |
+| 35 | Unlocked, another app in front | yes | yes, banner button |
+| 35 | Locked, screen off | yes | **no, swipe up leaves it ringing** |
+| 35 | Rewizyta in front | yes | yes, banner button |
+| 35 | Rewizyta not running | yes | yes, banner button |
+| 36 | Unlocked, another app in front | yes | yes, banner button |
+| 36 | Locked, screen off | yes | **no, swipe up leaves it ringing** |
+| 36 | Rewizyta in front | yes | yes, banner button |
+| 36 | Rewizyta not running | yes | yes, banner button |
+| 37 | Unlocked, another app in front | yes | yes, banner button |
+| 37 | Locked, screen off | yes | **no, sliding to the answer side leaves it ringing** |
+| 37 | Rewizyta in front | yes | yes, banner button |
+| 37 | Rewizyta not running | yes | yes, banner button |
+
+`adb logcat -d | grep -c 'Background activity launch blocked'` printed 0 in every case.
+
+[1] On API 33 the pictured call for this state comes from a later run with the same setup, because
+the first call after the boot showed no banner in its picture (also seen in the first attempt).
+
+On every version, with the card closed by its button the same gesture answers the call (on 37
+checked with the slider). The gestures were injected with `adb shell input`.
+
+## Why it fails
+
+Android adds its own full-screen layer under every activity (`ActivityRecordInputSink`), so that
+touches do not pass to another app's activity below. The window flags limit the card's window, not
+that layer. Seen on all versions: with the card open, a tap on a settings row under it does nothing.
+
+Proof, on API 36 (a developer image): after
+`am compat disable ENABLE_TOUCH_OPAQUE_ACTIVITIES org.rsapps.rewizyta` the locked swipe answers the
+call with the card open; with the default it does not. This is a diagnosis on a debug build, not a
+fix: a released app cannot turn it off.
+
+## The back key
+
+A window that never takes focus leaves the phone with no focused window. On all four versions a back
+press with the card open ended in `ANR ... CallerCardActivity ... does not have a focused window`.
+
+## When the call ends
+
+| Case | Card |
+|---|---|
+| Answered from the banner (the call screen covers the card) | gone |
+| Caller hangs up, unlocked after answering, or locked while ringing | gone |
+| Caller hangs up with the ringer silent (checked on API 37) | **stays**, the audio mode never left normal |
+| Android 11 | stays until its close button (no mode listener; not run) |
 
 ## Screenshots
 
-The pictures with Rewizyta in front are cut below the banner. The API 33 pictures of the three
-unlocked states come from a repeat run of the same script; its per-run state lines were not kept.
+The app's own screen is masked in the "Rewizyta in front" pictures.
 
-| State | API 33 | API 35 |
-|---|---|---|
-| Another app in front | ![33 front](api33-front.png) | ![35 front](api35-front.png) |
-| Locked | ![33 locked](api33-locked.png) | ![35 locked](api35-locked.png) |
-| Rewizyta in front | ![33 in front](api33-self.png) | ![35 in front](api35-self.png) |
-| Not running | ![33 not running](api33-dead.png) | ![35 not running](api35-dead.png) |
-
-## Answering on a locked phone
-
-Same swipe on the answer button each time, injected with `adb shell input swipe`. This fails S123.
-Why the open card stops it (window focus or touch routing) was not isolated.
-
-| Case | API 33 | API 35 |
-|---|---|---|
-| No role, so no card | answered | answered |
-| Card open | **still ringing** (2 of 2) | **still ringing** (2 of 2) |
-| Card closed with its button, then swipe | answered | answered |
-
-## The banner
-
-On API 33 the banner stayed for at least 25 s of ringing in all three unlocked states, and covered
-the card in 9 of 9 further runs. In two earlier runs on API 33 (the first call after a boot, and
-one call right after a locked one) no banner appeared and the card was visible; the cause is not
-known.
-
-## Also seen
-
-- On API 33 the card stays on top of other apps after the call has ended, until it is closed or
-  covered. This follows the criteria as written, which do not close it with the call.
-- The app's own process log did not contain the number.
-- The API 35 emulator hung twice during the session (its main loop stalled) and was restarted
-  without a window. No result above comes from the hung runs.
+| State | API 33 | API 35 | API 36 | API 37 |
+|---|---|---|---|---|
+| Another app in front | ![](api33-front.png) | ![](api35-front.png) | ![](api36-front.png) | ![](api37-front.png) |
+| Locked | ![](api33-locked.png) | ![](api35-locked.png) | ![](api36-locked.png) | ![](api37-locked.png) |
+| Rewizyta in front | ![](api33-self.png) | ![](api35-self.png) | ![](api36-self.png) | ![](api37-self.png) |
+| Not running | ![](api33-dead.png) | ![](api35-dead.png) | ![](api36-dead.png) | ![](api37-dead.png) |
 
 ## Not checked
 
-- Answering from the banner's button in the unlocked states.
-- S127 (hidden number, outgoing call), back, rotation, a second call, the three-second timing.
-- The card after the call ends on API 35.
+- S127 (hidden number, outgoing call), S129 (no role) with this build, rotation, a second call.
+- A real phone, and Android 11.
+- A silent ringer on versions other than 37.
 - Tests and docs: not written, because of the stop.
-- A real phone.
