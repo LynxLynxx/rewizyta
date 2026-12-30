@@ -6,7 +6,7 @@
 -- A reminder here is due 2027-01-14 with offset 30: its day is 2026-12-15.
 begin;
 
-select plan(25);
+select plan(26);
 
 -- Start from no reminders whatever the local database holds; rolled back at the end.
 delete from public.reminders;
@@ -182,6 +182,9 @@ select is(
   (select status from public.reminders where id = pg_temp.rid(32)), 'pending',
   'S153: and the row stays pending'
 );
+select public.finish_due_sms(pg_temp.rid(31), null, 'refused');
+select results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(32)) $$,
+  'S153: a message the gateway refused frees its place');
 reset role;
 
 -- ---------------------------------------------------------------------------

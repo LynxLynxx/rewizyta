@@ -742,8 +742,9 @@ begin
     if v_error is null and v_billing then
       if v_phone !~ '^\+48[0-9]{9}$' then
         v_error := 'unsupported_number';
+      -- In parentheses: PL/pgSQL ends a condition at the first bare `then`.
       elsif char_length(v_body)
-        > case when octet_length(v_body) > char_length(v_body) then 201 else 459 end then
+        > (case when octet_length(v_body) > char_length(v_body) then 201 else 459 end) then
         v_error := 'too_long';
       end if;
     end if;
