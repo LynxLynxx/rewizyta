@@ -384,11 +384,20 @@ makes the daily job idempotent: one reminder per client, due date and offset, so
 services due on the same date share one SMS. The guard is the index together
 with soft delete: a cancelled or soft-deleted reminder keeps its row, so it
 holds its place and is never recreated (until the purge, long after its day).
-Index `(user_id, status, send_at)` for the sender.
+Index `(user_id, status, send_at)` per account, and a partial index
+`(updated_at, id) where kind = 'due' and status = 'pending'` for the sender's
+queue.
 
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
-executable by `service_role` only.
+and the sending job through `settle_due_sms()`, `claim_due_sms()`,
+`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, all
+executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+`sent` without a `provider_message_id` means the reminder was claimed for
+sending and no gateway id was stored: a send in flight, a run cut off in the
+middle, or a gateway that already had the message. It may or may not have gone
+out, and it is never sent again.
 
 Automatic reminders are created by the server, manual ones by the app; both
 sync like any other row, so the app can show the full message history.

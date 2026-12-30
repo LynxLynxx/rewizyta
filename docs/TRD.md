@@ -541,11 +541,31 @@ already carries the timestamps that would need.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
-2. **Send.** `send-pending-sms` runs every 5 minutes and sends every `pending`
-   reminder with `send_at <= now()` through the gateway adapter, then stores
-   `provider_message_id`, `sent_at` and `status = 'sent'` (or `failed` with the
-   error). Manual messages written by the app (`kind = 'manual'`) go through the
-   same path, so the phone never talks to the gateway.
+2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) is to run
+   every 5 minutes. Only `due` reminders are sent for now; manual messages written
+   by the app (`kind = 'manual'`) will take the same path, so the phone never
+   talks to the gateway.
+   - A run first settles the queue (`settle_due_sms()`): a pending reminder that
+     no longer applies becomes `cancelled` (client soft-deleted, reminders
+     switched off, an open booking from local midnight of the reminder's day, or
+     no live equipment of the client due on its `due_on`), and one more than 12
+     hours past `send_at` becomes `failed` with `expired`. `send_at` is 08:00
+     local, so nothing goes out at night and a retry stays inside the gateway's
+     24-hour duplicate check.
+   - It then claims and sends one by one (`claim_due_sms()`, `for update skip
+     locked`, oldest `updated_at` first). The claim marks the row `sent` with
+     `sent_at` before the gateway is called, so a run that is cut off never sends
+     it again; a `sent` row can no longer be cancelled from the phone. A row that
+     cannot be decrypted becomes `failed` with `unreadable`, and the claim goes
+     on to the next.
+   - The gateway's id is stored as `provider_message_id`; "already sent" leaves
+     the row `sent` without one; a refusal of the message makes it `failed` with
+     the gateway's text; a retryable error puts it back to `pending` after the
+     loop; any other error leaves it `sent` and ends the run with a 500.
+   - A run sends up to 200 messages, claims nothing after 100 seconds and stops
+     after three retryable errors in a row.
+   - Every status change by the server gives a later `updated_at`, so the phone
+     pulls it.
 3. **Delivery.** `sms-webhook` receives delivery reports and updates `status` to
    `delivered` or `failed`. The app pulls these rows like any other and shows
    them in the client's history.
@@ -555,9 +575,12 @@ already carries the timestamps that would need.
    decrements. Otherwise the job skips the user, and the app shows the pass
    expiry and the balance well before either runs out. See "Billing".
 
-The gateway adapter is a TypeScript interface (`send({to, body, from?}) →
-providerMessageId`, `functions/_shared/sms/`) with an SMSAPI implementation and
-a `console` stub used locally and in tests; a failure says whether a retry may
+The gateway adapter is a TypeScript interface (`send({to, body, from?,
+reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
+implementation and a `console` stub used locally and in tests. `reference` is the
+reminder's id: the vendor refuses a second message with it (`alreadySent`; SMSAPI
+`idx` + `check_idx`, for 24 hours) and returns it in its delivery report. A failure
+says whether a retry may
 succeed (network, rate limit, the vendor's own fault, or our account at the
 vendor: token, credit), so an empty balance leaves reminders pending rather than
 failed. A timeout or an accepted reply without a readable id is final, because
