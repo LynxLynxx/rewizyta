@@ -35,6 +35,13 @@ those dates and appointments today and tomorrow. Never seed a hosted project:
 `db reset --linked` does unless given `--no-seed`. Dates count from the day of
 the reset. A reset ends the app's session; clear the app's data and sign in again.
 
+To test that account on the QA emulator, without any `.env` file (needs Docker,
+`supabase start` and `supabase db reset`):
+
+```bash
+bash tool/qa_start.sh --supabase   # builds against the local stack; stop with tool/qa_stop.sh
+```
+
 Edge functions read their secrets from `functions/.env` (git-ignored):
 
 ```bash
