@@ -325,6 +325,10 @@ locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
 or stop them. Error reports therefore do not depend on the answer: they are the
 same before consent, with it and after a withdrawal.
 
+The user changes the answer with the switch on the Account screen
+(`/more/account`), which a build without a PostHog key does not show. Error
+reports have no switch.
+
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
 counts as none, and the wipe of the account's data removes it. A withdrawal
