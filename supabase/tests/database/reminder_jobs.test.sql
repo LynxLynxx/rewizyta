@@ -213,6 +213,11 @@ select is(public.reminder_jobs_status(), 'not set up', 'no entry and no run');
 select is(pg_temp.status_of('ERROR:  send-due-reminders: accounts failed'), 'not set up', 'no entry and a failed run');
 
 select vault.create_secret('http://functions.invalid/functions/v1', 'reminder_jobs_url');
+select is(
+  pg_temp.status_of('ERROR:  reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists'),
+  'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
+  'one entry is set up: the check''s own text about it comes through'
+);
 select vault.create_secret('test-secret', 'reminder_jobs_secret');
 
 -- S201
@@ -235,11 +240,6 @@ select is(
   pg_temp.status_of(E'ERROR:  send-pending-sms: the run stopped early\r\nCONTEXT:  x'),
   'send-pending-sms: the run stopped early',
   'a carriage return ends the text too'
-);
-select is(
-  pg_temp.status_of('ERROR:  reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists'),
-  'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
-  'the text about one Vault entry'
 );
 select is(pg_temp.status_of(m), 'check-reminder-jobs: failed', format('failed with %L: nothing of it is passed on', m))
 from unnest(array[

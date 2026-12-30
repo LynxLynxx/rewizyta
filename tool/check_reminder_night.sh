@@ -15,7 +15,7 @@ body_file=$(mktemp)
 trap 'rm -f "$body_file"' EXIT
 
 # --retry-all-errors: a refused connection or an unknown host is retried too.
-if ! code=$(curl -s --retry 3 --retry-all-errors --max-time 30 --retry-max-time 90 \
+if ! code=$(curl -s --retry 3 --retry-all-errors --max-time 20 --retry-max-time 90 \
   -o "$body_file" -w '%{http_code}' -X POST \
   "$SUPABASE_URL/rest/v1/rpc/reminder_jobs_status" \
   -H "apikey: $SUPABASE_PUBLISHABLE_KEY" -H "Authorization: Bearer $SUPABASE_PUBLISHABLE_KEY" \
