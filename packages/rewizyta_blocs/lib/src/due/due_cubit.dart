@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
+import 'package:rewizyta_blocs/src/common/list_status.dart';
 import 'package:rewizyta_blocs/src/common/subscription_manager_mixin.dart';
 import 'package:rewizyta_blocs/src/due/due_state.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -79,7 +80,7 @@ class DueCubit(
       ..sort((a, b) => _byName(b.status.count.compareTo(a.status.count), a, b));
     final upcoming = items.where((item) => item.status.kind != DueStatusKind.overdue).toList()
       ..sort((a, b) => _byName(a.status.count.compareTo(b.status.count), a, b));
-    emit(DueState(overdue: overdue, upcoming: upcoming, isLoading: false));
+    emit(DueState(overdue: overdue, upcoming: upcoming, status: ListStatus.ready));
   }
 
   /// Ties go by name, because `sort` is not stable.
@@ -88,7 +89,13 @@ class DueCubit(
 
   void _onError(Object error, StackTrace stackTrace) {
     if (isClosed) return;
-    emit(DueState(overdue: state.overdue, upcoming: state.upcoming, isLoading: false));
+    emit(
+      DueState(
+        overdue: state.overdue,
+        upcoming: state.upcoming,
+        status: state.status.afterError,
+      ),
+    );
     emitError(LocalizedException.create(error));
   }
 }

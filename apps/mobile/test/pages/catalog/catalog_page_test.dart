@@ -41,7 +41,7 @@ void main() {
     isArchived: true,
   );
   const loaded = CatalogState(
-    isLoading: false,
+    status: ListStatus.ready,
     trades: [
       CatalogTradeViewModel(
         id: 't1',
@@ -103,7 +103,7 @@ void main() {
   });
 
   testWidgets('an empty catalogue says what to do, and restores the defaults', (tester) async {
-    when(() => cubit.state).thenReturn(const CatalogState(isLoading: false));
+    when(() => cubit.state).thenReturn(const CatalogState(status: ListStatus.ready));
 
     await tester.pumpApp(subject());
     await tester.tap(find.text('Przywróć domyślne'));
@@ -142,7 +142,7 @@ void main() {
   });
 
   testWidgets('Dodaj branżę asks for a name, then adds the trade', (tester) async {
-    when(() => cubit.state).thenReturn(const CatalogState(isLoading: false));
+    when(() => cubit.state).thenReturn(const CatalogState(status: ListStatus.ready));
 
     await tester.pumpApp(subject());
     await tester.tap(find.text('Dodaj branżę'));
@@ -166,7 +166,7 @@ void main() {
   });
 
   testWidgets('a dismissed trade sheet adds nothing', (tester) async {
-    when(() => cubit.state).thenReturn(const CatalogState(isLoading: false));
+    when(() => cubit.state).thenReturn(const CatalogState(status: ListStatus.ready));
 
     await tester.pumpApp(subject());
     await tester.tap(find.text('Dodaj branżę'));
@@ -213,5 +213,17 @@ void main() {
       expect(find.byType(ServiceTypeSheetView), findsOneWidget);
       verify(() => formCubit.init(tradeId: 't2')).called(1);
     });
+  });
+
+  testWidgets('a failed read says so and keeps the title and the buttons', (tester) async {
+    when(() => cubit.state).thenReturn(const CatalogState(status: ListStatus.failed));
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Nie udało się wczytać danych. Uruchom aplikację ponownie.'), findsOneWidget);
+    expect(find.textContaining('Nie masz jeszcze usług.'), findsNothing);
+    expect(find.text('Usługi i cykle'), findsOneWidget);
+    expect(find.text('Dodaj branżę'), findsOneWidget);
+    expect(find.text('Przywróć domyślne'), findsOneWidget);
   });
 }

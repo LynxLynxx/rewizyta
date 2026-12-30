@@ -30,14 +30,14 @@ void main() {
     await tester.pumpApp(
       BlocProvider<ClientsCubit>.value(value: cubit, child: const ClientsView()),
     );
-    states.add(const ClientsState(isLoading: false, items: [jan, anna]));
+    states.add(const ClientsState(status: ListStatus.ready, items: [jan, anna]));
     await tester.pump();
 
     expect(find.text('2'), findsOneWidget);
     expect(find.text('Jan'), findsOneWidget);
     expect(find.text('Anna'), findsOneWidget);
 
-    states.add(const ClientsState(isLoading: false, items: [jan, anna], query: 'ann'));
+    states.add(const ClientsState(status: ListStatus.ready, items: [jan, anna], query: 'ann'));
     await tester.pump();
 
     expect(find.text('Jan'), findsNothing);
@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('the search text survives the list emptying and filling again', (tester) async {
     const anna = ClientListItemViewModel(id: '2', name: 'Anna', addressLabel: null);
-    const searched = ClientsState(isLoading: false, items: [anna], query: 'ann');
+    const searched = ClientsState(status: ListStatus.ready, items: [anna], query: 'ann');
     final states = StreamController<ClientsState>.broadcast();
     addTearDown(states.close);
     final cubit = MockClientsCubit();
