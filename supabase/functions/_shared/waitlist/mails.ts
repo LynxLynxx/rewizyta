@@ -9,6 +9,8 @@ export interface RenderedMail {
 export interface MailLinks {
   /** Page on the site with a "confirm" button; the token rides in the fragment. */
   confirmPage?: string;
+  /** The site's home page, where the app is offered. */
+  homePage: string;
   /** Page on the site with an "unsubscribe" button. */
   unsubscribePage: string;
   /** One-click endpoint for the List-Unsubscribe header (POST only). */
@@ -27,6 +29,7 @@ export function mailLinks(
 ): MailLinks {
   return {
     confirmPage: tokens.confirm === null ? undefined : `${config.siteUrl}/potwierdz/#t=${tokens.confirm}`,
+    homePage: config.siteUrl,
     unsubscribePage: `${config.siteUrl}/wypisz/#t=${tokens.unsubscribe}`,
     unsubscribeEndpoint: `${config.functionsUrl}/waitlist-unsubscribe?token=${tokens.unsubscribe}`,
   };
@@ -90,6 +93,36 @@ export function codeMail(promoCode: string, links: MailLinks): RenderedMail {
         escape(promoCode)
       }</strong><br>${codeReward}`),
       p(later),
+    ], links),
+  };
+}
+
+/** For a confirmed address once the app can be downloaded. */
+export function launchMail(promoCode: string, links: MailLinks): RenderedMail {
+  const subject = 'Rewizyta jest gotowa';
+  const intro = 'jesteś na liście oczekujących Rewizyty, a aplikację można już pobrać.';
+  const reward = 'Załóż konto i wpisz kod w aplikacji, a dostaniesz 3 miesiące za darmo.';
+
+  return {
+    subject,
+    text: [
+      'Dzień dobry,',
+      '',
+      intro,
+      '',
+      'Pobierz aplikację:',
+      links.homePage,
+      '',
+      `Twój kod: ${promoCode}`,
+      reward,
+      '',
+      ...footerText(links),
+    ].join('\n'),
+    html: layout(subject, [
+      p('Dzień dobry,'),
+      p(intro),
+      button(links.homePage, 'Pobierz aplikację'),
+      p(`Twój kod: <strong style="font-family:monospace;font-size:18px">${escape(promoCode)}</strong><br>${reward}`),
     ], links),
   };
 }
