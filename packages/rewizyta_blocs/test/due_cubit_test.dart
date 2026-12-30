@@ -16,6 +16,10 @@ class MockCatalogService() extends Mock implements CatalogService;
 
 class MockAppointmentsService() extends Mock implements AppointmentsService;
 
+class MockRemindersService() extends Mock implements RemindersService;
+
+class MockProfileService() extends Mock implements ProfileService;
+
 void main() {
   final now = DateTime.utc(2026);
   final today = DateTime.utc(2026, 11, 4);
@@ -38,7 +42,48 @@ void main() {
     updatedAt: now,
   );
 
+  Reminder reminder(String clientId, ReminderStatus status, int days) => Reminder(
+    id: 'r$clientId',
+    clientId: clientId,
+    kind: ReminderKind.due,
+    status: status,
+    dueOn: today.add(Duration(days: days)),
+    sendAt: today,
+    phone: '+48601234567',
+    body: 'Test',
+    createdAt: now,
+    updatedAt: now,
+  );
+  Profile profile({
+    bool enabled = true,
+    String? businessName = 'Kominy',
+    String? phone = '+48601234567',
+    DateTime? paidUntil,
+  }) => Profile(
+    userId: 'u1',
+    businessName: businessName,
+    phone: phone,
+    remindersEnabled: enabled,
+    paidUntil: paidUntil,
+    smsTemplate: 'Test',
+    reminderOffsetsDays: const [14],
+    smsBalance: 0,
+    timezone: 'Europe/Warsaw',
+    workStart: '08:00:00',
+    workEnd: '16:00:00',
+    slotsPerDay: 6,
+    slotMinutes: 60,
+    travelSpeedKmh: 50,
+    routeMode: RouteMode.nearestNeighbour,
+    createdAt: now,
+    updatedAt: now,
+  );
+
   late MockClientsService clientsService;
+  late MockRemindersService remindersService;
+  late MockProfileService profileService;
+  late StreamController<List<Reminder>> reminders;
+  late StreamController<Profile?> profiles;
   late MockEquipmentService equipmentService;
   late MockCatalogService catalogService;
   late MockAppointmentsService appointmentsService;
@@ -52,6 +97,8 @@ void main() {
     equipmentService,
     catalogService,
     appointmentsService,
+    remindersService,
+    profileService,
     now: () => today,
   );
 
@@ -60,6 +107,12 @@ void main() {
     equipmentService = MockEquipmentService();
     catalogService = MockCatalogService();
     appointmentsService = MockAppointmentsService();
+    remindersService = MockRemindersService();
+    profileService = MockProfileService();
+    reminders = StreamController<List<Reminder>>.broadcast();
+    profiles = StreamController<Profile?>.broadcast();
+    when(remindersService.watchAll).thenAnswer((_) => reminders.stream);
+    when(profileService.watch).thenAnswer((_) => profiles.stream);
     // Broadcast: a single-subscription controller's close() never completes
     // without a listener, which would hang tearDown.
     clients = StreamController<List<Client>>.broadcast();
@@ -77,6 +130,8 @@ void main() {
     await equipment.close();
     await serviceTypes.close();
     await bookings.close();
+    await reminders.close();
+    await profiles.close();
   });
 
   test('initial state is loading', () {
@@ -87,7 +142,7 @@ void main() {
   });
 
   blocTest<DueCubit, DueState>(
-    'waits for all four streams, then groups and orders the due clients',
+    'S170: waits for all six streams, then groups and orders the due clients',
     build: build,
     act: (cubit) async {
       cubit.init();
@@ -109,10 +164,13 @@ void main() {
       ]);
       serviceTypes.add(const []);
       await Future<void>.delayed(Duration.zero);
+      bookings.add(const {});
+      reminders.add(const []);
+      await Future<void>.delayed(Duration.zero);
       // Still loading: an early emit here would equal the final state, which
       // emit drops, so the expect list alone would not catch it.
       expect(cubit.state.status, ListStatus.loading);
-      bookings.add(const {});
+      profiles.add(null);
     },
     expect: () => [
       isA<DueState>()
@@ -132,6 +190,8 @@ void main() {
       equipment.add(const []);
       serviceTypes.add(const []);
       bookings.add(const {});
+      reminders.add(const []);
+      profiles.add(null);
     },
     expect: () => [const DueState(status: ListStatus.ready)],
     verify: (cubit) => expect(cubit.state.isEmpty, isTrue),
@@ -145,6 +205,8 @@ void main() {
       clients.add([client('a', 'Anna'), client('b', 'Bartek')]);
       equipment.add([dueIn('a', -3), dueIn('b', 5)]);
       serviceTypes.add(const []);
+      reminders.add(const []);
+      profiles.add(null);
       bookings.add({'a': booking('a', DateTime.utc(2026, 11, 5, 8))});
       await Future<void>.delayed(Duration.zero);
       bookings.add({'b': booking('b', DateTime.utc(2026, 11, 6, 9))});
@@ -217,6 +279,69 @@ void main() {
     expect(equipment.hasListener, isFalse);
     expect(serviceTypes.hasListener, isFalse);
     expect(bookings.hasListener, isFalse);
+    expect(reminders.hasListener, isFalse);
+    expect(profiles.hasListener, isFalse);
+  });
+
+  blocTest<DueCubit, DueState>(
+    'S170: a new or changed reminder changes the row',
+    build: build,
+    act: (cubit) async {
+      cubit.init();
+      clients.add([client('a', 'Anna')]);
+      equipment.add([dueIn('a', -3)]);
+      serviceTypes.add(const []);
+      bookings.add(const {});
+      profiles.add(null);
+      reminders.add(const []);
+      await Future<void>.delayed(Duration.zero);
+      reminders.add([reminder('a', ReminderStatus.pending, -3)]);
+      await Future<void>.delayed(Duration.zero);
+      reminders.add([reminder('a', ReminderStatus.delivered, -3)]);
+    },
+    expect: () => [
+      for (final status in [null, SmsStatus.waiting, SmsStatus.delivered])
+        isA<DueState>().having((s) => s.overdue.single.smsStatus, 'smsStatus', status),
+    ],
+  );
+
+  group('S171: automatic reminders', () {
+    // `paidUntil` is a local day here and `today` a UTC one.
+    for (final (name, account, expected) in [
+      ('on', profile(paidUntil: DateTime(2027)), AutoReminders.on),
+      ('paid until today', profile(paidUntil: DateTime(2026, 11, 4)), AutoReminders.on),
+      ('paid until yesterday', profile(paidUntil: DateTime(2026, 11, 3)), AutoReminders.unknown),
+      ('no paidUntil', profile(), AutoReminders.unknown),
+      (
+        'no business name',
+        profile(businessName: null, paidUntil: DateTime(2027)),
+        AutoReminders.unknown,
+      ),
+      (
+        'a blank business name',
+        profile(businessName: '  ', paidUntil: DateTime(2027)),
+        AutoReminders.unknown,
+      ),
+      ('no phone', profile(phone: null, paidUntil: DateTime(2027)), AutoReminders.unknown),
+      ('switched off', profile(enabled: false, businessName: null), AutoReminders.off),
+      ('no profile', null, AutoReminders.unknown),
+    ]) {
+      test(name, () async {
+        final cubit = build()..init();
+        addTearDown(cubit.close);
+
+        clients.add(const []);
+        equipment.add(const []);
+        serviceTypes.add(const []);
+        bookings.add(const {});
+        reminders.add(const []);
+        profiles.add(account);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(cubit.state.status, ListStatus.ready);
+        expect(cubit.state.autoReminders, expected);
+      });
+    }
   });
 
   group('a failing stream and the data', () {
@@ -236,6 +361,8 @@ void main() {
       equipment.add([dueIn('a', -3)]);
       serviceTypes.add(const []);
       bookings.add(const {});
+      reminders.add([reminder('a', ReminderStatus.sent, -3)]);
+      profiles.add(profile(paidUntil: today));
       await Future<void>.delayed(Duration.zero);
     }
 
@@ -252,6 +379,31 @@ void main() {
       expect(cubit.state.count, 1);
       expect(errors, hasLength(1));
     });
+
+    for (final (name, addError) in <(String, void Function())>[
+      ('reminders', () => reminders.addError(const ClientNotFoundException('x'))),
+      ('profile', () => profiles.addError(const ProfileNotFoundException())),
+    ]) {
+      test('S173: a failed read of the $name before the first list fails it', () async {
+        addError();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(cubit.state, const DueState(status: ListStatus.failed));
+        expect(errors, hasLength(1));
+      });
+
+      test('S173: a failed read of the $name after the first list keeps it', () async {
+        await load();
+        final loaded = cubit.state;
+        addError();
+        await Future<void>.delayed(Duration.zero);
+
+        expect(loaded.autoReminders, AutoReminders.on);
+        expect(loaded.overdue.single.smsStatus, SmsStatus.sent);
+        expect(cubit.state, loaded);
+        expect(errors, hasLength(1));
+      });
+    }
 
     test('data after an error gives ready', () async {
       await fail();
