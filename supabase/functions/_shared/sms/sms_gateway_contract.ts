@@ -1,11 +1,12 @@
-import { assert, assertEquals } from 'jsr:@std/assert@1';
-import type { SmsGateway, SmsMessage } from './sms_gateway.ts';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { type SmsGateway, SmsGatewayError, type SmsMessage } from './sms_gateway.ts';
 
 /** What an adapter put on the wire, in a vendor-neutral shape (`to` in E.164). */
 export interface DeliveredSms {
   to: string;
   body: string;
   from?: string;
+  reference?: string;
 }
 
 export interface GatewayHarness {
@@ -53,5 +54,17 @@ export function smsGatewayContract(name: string, harness: () => GatewayHarness):
       await h.gateway.send({ ...message, from });
       assertEquals(h.lastDelivered().from, undefined, `from ${JSON.stringify(from)}`);
     }
+  });
+
+  Deno.test(`${name} (contract): the reference arrives, and a second send with it is already sent`, async () => {
+    const h = harness();
+    const withReference = { ...message, reference: '98000000-0000-4000-8000-000000000001' };
+    await h.gateway.send(withReference);
+    // A vendor may drop the hyphens.
+    assertEquals(h.lastDelivered().reference?.replaceAll('-', ''), withReference.reference.replaceAll('-', ''));
+
+    const error = await assertRejects(() => h.gateway.send(withReference), SmsGatewayError);
+    assertEquals(error.alreadySent, true);
+    assertEquals(error.retryable, false);
   });
 }

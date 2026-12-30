@@ -1,8 +1,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import type { DueReminder, NewReminder, ReminderStore } from './reminder_store.ts';
+import type { ClaimedSms, DueReminder, NewReminder, ReminderStore, SmsQueueStore } from './reminder_store.ts';
 
-/** [ReminderStore] over the service-role-only SQL functions, through PostgREST RPC. */
-export class SupabaseReminderStore implements ReminderStore {
+/** [ReminderStore] and [SmsQueueStore] over the service-role-only SQL functions, through PostgREST RPC. */
+export class SupabaseReminderStore implements ReminderStore, SmsQueueStore {
   constructor(private readonly client: SupabaseClient) {}
 
   dueReminderAccounts(): Promise<string[]> {
@@ -15,6 +15,23 @@ export class SupabaseReminderStore implements ReminderStore {
 
   createDueReminders(userId: string, reminders: NewReminder[]): Promise<number> {
     return this.call<number>('create_due_reminders', { p_user_id: userId, p_reminders: reminders });
+  }
+
+  async settleDueSms(): Promise<void> {
+    await this.call('settle_due_sms', {});
+  }
+
+  async claimDueSms(): Promise<ClaimedSms | null> {
+    const rows = await this.call<ClaimedSms[]>('claim_due_sms', {});
+    return rows[0] ?? null;
+  }
+
+  async finishDueSms(id: string, providerMessageId: string | null, error: string | null): Promise<void> {
+    await this.call('finish_due_sms', { p_id: id, p_provider_message_id: providerMessageId, p_error: error });
+  }
+
+  async releaseDueSms(id: string): Promise<void> {
+    await this.call('release_due_sms', { p_id: id });
   }
 
   /** Throws with the database's message only: its details can quote a row. */

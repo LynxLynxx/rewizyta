@@ -34,6 +34,9 @@ create unique index reminders_due_idx on public.reminders (client_id, due_on, of
   where kind = 'due';
 -- The sender's queue.
 create index reminders_user_id_status_send_at_idx on public.reminders (user_id, status, send_at);
+-- claim_due_sms: the pending automatic reminders of every account, oldest first.
+create index reminders_due_pending_idx on public.reminders (updated_at, id)
+  where kind = 'due' and status = 'pending';
 
 -- sync_pull's "purged since" scan, the RLS policy's column first.
 create index tombstones_user_id_purged_at_idx on public.tombstones (user_id, purged_at);

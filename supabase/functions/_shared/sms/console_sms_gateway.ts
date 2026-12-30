@@ -1,10 +1,11 @@
-import type { SentSms, SmsGateway, SmsMessage } from './sms_gateway.ts';
+import { type SentSms, type SmsGateway, SmsGatewayError, type SmsMessage } from './sms_gateway.ts';
 
 /** A message as the console gateway "sent" it: no sender when it had none. */
 export interface LoggedSms {
   to: string;
   body: string;
   from?: string;
+  reference?: string;
   providerMessageId: string;
 }
 
@@ -21,9 +22,13 @@ export class ConsoleSmsGateway implements SmsGateway {
   constructor(private readonly log: (line: string) => void = console.log) {}
 
   send(message: SmsMessage): Promise<SentSms> {
+    const { reference } = message;
+    if (reference && this.sent.some((sms) => sms.reference === reference)) {
+      return Promise.reject(new SmsGatewayError(`console: ${reference} was already sent`, false, true));
+    }
     const providerMessageId = `console-${crypto.randomUUID()}`;
     const from = message.from || undefined;
-    this.sent.push({ to: message.to, body: message.body, from, providerMessageId });
+    this.sent.push({ to: message.to, body: message.body, from, reference, providerMessageId });
     this.log(
       [
         `[sms:console] ${providerMessageId}`,

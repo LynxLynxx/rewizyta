@@ -21,9 +21,21 @@ function fakeSmsapi(reply: () => Response = accepted) {
 
 smsGatewayContract('SmsapiSmsGateway', () => {
   const delivered: DeliveredSms[] = [];
+  const indexes = new Set<string>();
   const gateway = new SmsapiSmsGateway('token', (input, init) => {
     const form = init?.body as URLSearchParams;
-    delivered.push({ to: `+${form.get('to')}`, body: form.get('message')!, from: form.get('from') ?? undefined });
+    // As SMSAPI does with check_idx: a repeated idx is error 53.
+    const idx = form.get('idx');
+    if (idx !== null && form.get('check_idx') === '1') {
+      if (indexes.has(idx)) return Promise.resolve(Response.json({ error: 53, message: 'idx is not unique' }));
+      indexes.add(idx);
+    }
+    delivered.push({
+      to: `+${form.get('to')}`,
+      body: form.get('message')!,
+      from: form.get('from') ?? undefined,
+      reference: idx ?? undefined,
+    });
     return fakeSmsapi().fetchFn(input, init);
   });
   return { gateway, lastDelivered: () => delivered.at(-1)! };
@@ -45,6 +57,22 @@ Deno.test('SmsapiSmsGateway posts a form with the bearer token, JSON output and 
   assertEquals(form.get('format'), 'json');
   assertEquals(form.get('encoding'), 'utf-8');
   assertEquals(sent.providerMessageId, '1460969715572091219');
+});
+
+Deno.test('SmsapiSmsGateway sends the reference as idx without hyphens, with check_idx, and neither without one', async () => {
+  const smsapi = fakeSmsapi();
+  const gateway = new SmsapiSmsGateway('t', smsapi.fetchFn);
+
+  await gateway.send({ ...message, reference: '98000000-0000-4000-8000-000000000001' });
+  await gateway.send(message);
+
+  const [withReference, without] = await Promise.all(
+    smsapi.requests.map(async (request) => new URLSearchParams(await request.text())),
+  );
+  assertEquals(withReference.get('idx'), '98000000000040008000000000000001');
+  assertEquals(withReference.get('check_idx'), '1');
+  assertEquals(without.has('idx'), false);
+  assertEquals(without.has('check_idx'), false);
 });
 
 Deno.test('SmsapiSmsGateway sends with a timeout, and a timeout is final, since the message may have gone out', async () => {

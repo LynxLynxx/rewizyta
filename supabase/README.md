@@ -6,7 +6,7 @@ The backend. Everything a self-hoster needs is in this folder:
 |---|---|
 | `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders; its schedule is not set up yet, and nothing sends them yet), and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders; its schedule is not set up yet), `send-pending-sms` (which sends the due ones; not scheduled yet either), and `export-account` and `delete-account`, which the app calls with the user's session. Later: `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -216,8 +216,8 @@ and use this section for what is specific to Rewizyta.
   override (`sh run.sh config add caddy`; Let's Encrypt certificates).
 - An SMTP account for Auth mail. Nothing else is required: PostHog and
   push keys stay empty (no-op adapters). Waitlist mail needs a Brevo API key, only
-  if you run the waitlist. An SMS gateway account comes with M6; no function reads
-  one yet.
+  if you run the waitlist. An SMS gateway account is needed only to send real
+  SMS (`send-pending-sms`).
 
 **The stack**
 
@@ -357,6 +357,7 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | Function | Reads |
 |---|---|
 | `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
+| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`); without them it does not start. Each `POST` sends what is due now, up to 200 messages |
 | `export-account`, `delete-account` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
@@ -373,9 +374,8 @@ curl -si -X POST https://api.example.com/functions/v1/export-account \
 
 `EMAIL_PROVIDER=console` prints each mail to the functions log
 (`docker compose logs -f functions`), so you can start without a mail vendor.
-`SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`) is read
-by the sending function, which does not exist yet; there is no `PUSH_PROVIDER`
-yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
+`SMS_PROVIDER=console` prints each SMS, number and text included, to the same
+log, so it is for local use only; there is no `PUSH_PROVIDER` yet. Deno downloads `npm:@supabase/supabase-js` on first use (the `deno-cache`
 volume keeps it), so the server needs outbound internet.
 
 **The app**
