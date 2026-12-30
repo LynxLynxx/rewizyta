@@ -91,6 +91,6 @@ final class const OnboardingState({
 }
 
 enum OnboardingSignal() {
-  /// Skipped, with the catalogue in place; the page opens Dziś.
+  /// Skipped, with the catalogue in place; the page opens the Today tab.
   finished,
 }

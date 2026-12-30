@@ -1,9 +1,10 @@
-# Journey 9 in docs/APP_FLOW.md, the manual branch: Więcej → Pierwsze
-# uruchomienie, pick the gas trade, "Dalej", "Wpiszę ręcznie", "Zaczynamy".
+# Journey 9 in docs/APP_FLOW.md, the manual branch: `moreTitle` →
+# `moreOnboarding`, pick the gas trade, `onboardingNext`,
+# `onboardingSourceManual`, `onboardingStart`.
 # The new-client form then offers the gas service and not the chimney one.
 # Starts from an empty database, and the client form is not opened before the
 # first run: it seeds every default into an empty catalogue.
-# The contact import, "Pomiń" and going back are left to widget tests.
+# The contact import, `onboardingSkip` and going back are left to widget tests.
 # ASCII input only; a choice card is read as one node, so it is matched by its
 # first line (see clients.yaml).
 appId: org.rsapps.rewizyta
@@ -25,7 +26,7 @@ name: Onboarding - pick a trade, add clients by hand
 - tapOn: "(?s)Wpiszę ręcznie.*"
 - tapOn: "Zaczynamy"
 - assertVisible: "Nowy klient"
-# The label under the service chips: with "Usługa" above them also on screen,
+# The label under the service chips: with `clientFormService` above them also on screen,
 # every chip is, so the chimney one is absent and not just scrolled away.
 - scrollUntilVisible:
     element: "(?s)Opis \\(opcjonalnie\\).*"

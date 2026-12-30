@@ -16,7 +16,7 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
 /// Pierwsze uruchomienie (`/onboarding`): business details and trades, then
-/// where the clients come from. Skipping takes all of the trades and opens Dziś.
+/// where the clients come from. Skipping takes all of the trades and opens the Today tab.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -50,7 +50,7 @@ class _OnboardingViewState()
     }
   }
 
-  /// "Zaczynamy" on the second step: to the import or to the new-client form.
+  /// `onboardingStart` on the second step: to the import or to the new-client form.
   Future<void> _start() async {
     switch (context.read<OnboardingCubit>().state.source) {
       case OnboardingSource.manual:

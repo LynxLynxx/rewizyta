@@ -6,8 +6,8 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// The bar under the scrolling content: "Dalej" and "Pomiń" on the first step,
-/// "Zaczynamy" and "Wstecz" on the second.
+/// The bar under the scrolling content: `onboardingNext` and `onboardingSkip` on the
+/// first step, `onboardingStart` and `back` on the second.
 class const OnboardingActions({super.key, required final VoidCallback onStart})
     extends StatelessWidget {
   @override

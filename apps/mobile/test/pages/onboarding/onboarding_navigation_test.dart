@@ -32,7 +32,7 @@ class _TestDependencies() extends DependencyProvider {
   void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
 }
 
-/// Where "Zaczynamy" really lands, through the app's own router.
+/// Where `onboardingStart` really lands, through the app's own router.
 void main() {
   late MockOnboardingCubit onboarding;
 

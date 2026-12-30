@@ -3,7 +3,7 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// A bar per step, the reached ones in the accent colour, and "KROK n Z 2".
+/// A bar per step, the reached ones in the accent colour, and `onboardingStep`.
 class const OnboardingProgress({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
