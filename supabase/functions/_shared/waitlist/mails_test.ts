@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { codeMail, confirmationMail, mailLinks } from './mails.ts';
+import { codeMail, confirmationMail, launchMail, mailLinks } from './mails.ts';
 import { confirmToken, testConfig, unsubscribeToken } from './testing.ts';
 
 const links = mailLinks(testConfig, { confirm: confirmToken, unsubscribe: unsubscribeToken });
@@ -47,6 +47,25 @@ Deno.test('both mails say what the code is worth, as the page does', () => {
 
 Deno.test('values are escaped in the HTML body', () => {
   const mail = codeMail('<b>&"', links);
+
+  assertStringIncludes(mail.html, '&lt;b&gt;&amp;&quot;');
+  assert(!mail.html.includes('<b>&"'));
+});
+
+Deno.test('the launch mail carries the code, the home page and the way out in both bodies', () => {
+  const mail = launchMail('REWI-7K3M-9QZT', links);
+
+  // The unsubscribe link also starts with the site URL, so match the whole line and attribute.
+  assertStringIncludes(mail.text, '\nPobierz aplikację:\nhttps://waitlist.example.com\n');
+  assertStringIncludes(mail.html, 'href="https://waitlist.example.com"');
+  for (const body of [mail.text, mail.html]) {
+    assertStringIncludes(body, 'REWI-7K3M-9QZT');
+    assertStringIncludes(body, links.unsubscribePage);
+  }
+});
+
+Deno.test('the launch mail escapes the code in the HTML body', () => {
+  const mail = launchMail('<b>&"', links);
 
   assertStringIncludes(mail.html, '&lt;b&gt;&amp;&quot;');
   assert(!mail.html.includes('<b>&"'));

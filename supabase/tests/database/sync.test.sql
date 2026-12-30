@@ -9,7 +9,7 @@
 -- 7 visit_items, 8 devices, 9 reminders).
 begin;
 
-select plan(86);
+select plan(90);
 
 -- Not UTC, so the tests show the functions' own time zone at work.
 set local timezone = 'Europe/Warsaw';
@@ -562,6 +562,28 @@ select is(
   '[{"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "code": "23514",
     "message": "new row for relation \"profiles\" violates check constraint \"profiles_slot_minutes_check\""}]'::jsonb,
   'a bad profile is rejected under the caller''s user id'
+);
+select is(
+  public.sync_push($j${"profiles": [{"reminders_enabled": false,
+    "updated_at": "2030-04-01T00:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'a push can turn automatic reminders off'
+);
+select is(
+  public.sync_pull(null) -> 'changes' -> 'profiles' -> 0 -> 'reminders_enabled',
+  'false'::jsonb,
+  '... and the pull brings it back'
+);
+-- An older app sends no reminders_enabled.
+select is(
+  public.sync_push($j${"profiles": [{"slots_per_day": 5, "updated_at": "2030-05-01T00:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'a later push without the key is not rejected'
+);
+select ok(
+  public.sync_pull(null) -> 'changes' -> 'profiles' -> 0
+    @> '{"slots_per_day": 5, "reminders_enabled": false}',
+  '... and keeps reminders off'
 );
 
 -- ---------------------------------------------------------------------------

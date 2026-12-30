@@ -39,12 +39,16 @@ Future<void> bootstrap(AppConfig config) async {
     await Dependencies.instance.get<SyncService>().init();
     Dependencies.instance.get<DevicesService>().init();
 
+    // Set after reporting.init(), so these two replace the SDK's own handlers
+    // instead of adding to them: an error is reported once.
     FlutterError.onError = (details) {
       unawaited(
         reporting!.recordError(
           details.exception,
           details.stack ?? StackTrace.current,
-          reason: details.context?.toString(),
+          // The library only: the context's text can quote a widget's strings,
+          // a client's name among them.
+          reason: details.library,
           fatal: true,
         ),
       );

@@ -38,6 +38,7 @@ final class const Profile({
   final double? homeLng,
   final DateTime? paidUntil,
   final DateTime? deletedAt,
+  final bool remindersEnabled = true,
 }) with Equatable {
   static const maxTemplateLength = 1000;
   static const maxOffsetDays = 365;
@@ -54,6 +55,7 @@ final class const Profile({
     Optional<String>? phone,
     String? smsTemplate,
     List<int>? reminderOffsetsDays,
+    bool? remindersEnabled,
     Optional<double>? homeLat,
     Optional<double>? homeLng,
     String? workStart,
@@ -71,6 +73,7 @@ final class const Profile({
       smsSenderName: smsSenderName,
       smsTemplate: smsTemplate ?? this.smsTemplate,
       reminderOffsetsDays: reminderOffsetsDays ?? this.reminderOffsetsDays,
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       smsBalance: smsBalance,
       timezone: timezone,
       homeLat: homeLat.dataOr(this.homeLat),
@@ -97,6 +100,7 @@ final class const Profile({
     smsSenderName,
     smsTemplate,
     reminderOffsetsDays,
+    remindersEnabled,
     smsBalance,
     timezone,
     homeLat,

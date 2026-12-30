@@ -30,6 +30,7 @@ final class const ProfileDto({
   final double? homeLng,
   final String? paidUntil,
   final String? deletedAt,
+  final bool remindersEnabled = true,
 }) {
   factory fromJson(Map<String, dynamic> json) => _$ProfileDtoFromJson(json);
 
@@ -41,6 +42,7 @@ final class const ProfileDto({
     smsSenderName: profile.smsSenderName,
     smsTemplate: profile.smsTemplate,
     reminderOffsetsDays: profile.reminderOffsetsDays,
+    remindersEnabled: profile.remindersEnabled,
     smsBalance: profile.smsBalance,
     timezone: profile.timezone,
     homeLat: profile.homeLat,
@@ -67,6 +69,7 @@ final class const ProfileDto({
     smsSenderName: smsSenderName,
     smsTemplate: smsTemplate,
     reminderOffsetsDays: reminderOffsetsDays,
+    remindersEnabled: remindersEnabled,
     smsBalance: smsBalance,
     timezone: timezone,
     homeLat: homeLat,

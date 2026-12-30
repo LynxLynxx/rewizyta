@@ -69,10 +69,11 @@ void main() {
     expect: () => [
       ClientsState(
         items: [ClientListItemViewModel.fromDomain(jan, today: today)],
-        isLoading: false,
+        status: ListStatus.ready,
       ),
-      const ClientsState(isLoading: false),
+      const ClientsState(status: ListStatus.ready),
     ],
+    verify: (cubit) => expect(cubit.state.isEmpty, isTrue),
   );
 
   blocTest<ClientsCubit, ClientsState>(
@@ -88,7 +89,7 @@ void main() {
       equipment.add([due]);
     },
     verify: (cubit) {
-      expect(cubit.state.isLoading, isFalse);
+      expect(cubit.state.status, ListStatus.ready);
       expect(
         cubit.state.items.first.status,
         const DueStatusViewModel(kind: DueStatusKind.soon, count: 1),
@@ -101,7 +102,7 @@ void main() {
     'search keeps every item and filters the visible ones',
     build: build,
     seed: () => ClientsState(
-      isLoading: false,
+      status: ListStatus.ready,
       items: [
         ClientListItemViewModel.fromDomain(jan, today: today),
         ClientListItemViewModel.fromDomain(
@@ -147,5 +148,54 @@ void main() {
     await cubit.close();
     expect(clients.hasListener, isFalse);
     expect(equipment.hasListener, isFalse);
+  });
+
+  group('a failing stream', () {
+    late ClientsCubit cubit;
+    late List<Object> errors;
+
+    setUp(() {
+      cubit = build()..init();
+      errors = [];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+      addTearDown(cubit.close);
+    });
+
+    Future<void> load() async {
+      clients.add([jan]);
+      equipment.add(const []);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    Future<void> fail() async {
+      clients.addError(const ClientNotFoundException('x'));
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('before the first data gives failed, not empty', () async {
+      await fail();
+
+      expect(cubit.state.status, ListStatus.failed);
+      expect(cubit.state.isEmpty, isFalse);
+      expect(errors.single, isA<LocalizedClientNotFoundException>());
+    });
+
+    test('after data keeps the rows', () async {
+      await load();
+      await fail();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.items, hasLength(1));
+      expect(errors, hasLength(1));
+    });
+
+    test('gives way to data that arrives later', () async {
+      await fail();
+      await load();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.items, hasLength(1));
+    });
   });
 }

@@ -16,6 +16,8 @@ class MockEquipmentService() extends Mock implements EquipmentService;
 
 class MockVisitsService() extends Mock implements VisitsService;
 
+class MockRemindersService() extends Mock implements RemindersService;
+
 /// The server, answering from what the test sets; records every push.
 final class FakeSyncApi() implements SyncApi {
   final pushed = <SyncChanges>[];
@@ -370,6 +372,7 @@ void main() {
       MockVisitsService(),
       TransactionRunnerImpl(db),
       MockGeocodingService(),
+      MockRemindersService(),
     );
 
     await expectLater(
@@ -382,6 +385,77 @@ void main() {
 
     expect(await ids('clients'), isEmpty);
     expect(await outbox(), isEmpty);
+  });
+
+  group('deleting a client with reminders', () {
+    late ClientsServiceImpl service;
+    late RemindersRepositoryImpl reminders;
+    late Client client;
+    late Reminder pending;
+    late Reminder sent;
+
+    setUp(() async {
+      final clients = ClientsRepositoryImpl(db);
+      final transaction = TransactionRunnerImpl(db);
+      reminders = RemindersRepositoryImpl(db);
+      service = ClientsServiceImpl(
+        clients,
+        MockEquipmentService(),
+        MockVisitsService(),
+        transaction,
+        MockGeocodingService(),
+        RemindersServiceImpl(reminders, transaction),
+      );
+      client = Client(id: 'c1', name: 'Jan Kowalski', createdAt: t0, updatedAt: t0);
+      await clients.upsert(client);
+      Reminder reminder(String id, ReminderStatus status) => Reminder(
+        id: id,
+        clientId: client.id,
+        kind: ReminderKind.manual,
+        sendAt: t0,
+        phone: '+48601234567',
+        body: 'Test',
+        status: status,
+        createdAt: t0,
+        updatedAt: t0,
+      );
+      pending = reminder('r1', ReminderStatus.pending);
+      sent = reminder('r2', ReminderStatus.sent);
+      await reminders.upsert(pending);
+      await reminders.upsert(sent);
+      await db.delete(db.outbox).go();
+    });
+
+    test('S51: cancels the pending one, keeps the sent one and queues both changes', () async {
+      await service.deleteClient(client.id);
+
+      expect((await service.getClient(client.id)).isDeleted, isTrue);
+      expect((await reminders.find(pending.id))!.status, ReminderStatus.cancelled);
+      expect(await reminders.find(sent.id), sent);
+      expect((await outbox()).keys, unorderedEquals([client.id, pending.id]));
+    });
+
+    test('S51: a cancel that fails leaves the client alive and the outbox empty', () async {
+      await db.customStatement(
+        'CREATE TEMP TRIGGER fail_cancel BEFORE INSERT ON reminders '
+        "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
+      );
+
+      await expectLater(service.deleteClient(client.id), throwsA(anything));
+
+      expect(await service.getClient(client.id), client);
+      expect(await reminders.find(pending.id), pending);
+      expect(await outbox(), isEmpty);
+    });
+
+    test('S52: restoring the client leaves the reminder cancelled', () async {
+      await service.deleteClient(client.id);
+
+      await service.restoreClient(client.id);
+
+      expect((await service.getClient(client.id)).isDeleted, isFalse);
+      expect((await reminders.find(pending.id))!.status, ReminderStatus.cancelled);
+    });
   });
 
   group('a purge that fails inside its transaction', () {

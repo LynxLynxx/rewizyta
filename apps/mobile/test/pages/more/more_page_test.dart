@@ -36,7 +36,7 @@ void main() {
   // what the user gets.
   testWidgets('Usługi i cykle opens the editor inside the Więcej tab', (tester) async {
     final catalog = MockCatalogCubit();
-    when(() => catalog.state).thenReturn(const CatalogState(isLoading: false));
+    when(() => catalog.state).thenReturn(const CatalogState(status: ListStatus.ready));
     when(() => catalog.errorStream).thenAnswer((_) => const Stream.empty());
     when(() => catalog.signalStream).thenAnswer((_) => const Stream.empty());
     _TestDependencies().factory<CatalogCubit>(() => catalog);

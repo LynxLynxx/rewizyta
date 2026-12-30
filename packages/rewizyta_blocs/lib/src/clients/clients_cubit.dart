@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/clients/clients_state.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
+import 'package:rewizyta_blocs/src/common/list_status.dart';
 import 'package:rewizyta_blocs/src/common/subscription_manager_mixin.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -72,14 +73,14 @@ class ClientsCubit(
               today: today,
             ),
         ],
-        isLoading: false,
+        status: ListStatus.ready,
       ),
     );
   }
 
   void _onError(Object error, StackTrace stackTrace) {
     if (isClosed) return;
-    emit(state.copyWith(isLoading: false));
+    emit(state.copyWith(status: state.status.afterError));
     emitError(LocalizedException.create(error));
   }
 }

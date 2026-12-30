@@ -62,7 +62,7 @@ void main() {
     },
     expect: () => [
       isA<CatalogState>()
-          .having((s) => s.isLoading, 'isLoading', isFalse)
+          .having((s) => s.status, 'status', ListStatus.ready)
           .having((s) => s.trades.map((t) => t.id), 'trades', ['t1', 't2'])
           .having(
             (s) => s.trades.map((t) => t.serviceTypes.map((type) => type.id).toList()),
@@ -83,7 +83,7 @@ void main() {
       trades.add(const []);
       serviceTypes.add(const []);
     },
-    expect: () => [const CatalogState(isLoading: false)],
+    expect: () => [const CatalogState(status: ListStatus.ready)],
     verify: (cubit) {
       expect(cubit.state.isEmpty, isTrue);
       verifyNever(catalogService.ensureDefaults);
@@ -99,7 +99,8 @@ void main() {
     trades.addError(const ServiceTypeNotFoundException('x'));
     await Future<void>.delayed(Duration.zero);
 
-    expect(cubit.state, const CatalogState(isLoading: false));
+    expect(cubit.state, const CatalogState(status: ListStatus.failed));
+    expect(cubit.state.isEmpty, isFalse);
     expect(errors.single, isA<LocalizedServiceTypeNotFoundException>());
     await sub.cancel();
     await cubit.close();
@@ -191,5 +192,46 @@ void main() {
     await cubit.close();
     expect(trades.hasListener, isFalse);
     expect(serviceTypes.hasListener, isFalse);
+  });
+
+  group('a failing stream and the data', () {
+    late CatalogCubit cubit;
+    late List<Object> errors;
+
+    setUp(() {
+      cubit = build()..init();
+      errors = [];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+      addTearDown(cubit.close);
+    });
+
+    Future<void> load() async {
+      trades.add([chimney]);
+      serviceTypes.add([type('a', 't1')]);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    Future<void> fail() async {
+      trades.addError(const ServiceTypeNotFoundException('x'));
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('an error after data keeps the rows', () async {
+      await load();
+      await fail();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.trades, hasLength(1));
+      expect(errors, hasLength(1));
+    });
+
+    test('data after an error gives ready', () async {
+      await fail();
+      await load();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.trades, hasLength(1));
+    });
   });
 }

@@ -59,6 +59,7 @@ Deno.test('BrevoEmailGateway: a 400 is a permanent failure', async () => {
     'bad email',
   );
   assertEquals(error.retryable, false);
+  assertEquals(error.maybeSent, false);
 });
 
 Deno.test('BrevoEmailGateway: 429 and 5xx can be retried', async () => {
@@ -78,4 +79,14 @@ Deno.test('BrevoEmailGateway: a network error can be retried', async () => {
     EmailGatewayError,
   );
   assertEquals(error.retryable, true);
+});
+
+Deno.test('BrevoEmailGateway: a 2xx without a messageId may have been sent', async () => {
+  for (const reply of [() => Response.json({}, { status: 201 }), () => new Response('<html>', { status: 200 })]) {
+    const error = await assertRejects(
+      () => new BrevoEmailGateway('k', fakeBrevo(reply).fetchFn).send(message),
+      EmailGatewayError,
+    );
+    assertEquals([error.retryable, error.maybeSent], [false, true]);
+  }
 });

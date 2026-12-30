@@ -12,6 +12,10 @@
   "@undo": {
     "description": "Snackbar action that undoes a soft delete."
   },
+  "listLoadFailed": "Nie udało się wczytać danych. Uruchom aplikację ponownie.",
+  "@listLoadFailed": {
+    "description": "In place of a list or the month summary when the local data could not be read."
+  },
   "offlineBanner": "Bez zasięgu. Wszystko działa.",
   "@offlineBanner": {
     "description": "Dark banner above every tab while the phone is offline: reassures, never blocks."
@@ -1447,5 +1451,9 @@
         "type": "int"
       }
     }
+  },
+  "contactsImportFailed": "Nie udało się dodać klientów. Spróbuj jeszcze raz.",
+  "@contactsImportFailed": {
+    "description": "Contact import: above the button, after adding the ticked contacts failed."
   }
 }
