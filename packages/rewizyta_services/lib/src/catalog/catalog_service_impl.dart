@@ -141,10 +141,14 @@ final class CatalogServiceImpl(
   Future<void> ensureDefaults() async {
     // Read once, before any await: the session can end or change under the copy.
     final userId = _session.session?.userId;
-    // The sync calls this again after every pull, once the account's rows are here.
     if (!await _mayCopyDefaults(userId)) return;
-    if (!await isUntouched()) return;
-    await _copy(userId, TradeTemplate.values);
+    if (await isUntouched()) {
+      await _copy(userId, TradeTemplate.values);
+    } else if (_session.session?.userId == userId) {
+      // A pull can commit a catalogue before the sync says so; the first-run
+      // screen must not be sent back to itself meanwhile.
+      _status.status = _status.status.copyWith(needsOnboarding: false);
+    }
   }
 
   @override

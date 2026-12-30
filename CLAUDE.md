@@ -244,6 +244,7 @@ format → analyze matters; `melos run check` does it right.
   `const` constructors and literals everywhere; no `Widget _buildX()`
   methods. See `docs/plan/2026-12-08-refactor-pages-rebuild-scope-plan.md`
   for the refactor that brings the existing pages here.
+- **Gaps:** equal gaps in a `Column` or `Row` use `spacing`, not `SizedBox` children.
 - **go_router** with typed routes (`go_router_builder`), the Bodyspace /
   Catalyst Voices layout under `apps/mobile/lib/router/`: one
   `routes/routing/<feature>_route.dart` per feature (its `GoRouteData` classes),
@@ -346,7 +347,8 @@ format → analyze matters; `melos run check` does it right.
   repo root), **staging** (hosted, free tier, deployed by
   `.github/workflows/deploy-supabase.yml` on every merge to `main` that touches
   `supabase/`) and **production** (hosted, free tier until reminders ship, deployed by the same
-  workflow on a `v*` tag after approval on the `production` GitHub environment).
+  workflow, started by hand from `main`, after approval on the `production` GitHub environment).
+  A release goes backend, website, app.
   The access token, project ref and database password live as secrets on the
   GitHub environments; function secrets are set per project by hand. The app
   picks its backend with `.env`, `.env.staging` or `.env.production`, all
@@ -425,8 +427,9 @@ comment that names the limit.
   per-user column encryption (Vault, plus SQLCipher on the phone) and a
   security audit before launch (M10) are in the MVP; billing stays V1.
 - Trunk-based git: `main` is the only long-lived branch, protected by a ruleset
-  (PR required, five CI checks, squash-only, linear history). Releases are `v*`
-  tags on `main`; no `develop` or `release/*` branches. Hotfixes are ordinary PRs.
+  (PR required, five CI checks, squash-only, linear history). Releases start by
+  hand from `main` (backend, website, app); no `develop` or `release/*`
+  branches. Hotfixes are ordinary PRs.
 - Secrets stay in git-ignored `.env` files, GitHub environment secrets and
   Supabase function secrets. No hosted secrets manager: Doppler was considered
   and rejected (US-only hosting, a fourth account for self-hosters); sops + age

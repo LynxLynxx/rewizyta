@@ -7,6 +7,7 @@ import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
 import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
+import 'package:rewizyta/app/integrations/supabase_account_api.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -76,8 +77,9 @@ final class Dependencies._() extends DependencyProvider {
     );
   }
 
-  /// Tier 3 - the Supabase client and the sync RPC surface. The only mock
-  /// seam: everything above stays identical in a mocked build.
+  /// Tier 3 - the Supabase client: auth, the sync RPCs and the account
+  /// functions. The only mock seam: everything above stays identical in a
+  /// mocked build.
   void _registerNetwork() {
     // Lazy: nothing touches Supabase.instance in a build without a backend.
     registerLazySingleton<AuthApi>(
@@ -89,6 +91,11 @@ final class Dependencies._() extends DependencyProvider {
       () => get<AppConfig>().hasSupabase
           ? SupabaseSyncApi(Supabase.instance.client.rest)
           : const NoopSyncApi(),
+    );
+    registerLazySingleton<AccountApi>(
+      () => get<AppConfig>().hasSupabase
+          ? SupabaseAccountApi(Supabase.instance.client.functions)
+          : const NoopAccountApi(),
     );
   }
 
@@ -173,6 +180,9 @@ final class Dependencies._() extends DependencyProvider {
         online: get<AppConfig>().hasSupabase ? isOnline(Connectivity()) : const Stream.empty(),
       ),
       dispose: (service) => service.dispose(),
+    );
+    registerLazySingleton<AccountService>(
+      () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
     );
     registerLazySingleton<RemindersService>(
       () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),

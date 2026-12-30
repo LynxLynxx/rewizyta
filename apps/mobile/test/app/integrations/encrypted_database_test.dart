@@ -99,6 +99,37 @@ void main() {
     expect(db.select('PRAGMA cipher_version'), isNotEmpty);
   });
 
+  // A failure here means the SQLCipher in pubspec.lock no longer reads files that
+  // phones already hold, and the app would delete them as if their key were lost.
+  // Do not write the fixture again: the update needs a migration of existing
+  // databases first. SQLCipher 4.20.0 made it, in a test run by `flutter test`:
+  //
+  //   sqlite3.open('test/fixtures/encrypted.sqlite')
+  //     ..execute('PRAGMA key = "x\'${'ab' * 32}\'"')
+  //     ..execute('CREATE TABLE notes (body TEXT NOT NULL)')
+  //     ..execute("INSERT INTO notes VALUES ('Written by an earlier SQLCipher')")
+  //     ..close();
+  test('a database written by an earlier SQLCipher is still read', () {
+    File('test/fixtures/encrypted.sqlite').copySync(file.path);
+    expect(isPlain(), isFalse);
+
+    Database openWith(String key) {
+      final db = sqlite3.open(file.path, mode: OpenMode.readWrite)
+        ..execute('PRAGMA key = "x\'$key\'"');
+      addTearDown(db.close);
+      return db;
+    }
+
+    expect(
+      () => openWith('cd' * 32).select('SELECT body FROM notes'),
+      throwsA(isA<SqliteException>().having((e) => e.resultCode, 'code', 26)),
+    );
+
+    final db = openWith('ab' * 32);
+    expect(db.select('PRAGMA cipher_version'), isNotEmpty);
+    expect(db.select('SELECT body FROM notes').single['body'], 'Written by an earlier SQLCipher');
+  });
+
   test('S32 the file is encrypted, and a second open reads it', () async {
     await onDatabase(write);
 

@@ -28,8 +28,9 @@ create index visits_client_id_done_at_idx on public.visits (client_id, done_at d
 -- Day and week views.
 create index appointments_user_id_starts_at_idx on public.appointments (user_id, starts_at);
 
--- Makes the daily job idempotent.
-create unique index reminders_due_idx on public.reminders (equipment_id, due_on, offset_days)
+-- Makes the daily job idempotent: one reminder per client, due date and offset,
+-- cancelled and soft-deleted rows included.
+create unique index reminders_due_idx on public.reminders (client_id, due_on, offset_days)
   where kind = 'due';
 -- The sender's queue.
 create index reminders_user_id_status_send_at_idx on public.reminders (user_id, status, send_at);

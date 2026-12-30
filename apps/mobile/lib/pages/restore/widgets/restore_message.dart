@@ -37,6 +37,7 @@ class const _RestoreMessage({required final String title, required final String 
       liveRegion: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
         children: [
           Semantics(
             container: true,
@@ -45,7 +46,6 @@ class const _RestoreMessage({required final String title, required final String 
             headingLevel: 1,
             child: Text(title, style: context.textTheme.headlineSmall),
           ),
-          const SizedBox(height: AppSpacing.sm),
           Text(lead),
         ],
       ),

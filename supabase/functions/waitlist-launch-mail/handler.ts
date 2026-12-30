@@ -1,6 +1,6 @@
-import { timingSafeEqual } from 'node:crypto';
 import { type EmailGateway, EmailGatewayError } from '../_shared/email/email_gateway.ts';
 import { json, readOptionalJsonObject } from '../_shared/http.ts';
+import { hasBearerSecret } from '../_shared/secret.ts';
 import type { WaitlistConfig } from '../_shared/waitlist/config.ts';
 import { launchMail, mailLinks } from '../_shared/waitlist/mails.ts';
 import type { LaunchRecipient, WaitlistStore } from '../_shared/waitlist/waitlist_store.ts';
@@ -45,7 +45,7 @@ export function createLaunchMailHandler(deps: LaunchMailDeps): (request: Request
 
   return async (request) => {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-    if (!await isSecret(request.headers.get('authorization'), deps.secret)) {
+    if (!await hasBearerSecret(request, deps.secret)) {
       return json({ error: 'unauthorized' }, 401);
     }
 
@@ -155,15 +155,6 @@ async function send(deps: LaunchMailDeps, recipient: LaunchRecipient): Promise<v
     ...launchMail(recipient.promoCode, links),
     unsubscribeUrl: links.unsubscribeEndpoint,
   });
-}
-
-/** Compares digests, so the time taken tells nothing about the secret, not even its length. */
-async function isSecret(authorization: string | null, secret: string): Promise<boolean> {
-  const given = authorization?.startsWith('Bearer ') ? authorization.slice('Bearer '.length) : null;
-  const digest = async (value: string) =>
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
-  const matches = timingSafeEqual(await digest(given ?? ''), await digest(secret));
-  return matches && given !== null;
 }
 
 /** The store's errors name the SQL function and the database's reason, never an address. */
