@@ -228,7 +228,7 @@ void main() {
         start();
         await pumpEventQueue();
 
-        expect(devices.upserts.single.updatedAt, ahead.add(const Duration(microseconds: 1)));
+        expect(devices.upserts.single.updatedAt, ahead.add(const Duration(milliseconds: 1)));
       });
     }
 

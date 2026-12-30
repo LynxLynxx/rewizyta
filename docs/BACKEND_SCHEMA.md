@@ -872,11 +872,11 @@ export and deletion".
   LWW ignores the change. `profiles` is the exception to stamping `now()`:
   `redeem_promo()` sets `updated_at` one microsecond past the row's own value,
   so the phone takes the row, while a profile edit still waiting there stays
-  newer and is applied. Two limits: after that edit is pushed, the server's row
-  and the phone's carry the same stamp, so the pull skips it until the next
-  change (the app has `paid_until` from the function's answer); and an edit made
-  with the phone clock behind the row is stamped exactly one microsecond past
-  it, ties the server's bump and is dropped by `sync_push`.
+  newer and is applied. That holds with the phone clock behind the row too,
+  because such an edit is stamped a whole millisecond past it, later than the
+  server's one-microsecond bump. One limit: after that edit is pushed,
+  the server's row and the phone's carry the same stamp, so the pull skips it
+  until the next change (the app has `paid_until` from the function's answer).
 - A row purged by the nightly `purge_deleted()` leaves its id in `tombstones`.
   `sync_push` refuses a tombstoned id and both RPCs return such ids under
   `purged`, so the phone deletes its copy (the wire contract below). Older
