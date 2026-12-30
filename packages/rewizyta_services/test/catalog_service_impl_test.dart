@@ -16,6 +16,8 @@ const chimneyInspectionId = '5371fcbc-cfea-52b8-be6b-1e5ba933f61c';
 void main() {
   final earlier = DateTime.utc(2026, 9, 2);
   final now = DateTime.utc(2026, 10, 6, 12);
+  // The `updated_at` of a new default: older than any edit (S101).
+  final copiedAt = DateTime.utc(1970);
   late MockTradesRepository trades;
   late MockServiceTypesRepository serviceTypes;
   late MockEquipmentRepository equipment;
@@ -98,7 +100,7 @@ void main() {
     test(
       'signed in before the first pull has finished, copying refuses and ensuring waits',
       () async {
-        // A copy now would win last-write-wins over the account's own rows.
+        // A copy now could add trades the account never picked.
         session.session = const UserSession(userId: 'a3c2f1d4-5b6e-4f70-8a91-b2c3d4e5f607');
         when(serviceTypes.watchAll).thenAnswer((_) => Stream.value(const []));
 
@@ -143,7 +145,7 @@ void main() {
         (TradeTemplate.chimney, null, 0),
         (TradeTemplate.boiler, null, 2),
       ]);
-      expect(copiedTrades.map((t) => (t.createdAt, t.updatedAt)), everyElement((now, now)));
+      expect(copiedTrades.map((t) => (t.createdAt, t.updatedAt)), everyElement((now, copiedAt)));
 
       final chimney = copiedTrades.first;
       final copiedTypes = upsertedTypes();
@@ -160,6 +162,23 @@ void main() {
       expect(copiedTypes.map((s) => s.sortOrder), [0, 1, 2, 4]);
       expect(copiedTypes.last.tradeId, copiedTrades.last.id);
       expect({...copiedTrades.map((t) => t.id), ...copiedTypes.map((s) => s.id)}, hasLength(6));
+    });
+
+    test('new defaults carry an old updatedAt, so an edit made after is later (S101)', () async {
+      await service.copyDefaults([TradeTemplate.chimney]);
+
+      final types = upsertedTypes();
+      expect(types.map((s) => (s.createdAt, s.updatedAt)), everyElement((now, copiedAt)));
+      final copy = types.first;
+      expect(copy.updatedAt.isBefore(now), isTrue);
+
+      when(() => serviceTypes.find(copy.id)).thenAnswer((_) async => copy);
+      when(() => equipment.findByServiceType(copy.id)).thenAnswer((_) async => []);
+      await service.saveServiceType(id: copy.id, tradeId: copy.tradeId!, name: '', cycleMonths: 1);
+
+      final edited = upsertedTypes().single;
+      expect(edited.updatedAt, now);
+      expect(edited.updatedAt.isAfter(copy.updatedAt), isTrue);
     });
 
     test('copies a trade picked twice once', () async {
@@ -235,10 +254,15 @@ void main() {
 
       await service.copyDefaults([TradeTemplate.gas]);
 
-      expect(upsertedTrades(), [
+      final restoredTrades = upsertedTrades();
+      final restoredTypes = upsertedTypes();
+      // Later than the deletion, or the restore would lose to it.
+      expect(restoredTrades.single.updatedAt.isAfter(trade.deletedAt!), isTrue);
+      expect(restoredTypes.single.updatedAt.isAfter(check.deletedAt!), isTrue);
+      expect(restoredTrades, [
         trade.copyWith(updatedAt: now, deletedAt: const Optional.empty()),
       ]);
-      expect(upsertedTypes(), [
+      expect(restoredTypes, [
         check.copyWith(
           tradeId: const Optional('t1'),
           updatedAt: now,
@@ -632,7 +656,13 @@ void main() {
 
       await service.ensureDefaults();
 
-      expect(upsertedTrades().map((t) => t.template), TradeTemplate.values);
+      final copiedTrades = upsertedTrades();
+      expect(copiedTrades.map((t) => t.template), TradeTemplate.values);
+      expect(copiedTrades.map((t) => (t.createdAt, t.updatedAt)), everyElement((now, copiedAt)));
+      expect(
+        upsertedTypes().map((s) => (s.createdAt, s.updatedAt)),
+        everyElement((now, copiedAt)),
+      );
     });
 
     test('leaves an existing catalogue alone', () async {

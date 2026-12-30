@@ -27,6 +27,9 @@ final class CatalogServiceImpl(
 }) implements CatalogService {
   final DueDateUpdater _due = DueDateUpdater(visits, _equipment, _serviceTypes);
 
+  /// The `updated_at` of a new default: older than any edit, so a late copy never replaces one.
+  static final _copiedDefaultStamp = DateTime.utc(1970);
+
   /// The catalogue's name in the product language, from the app's l10n.
   final String Function(ServiceTypeTemplate template) _serviceTypeName = serviceTypeName;
   final DateTime Function() _now = now ?? DateTime.timestamp;
@@ -250,8 +253,8 @@ final class CatalogServiceImpl(
     return copied;
   }
 
-  /// Signed in, only after the first pull: a copy made earlier would carry a
-  /// newer `updated_at` than the account's own rows with the same ids.
+  /// Signed in, only after the first pull: before it the phone does not know
+  /// what the account holds, so a copy could add trades it never picked.
   Future<bool> _mayCopyDefaults(String? userId) async =>
       userId == null || await _syncState.read(SyncStateKey.lastPulledAt) != null;
 
@@ -286,7 +289,7 @@ final class CatalogServiceImpl(
           template: template,
           sortOrder: template.index,
           createdAt: now,
-          updatedAt: now,
+          updatedAt: _copiedDefaultStamp,
         );
     await _trades.upsert(trade);
     return trade;
@@ -310,7 +313,7 @@ final class CatalogServiceImpl(
           // trades together, and a tie would fall to the random id.
           sortOrder: template.index,
           createdAt: now,
-          updatedAt: now,
+          updatedAt: _copiedDefaultStamp,
         ),
       );
     } else if (existing.isDeleted) {
