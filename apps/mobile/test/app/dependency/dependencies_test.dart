@@ -9,6 +9,7 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/posthog_analytics_service.dart';
 import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 
@@ -58,11 +59,18 @@ void main() {
       expect(sync.status.isOnline, isTrue);
     });
 
-    for (final (key, host, type, analytics) in [
-      ('', 'https://reports.invalid', NoopReportingService, NoopAnalyticsService),
-      ('phc_test', '', NoopReportingService, NoopAnalyticsService),
-      ('phc_test', ' ', NoopReportingService, NoopAnalyticsService),
-      ('phc_test', 'https://reports.invalid', PosthogReportingService, PosthogAnalyticsService),
+    const off = AnalyticsConsent.unavailable;
+    for (final (key, host, type, analytics, consent) in [
+      ('', 'https://reports.invalid', NoopReportingService, NoopAnalyticsService, off),
+      ('phc_test', '', NoopReportingService, NoopAnalyticsService, off),
+      ('phc_test', ' ', NoopReportingService, NoopAnalyticsService, off),
+      (
+        'phc_test',
+        'https://reports.invalid',
+        PosthogReportingService,
+        PosthogAnalyticsService,
+        AnalyticsConsent.undecided,
+      ),
     ]) {
       test('S55, S192: a PostHog key of "$key" and a host of "$host" give $type', () async {
         await Dependencies.instance.init(
@@ -79,7 +87,17 @@ void main() {
         expect(reporting.runtimeType, type);
         expect(GetIt.instance<AnalyticsService>().runtimeType, analytics);
         // Reporting sets the SDK up, so it must hold the analytics filter.
-        if (reporting is PosthogReportingService) expect(reporting.filter, isNotNull);
+        if (reporting is PosthogReportingService) {
+          final posthog = GetIt.instance<AnalyticsService>() as PosthogAnalyticsService;
+          expect(reporting.filter, posthog.filter);
+        }
+
+        final service = GetIt.instance<AnalyticsConsentService>()..init();
+        GetIt.instance<UserSessionObserver>().session = const UserSession(userId: 'u1');
+        // The stored answer is read from the database, on real I/O.
+        if (consent != off) await service.watch().firstWhere((value) => value != off);
+        await pumpEventQueue();
+        expect(service.consent, consent);
       });
     }
 
