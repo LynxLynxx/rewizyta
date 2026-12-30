@@ -38,3 +38,12 @@ Deno.test('settling, finishing and releasing name every argument, nulls included
     ['release_due_sms', { p_id: 'a' }],
   ]);
 });
+
+Deno.test('recording a delivery names every argument and returns whether the row changed', async () => {
+  const { store, calls } = storeAnswering(true);
+
+  assertEquals(await store.recordSmsDelivery('a', null, null), true);
+  assertEquals(await storeAnswering(false).store.recordSmsDelivery('a', 'msg', 'error'), false);
+
+  assertEquals(calls, [['record_sms_delivery', { p_id: 'a', p_provider_message_id: null, p_error: null }]]);
+});

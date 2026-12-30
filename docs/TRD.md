@@ -567,9 +567,28 @@ already carries the timestamps that would need.
      after three retryable errors in a row.
    - Every status change by the server gives a later `updated_at`, so the phone
      pulls it.
-3. **Delivery.** `sms-webhook` receives delivery reports and updates `status` to
-   `delivered` or `failed`. The app pulls these rows like any other and shows
-   them in the client's history.
+3. **Delivery.** With `smsapi`, every send carries `notify_url`
+   (`<functions>/sms-webhook/<SMS_WEBHOOK_SECRET>`), and SMSAPI calls it with
+   `GET …?MsgId=…&status=…&idx=…`, up to five reports per call as comma lists in
+   the same order. `record_sms_delivery()` finds the reminder by `idx`, its id
+   without hyphens, so also when no message id came back; a report without a
+   readable `idx` is skipped.
+
+   | SMSAPI status | Reminder |
+   |---|---|
+   | 404 | `delivered`, from any other status |
+   | 402 | `failed`, `smsapi: 402 EXPIRED`, from `sent` or `pending` |
+   | 405 | `failed`, `smsapi: 405 UNDELIVERED`, the same |
+   | 406 | `failed`, `smsapi: 406 FAILED`, the same |
+   | 407 | `failed`, `smsapi: 407 REJECTED`, the same |
+   | any other (408: the network gave no report) | unchanged, so it stays `sent` |
+
+   SMSAPI repeats a report until it reads `OK`, and may stop calling after too
+   many errors, so only our own fault asks for a repeat. The answer is `OK` as
+   text (also for an unknown id), 405 for anything but `GET`, 401 for a wrong
+   secret, and 500 when the database failed for a report, after the others are
+   stored. The app pulls the rows like any other and is to show the status in
+   the client's history (#114).
 4. **Entitlement.** A message goes out when `profiles.paid_until >= today` and
    this month's sent count (from `reminders`) is under the 300 fair-use pool,
    or, past the pool, when `profiles.sms_balance > 0`, which the send then

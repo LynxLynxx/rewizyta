@@ -324,7 +324,8 @@ format → analyze matters; `melos run check` does it right.
   origin and input checks, plus a rate limit wherever a call can send mail or
   cost money (`waitlist-signup`). Token-only endpoints (`waitlist-confirm`,
   `waitlist-unsubscribe`) have none: the tokens are unguessable, and an
-  opt-out from a mail provider must never be throttled. Functions a user calls
+  opt-out from a mail provider must never be throttled; neither has
+  `sms-webhook`, which checks only the secret in its path. Functions a user calls
   with their own session (`export-account`, `delete-account`) keep
   `verify_jwt = true` and still verify the caller themselves with
   `signedInUser` from `_shared/auth.ts` (`getClaims`, then role, `sub` and
