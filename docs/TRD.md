@@ -70,8 +70,8 @@
                                                     │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
-                                                    │   daily  send-due-reminders  (materialise)  │
-                                                    │   */5min send-pending-sms    (send)         │
+                                                    │   01:10Z, 04:10Z send-due-reminders         │
+                                                    │   */5min         send-pending-sms           │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
                                                     │          waitlist-unsubscribe, redeem-promo,│
@@ -296,7 +296,7 @@ addresses another device.
 Error reports go to PostHog (2026-12-29, instead of Sentry: PostHog is planned
 for analytics anyway, so there is one vendor, one key and one entry in the
 privacy policy). They go out without asking the user; analytics wait for consent,
-so until then the app sends errors and nothing else. A report is an
+so without it the app sends errors and nothing else. A report is an
 `$exception` event holding the types and stack traces of the error and of its
 causes, `reason`, `fatal`, the app's own log lines (for a skipped sync row: its
 table, id and error type; a profile row
@@ -312,6 +312,23 @@ address on the connection; GeoIP lookup is off, and the project keeps "Discard
 client IP data" on. The native SDK also fetches the project's
 configuration (`/array/<project key>/config`), a request with no identifier that
 it offers no switch for, made at start and again after a failed try.
+
+An analytics event (`PosthogAnalyticsService`) leaves only for a signed-in
+account that agreed. It holds the event's name, the properties the caller gave
+(their keys never start with `$`), the screen's name on a `$screen` event, the
+app's name, id, version and build, the system's name and version, the device
+type, the SDK's name and version, the event's id and time, the account id as
+`distinctId`, and `process_person_profile: true`, so that deleting the PostHog
+person deletes its events too. It holds no user property, session or device id,
+locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
+`reset` are never called: they would put the account id on later error reports,
+or stop them. Error reports therefore do not depend on the answer: they are the
+same before consent, with it and after a withdrawal.
+
+`AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
+(`analytics_consent`), together with the account id. Another account's answer
+counts as none, and the wipe of the account's data removes it. A withdrawal
+stops new events at once; events already queued on the phone still go out.
 
 ## Offline-first sync
 
@@ -516,9 +533,23 @@ already carries the timestamps that would need.
 
 ## SMS on the server
 
-1. **Materialise.** `send-due-reminders` runs once a day (`pg_cron` → HTTP `POST`
-   with `Authorization: Bearer <REMINDER_JOBS_SECRET>`). It may run at any time
-   between local midnight and 08:00, because `send_at` holds the hour. For each
+**Schedule.** `pg_cron` runs in GMT and calls `call_reminder_job()`, which queues
+a `POST` with `Authorization: Bearer <REMINDER_JOBS_SECRET>` through `pg_net`.
+`send-due-reminders` runs at 01:10 and 04:10, after local midnight and before
+08:00 in Poland all year (time zones from UTC-1 to UTC+3);
+`send-pending-sms` runs every 5 minutes. The address and the secret are the
+Vault entries `reminder_jobs_url` and `reminder_jobs_secret`; with neither the
+jobs stay idle (`supabase/README.md`, "Reminder jobs").
+
+**A failed night.** The request is only queued, so those cron runs succeed
+whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
+pg_net's answers and fails, with the reason in `cron.job_run_details`, when
+`send-due-reminders` gave no answer in the last 5 hours or an account failed, or
+nothing answered for sending in 15 minutes or the run stopped early. It looks at that
+moment only, and nobody is mailed.
+
+1. **Materialise.** `send-due-reminders` may run at any time between local
+   midnight and 08:00, because `send_at` holds the hour. For each
    account with reminders on and a business name and phone:
    - Today is the run's time in `profiles.timezone`.
    - A service is due when `equipment.next_due_at` minus one of
@@ -542,7 +573,7 @@ already carries the timestamps that would need.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
-2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) is to run
+2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) runs
    every 5 minutes. Only `due` reminders are sent for now; manual messages written
    by the app (`kind = 'manual'`) will take the same path, so the phone never
    talks to the gateway.
@@ -567,9 +598,28 @@ already carries the timestamps that would need.
      after three retryable errors in a row.
    - Every status change by the server gives a later `updated_at`, so the phone
      pulls it.
-3. **Delivery.** `sms-webhook` receives delivery reports and updates `status` to
-   `delivered` or `failed`. The app pulls these rows like any other and shows
-   them in the client's history.
+3. **Delivery.** With `smsapi`, every send carries `notify_url`
+   (`<functions>/sms-webhook/<SMS_WEBHOOK_SECRET>`), and SMSAPI calls it with
+   `GET …?MsgId=…&status=…&idx=…`, up to five reports per call as comma lists in
+   the same order. `record_sms_delivery()` finds the reminder by `idx`, its id
+   without hyphens, so also when no message id came back; a report without a
+   readable `idx` is skipped.
+
+   | SMSAPI status | Reminder |
+   |---|---|
+   | 404 | `delivered`, from any other status |
+   | 402 | `failed`, `smsapi: 402 EXPIRED`, from `sent` or `pending` |
+   | 405 | `failed`, `smsapi: 405 UNDELIVERED`, the same |
+   | 406 | `failed`, `smsapi: 406 FAILED`, the same |
+   | 407 | `failed`, `smsapi: 407 REJECTED`, the same |
+   | any other (408: the network gave no report) | unchanged, so it stays `sent` |
+
+   SMSAPI repeats a report until it reads `OK`, and may stop calling after too
+   many errors, so only our own fault asks for a repeat. The answer is `OK` as
+   text (also for an unknown id), 405 for anything but `GET`, 401 for a wrong
+   secret, and 500 when the database failed for a report, after the others are
+   stored. The app pulls the rows like any other and is to show the status in
+   the client's history (#114).
 4. **Entitlement.** A message goes out when `profiles.paid_until >= today` and
    this month's sent count (from `reminders`) is under the 300 fair-use pool,
    or, past the pool, when `profiles.sms_balance > 0`, which the send then
@@ -887,7 +937,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
-   - The PostHog person is deleted through the EU API.
+   - The PostHog person is deleted through the EU API. Its `distinctId` is the
+     account id, which analytics events carry.
      Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
@@ -1367,6 +1418,10 @@ that the portal shows a card on the technician's instruction.
   The database key (`database.key`) lives in the keystore next to the session,
   with the same options. On Android `resetOnError` is off, so a keystore
   failure never wipes the stored values.
+- **The database file can have more than one connection**, and each waits up to
+  five seconds for another's lock before it fails. On Linux and in debug builds
+  on Android the wait can end much sooner (likely because the Dart profiler's
+  signals cut SQLite's sleep short), and a release build has not been checked.
 
 ## Decisions log
 

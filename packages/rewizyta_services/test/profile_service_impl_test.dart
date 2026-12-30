@@ -158,7 +158,7 @@ void main() {
 
         await service.setRemindersEnabled(enabled: false);
 
-        expect(stored.updatedAt, ahead.add(const Duration(microseconds: 1)));
+        expect(stored.updatedAt, ahead.add(const Duration(milliseconds: 1)));
       }
     });
 
@@ -201,7 +201,7 @@ void main() {
 
       final saved = await save();
 
-      expect(saved.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      expect(saved.updatedAt, ahead.add(const Duration(milliseconds: 1)));
     });
 
     test('writes a new home, and null clears it', () async {

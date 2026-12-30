@@ -138,6 +138,11 @@ grant select on table public.tombstones to authenticated;
 -- may call it.
 revoke all on function public.purge_deleted() from public, anon, authenticated, service_role;
 
+-- Starting and checking the reminder jobs: cron only, as postgres. One reads the
+-- jobs' secret from Vault and sends requests with it.
+revoke all on function public.call_reminder_job(text) from public, anon, authenticated, service_role;
+revoke all on function public.check_reminder_jobs() from public, anon, authenticated, service_role;
+
 -- The daily reminder job's functions: they name any account and hand back
 -- decrypted data, so the service role only.
 revoke all on function public.due_reminder_accounts() from public, anon, authenticated;
@@ -156,3 +161,7 @@ grant execute on function public.settle_due_sms() to service_role;
 grant execute on function public.claim_due_sms() to service_role;
 grant execute on function public.finish_due_sms(uuid, text, text) to service_role;
 grant execute on function public.release_due_sms(uuid) to service_role;
+
+-- The delivery webhook's function: it moves any account's reminder.
+revoke all on function public.record_sms_delivery(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.record_sms_delivery(uuid, text, text) to service_role;

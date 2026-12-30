@@ -392,8 +392,15 @@ queue.
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
 and the sending job through `settle_due_sms()`, `claim_due_sms()`,
-`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, all
-executable by `service_role` only (`TRD.md`, "SMS on the server").
+`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
+the delivery webhook through `record_sms_delivery(id, provider_message_id,
+error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+After a delivery report, `delivered` means the SMS reached the phone; it
+replaces every other status and clears `error`. `failed` means it did not, and
+keeps `sent_at`, because the message was sent (unlike a refusal at send time,
+which clears it). A report never fails a row that is already `delivered`,
+`failed` or `cancelled`. When no final report comes, the row stays `sent`.
 
 `sent` without a `provider_message_id` means the reminder was claimed for
 sending and no gateway id was stored: a send in flight, a run cut off in the
@@ -509,9 +516,10 @@ reminders switch); the day planner reads its planning columns (`TRD.md`, "Day pl
 ### `app_settings`
 
 Key/value for device-only preferences: `onboarding_done`, `theme_mode`,
-`contacts_import_done`. Nothing here is synced. A sign-in by another account
-deletes the account's progress (`onboarding_done`, `contacts_import_done`)
-with its rows and keeps the device's preferences (`theme_mode`).
+`contacts_import_done`, `analytics_consent`. Nothing here is synced. A sign-in
+by another account deletes the account's keys (`onboarding_done`,
+`contacts_import_done`, `analytics_consent`) with its rows and keeps the device's
+preferences (`theme_mode`).
 
 ## Remote-only tables
 
@@ -774,6 +782,13 @@ surrounding spaces, and raises P0002 when no account matches. Then it runs
 
 Storage holds no objects yet, so nothing is deleted there.
 
+**Reminder jobs** (`pg_cron`, as `postgres`): `send-due-reminders` (`10 1,4 * * *`)
+and `send-pending-sms` (`*/5 * * * *`) run `call_reminder_job()`, which posts to the
+function named by the job; `check-reminder-jobs` (`30 8 * * *`) runs
+`check_reminder_jobs()`; `cron-history-purge` (`40 3 * * *`) deletes
+`cron.job_run_details` rows that ended more than 30 days ago. No API role may run
+either function (`docs/TRD.md`, "SMS on the server").
+
 ## Personal data, encryption and retention
 
 The technician is the **controller** of the clients' data; we (or the
@@ -858,11 +873,11 @@ export and deletion".
   LWW ignores the change. `profiles` is the exception to stamping `now()`:
   `redeem_promo()` sets `updated_at` one microsecond past the row's own value,
   so the phone takes the row, while a profile edit still waiting there stays
-  newer and is applied. Two limits: after that edit is pushed, the server's row
-  and the phone's carry the same stamp, so the pull skips it until the next
-  change (the app has `paid_until` from the function's answer); and an edit made
-  with the phone clock behind the row is stamped exactly one microsecond past
-  it, ties the server's bump and is dropped by `sync_push`.
+  newer and is applied. That holds with the phone clock behind the row too,
+  because such an edit is stamped a whole millisecond past it, later than the
+  server's one-microsecond bump. One limit: after that edit is pushed,
+  the server's row and the phone's carry the same stamp, so the pull skips it
+  until the next change (the app has `paid_until` from the function's answer).
 - A row purged by the nightly `purge_deleted()` leaves its id in `tombstones`.
   `sync_push` refuses a tombstoned id and both RPCs return such ids under
   `purged`, so the phone deletes its copy (the wire contract below). Older

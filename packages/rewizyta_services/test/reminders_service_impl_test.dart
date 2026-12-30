@@ -129,7 +129,7 @@ void main() {
 
       await service.cancelPending('c1');
 
-      const tick = Duration(microseconds: 1);
+      const tick = Duration(milliseconds: 1);
       expect((await reminders.find('same'))?.updatedAt, now.add(tick));
       expect((await reminders.find('ahead'))?.updatedAt, ahead.add(tick));
     });

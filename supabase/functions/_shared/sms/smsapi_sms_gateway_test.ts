@@ -75,6 +75,20 @@ Deno.test('SmsapiSmsGateway sends the reference as idx without hyphens, with che
   assertEquals(without.has('check_idx'), false);
 });
 
+Deno.test('S148: notify_url is sent with a callback address and not without one', async () => {
+  const smsapi = fakeSmsapi();
+  const address = 'https://api.example.com/functions/v1/sms-webhook/fake-secret';
+
+  await new SmsapiSmsGateway('t', smsapi.fetchFn, address).send(message);
+  await new SmsapiSmsGateway('t', smsapi.fetchFn).send(message);
+
+  const [withAddress, without] = await Promise.all(
+    smsapi.requests.map(async (request) => new URLSearchParams(await request.text())),
+  );
+  assertEquals(withAddress.get('notify_url'), address);
+  assertEquals(without.has('notify_url'), false);
+});
+
 Deno.test('SmsapiSmsGateway sends with a timeout, and a timeout is final, since the message may have gone out', async () => {
   let signal: AbortSignal | null | undefined;
   await new SmsapiSmsGateway('t', (input, init) => {
@@ -118,7 +132,7 @@ Deno.test('SmsapiSmsGateway: a refusal of the message itself (length, number, se
 });
 
 Deno.test('SmsapiSmsGateway: the account, passing limits, busy and internal errors can be retried', async () => {
-  for (const code of [52, 74, 96, 101, 102, 103, 105, 200, 201, 202, 203, 999]) {
+  for (const code of [52, 70, 74, 96, 101, 102, 103, 105, 200, 201, 202, 203, 999]) {
     const smsapi = fakeSmsapi(() => Response.json({ error: code, message: 'later' }));
     const error = await assertRejects(() => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message), SmsGatewayError);
     assertEquals(error.retryable, true, `code ${code}`);

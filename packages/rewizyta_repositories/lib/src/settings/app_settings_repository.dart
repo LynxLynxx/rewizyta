@@ -4,11 +4,12 @@
 enum AppSettingKey() {
   onboardingDone,
   themeMode,
-  contactsImportDone;
+  contactsImportDone,
+  analyticsConsent;
 
   /// The account's progress, not the device's: a new key that belongs to
   /// the account goes here.
-  static const accountScoped = [onboardingDone, contactsImportDone];
+  static const accountScoped = [onboardingDone, contactsImportDone, analyticsConsent];
 }
 
 /// Preferences of this phone. Local only: never synced, so a new phone starts

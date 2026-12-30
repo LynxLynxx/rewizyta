@@ -294,7 +294,7 @@ void main() {
 
       await service.copyDefaults([TradeTemplate.gas]);
 
-      const tick = Duration(microseconds: 1);
+      const tick = Duration(milliseconds: 1);
       expect(upsertedTrades().single.updatedAt, trade.updatedAt.add(tick));
       expect(upsertedTypes().single.updatedAt, check.updatedAt.add(tick));
     });
@@ -531,7 +531,7 @@ void main() {
 
       await service.saveServiceType(id: 'st', tradeId: 't1', name: 'Kocioł', cycleMonths: 12);
 
-      expect(upsertedTypes().single.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      expect(upsertedTypes().single.updatedAt, ahead.add(const Duration(milliseconds: 1)));
     });
 
     test('a blank name on a default brings its localized name back', () async {
@@ -905,7 +905,7 @@ void main() {
 
     test('stamps the reused copy and each moved row past their own', () async {
       DateTime ahead(int hours) => now.add(Duration(hours: hours));
-      DateTime justAfter(int hours) => ahead(hours).add(const Duration(microseconds: 1));
+      DateTime justAfter(int hours) => ahead(hours).add(const Duration(milliseconds: 1));
       when(() => serviceTypes.find(copyId)).thenAnswer(
         (_) async => ServiceType(
           id: copyId,

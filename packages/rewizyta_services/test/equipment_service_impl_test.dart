@@ -131,7 +131,7 @@ void main() {
 
   group('a row ahead of this clock', () {
     final ahead = now.add(const Duration(hours: 1));
-    final justAfter = ahead.add(const Duration(microseconds: 1));
+    final justAfter = ahead.add(const Duration(milliseconds: 1));
 
     setUp(() {
       when(() => equipment.find('e')).thenAnswer((_) async => stored.copyWith(updatedAt: ahead));
