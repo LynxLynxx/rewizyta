@@ -1011,11 +1011,9 @@ three variables marked Secret: `INFISICAL_CLIENT_ID`,
 starts builds on push or pull request only through one, and the workflow has no
 `triggering` section. Check in the GitHub repository under Settings > Webhooks
 that none points at Codemagic: enabling a trigger in Codemagic's app settings can
-add one by itself. Codemagic reads `codemagic.yaml` from the branch it builds,
-so the workflow's `main` check guards against a mistake and is not a security
-boundary: whoever can start a build can pick a branch with a changed file that
-reads the group. With a webhook, such a branch could also add its own trigger.
-Codemagic's documentation does not say what a pull request from a fork can reach.
+add one by itself. The workflow's `main` check guards against a mistake, since
+Codemagic reads `codemagic.yaml` from the branch it builds: give access to the
+Codemagic application only to people who may hold the release keys.
 
 **Infisical.** The secrets live in the `prod` environment, root folder, of an EU
 project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
