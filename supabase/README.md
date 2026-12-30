@@ -111,7 +111,10 @@ At 08:47 UTC the workflow `check-reminder-night.yml` reads the result of the
 check and fails when it is not fine, which sends a mail. After such a mail, read
 the failed checks (the query above), fix the cause and start the job by hand
 before 20:00 local time. The workflow reads the stored result, so it stays red
-until the next night's check. Start it by hand in the repository's Actions tab,
+until the next night's check. When the log says the check did not run or did
+not finish, or the project did not answer, the query shows nothing: look in the
+dashboard that the project is up and the `check-reminder-jobs` cron job is
+active. Start the workflow by hand in the repository's Actions tab,
 or with:
 
 ```bash
@@ -162,8 +165,8 @@ migrations with it.
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and
-`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive job
-reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
+`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive and
+`check-reminder-night` jobs read `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
 `production-keepalive`. Nothing is
 stored at repository level. Function secrets are set once per project by hand; `functions/.env.example`
 lists and explains every name:

@@ -6,7 +6,7 @@
 -- network.
 begin;
 
-select plan(51);
+select plan(52);
 
 -- A local database may hold entries and answers of its own; the rollback
 -- restores them.
@@ -218,7 +218,14 @@ select is(
   'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
   'one entry is set up: the check''s own text about it comes through'
 );
+delete from vault.secrets where name = 'reminder_jobs_url';
 select vault.create_secret('test-secret', 'reminder_jobs_secret');
+select is(
+  pg_temp.status_of('ERROR:  reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists'),
+  'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
+  'only the secret is set up too'
+);
+select vault.create_secret('http://functions.invalid/functions/v1', 'reminder_jobs_url');
 
 -- S201
 select is(pg_temp.status_of('1 row', 'succeeded'), 'ok', 'a succeeded run: ok, for anon');
