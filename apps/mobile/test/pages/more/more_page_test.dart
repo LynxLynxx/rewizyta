@@ -130,7 +130,7 @@ void main() {
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 
-  testWidgets('Licencje is the last row and opens the licences inside the tab', (tester) async {
+  testWidgets('moreLicenses is the last row and opens the licences inside the tab', (tester) async {
     // A phone: from 840 dp the licence page shows list and text side by side.
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
