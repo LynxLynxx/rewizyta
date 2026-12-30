@@ -106,6 +106,8 @@ void main() {
       expect(resolved.whereType<RemindersService>(), hasLength(1));
       expect(resolved.whereType<NoopSyncApi>(), hasLength(1));
       expect(resolved.whereType<NoopAuthApi>(), hasLength(1));
+      expect(resolved.whereType<NoopAccountApi>(), hasLength(1));
+      expect(resolved.whereType<AccountService>(), hasLength(1));
       // The factories' cubits are the caller's to close; reset closes the singletons.
       for (final cubit in resolved.whereType<BlocBase<Object?>>()) {
         if (cubit is! SessionCubit && cubit is! ConnectionCubit) await cubit.close();

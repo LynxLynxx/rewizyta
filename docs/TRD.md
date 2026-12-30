@@ -766,6 +766,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
 - The app saves the ZIP through the system share sheet.
+- On the phone, `AccountApi` (`SupabaseAccountApi` in
+  `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
+  calls both functions, each with a 60-second limit. A failure is an
+  `AccountFailedException` that carries only its reason, never the answer.
+- The ZIP is the server's copy, so `AccountService.fetchExport` sends the
+  unsent changes first. When some stay unsent it throws
+  `UnsentChangesException` with their count and fetches nothing, unless the
+  caller asks to export without them.
 
 **Deletion** (`delete-account`):
 
