@@ -47,8 +47,8 @@ launch
        ├─ no session ───────────────────────────► Logowanie (sign in / create account)
        ├─ session, phone lacks the account's data ─► Przywracanie (first pull) ─┐
        │    (new phone, another account's data, an unfinished restore)       │
-       ├─ session, no profile ──────────────────► Onboarding (M7) ────────────┤
-       └─ session, data and profile ──────────────────────────────────────────► Dziś
+       ├─ session, data, never had a catalogue ─► Pierwsze uruchomienie ──────┤
+       └─ session, data and a catalogue ──────────────────────────────────────► Dziś
 ```
 
 - The gates are `GoRouter` redirects driven by the app-wide `SessionCubit`
@@ -71,8 +71,13 @@ launch
   account's data. `SyncService` knows which account the local database
   holds (`sync_state.user_id` with `last_pulled_at` set), read before
   `runApp`, so a phone already restored opens straight on Dziś. The pull
-  committing sends the gate to Dziś, even when the push of the same run
-  failed.
+  committing opens the gate, even when the push of the same run failed.
+- The first-run gate: the server creates the profile at sign-up, so the
+  profile says nothing and the catalogue decides. A restored account that
+  never had one (no service type, deleted and purged defaults counted as had)
+  goes to Pierwsze uruchomienie (`/onboarding`); saving trades or skipping
+  opens the gate without the network. `moreOnboarding` opens the same screen
+  later.
 - Przywracanie is the only screen that waits on the network. It shows
   indeterminate progress (the pull is one response; the gate leaves the
   moment it lands, so there are no counts). Offline or on a server error it
@@ -124,7 +129,7 @@ their sheets cover the bar.
 |---|---|---|---|---|
 | Przywracanie | `/restore` | Gate | No tab bar. "Pobieramy Twoje dane" with progress while the first pull runs; a failure in Polish with "Spróbuj ponownie"; with another account's unsent changes, their count, "Usuń i kontynuuj" and "Wyloguj"; "Wyloguj" in every state, no skip. The gate leaves for Dziś when the pull lands | M5 |
 | Logowanie | `/sign-in` | Gate | No tab bar. Sign in (e-mail, password; "Załóż konto", "Nie pamiętasz hasła?"). Załóż konto: e-mail and a password of 8+ characters, then "Potwierdź e-mail" takes the 6-digit code from the mail ("Wyślij kod ponownie"); signing in to an account never confirmed mails a new code and opens that step. Nowe hasło: the e-mail, then the code with the new password. A session sends the gate to Dziś, through Przywracanie when the phone lacks the account's data. System back on any step but sign in returns to sign in. An e-mail or a code in the wrong shape is named under its field; a running call spins in the submit button and is read aloud. Offline, a submit says "Wymaga internetu." | M5 |
-| Pierwsze uruchomienie | `/onboarding` | Więcej; the gate later | Built: no tab bar; two steps, each with progress bars and `onboardingStep`. Step 1: business name, owner's name and the phone given to clients, filled from the profile and left out while the phone has no profile; a chip per default trade, several can be picked, those already owned stay selected; `onboardingNext` (enabled with a trade picked or owned) saves those three fields, copies the new trades and opens step 2; `onboardingSkip` seeds the whole catalogue when there is none yet and opens the Today tab, saving no fields; if the owned trades cannot be read, only `onboardingSkip` works. Step 2, where the clients come from: `onboardingSourceContacts` (selected at first) or `onboardingSourceManual`; `onboardingStart` opens the import sheet (after an import, the Clients tab with `contactsImportAdded`; closing the sheet stays on step 2) or the new-client form; `back` and system back return to step 1. Not built yet: the gate sending new accounts here, the promo code step (comes with `redeem-promo`) and the notification permission step (comes with the FCM adapter) | M7 |
+| Pierwsze uruchomienie | `/onboarding` | The first-run gate, Więcej | Built: no tab bar; two steps, each with progress bars and `onboardingStep`. Step 1: business name, owner's name and the phone given to clients, filled from the profile and left out while the phone has no profile; a chip per default trade, several can be picked, those already owned stay selected; `onboardingNext` (enabled with a trade picked or owned) saves those three fields, copies the new trades and opens step 2; `onboardingSkip` seeds the whole catalogue when there is none yet and opens the Today tab, saving no fields; if the owned trades cannot be read, only `onboardingSkip` works. Step 2, where the clients come from: `onboardingSourceContacts` (selected at first) or `onboardingSourceManual`; `onboardingStart` opens the import sheet (after an import, the Clients tab with `contactsImportAdded`; closing the sheet stays on step 2) or the new-client form; `back` and system back return to step 1. Not built yet: the promo code step (comes with `redeem-promo`) and the notification permission step (comes with the FCM adapter) | M7 |
 | Dziś – Dzień | `/today` | Tab | Subtitle "28.09 · 4 wizyty · ok. 18,5 km · 1 zrobione"; Dzień / Tydzień toggle; 7-day strip (dot on days with visits); red banner "N klientów po terminie bez umówionej wizyty ›" → Terminy; the next-stop card (Dojazd, Zadzwoń, Zapisz wizytę, Nie było klienta); the rest of the day as rows (time, name, town · service, "zrobione", "nie było" or "~{km} km, ~{min} min"); "Ułóż trasę najkrócej · {x} km mniej". Empty: "Wolne." + "Otwórz terminy" | M4 |
 | Dziś – Tydzień | `/today` (toggle) | Dziś | One card per day: "{n} · {km} km" or "wolne", rows of time + "name · town" | M4 |
 | Terminy | `/due` | Tab | "{n} klientów do obsłużenia · SMS-y idą same"; groups "PO TERMINIE" and "NAJBLIŻSZE 60 DNI"; each row a status tag plus "umówiony pn 29.09, 09:30" or the SMS status, an "Umów termin" button ("Zmień termin" once booked) that opens the booking sheet over the list, and a round "Dzwoń" button | M3 |
