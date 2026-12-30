@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
+import 'package:rewizyta/common/write_confirmation.dart';
 import 'package:rewizyta/pages/clients/open_client_card.dart';
 import 'package:rewizyta/pages/clients/widgets/clients_body.dart';
 import 'package:rewizyta/pages/clients/widgets/clients_count.dart';
+import 'package:rewizyta/pages/contacts_import/contacts_import_sheet.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -41,6 +43,12 @@ class _ClientsViewState()
     return openClientCard(context, id, onUndo: () => cubit.restoreClient(id));
   }
 
+  Future<void> _importContacts() async {
+    final added = await ContactsImportSheet.show(context);
+    if (added == null || added == 0 || !mounted) return;
+    ScaffoldMessenger.of(context).showWriteConfirmation(context.l10n.contactsImportAdded(added));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -48,7 +56,7 @@ class _ClientsViewState()
         title: Text(context.l10n.clientsTitle),
         actions: const [ClientsCount()],
       ),
-      body: ClientsBody(onAdd: _addClient, onOpen: _openClient),
+      body: ClientsBody(onAdd: _addClient, onImport: _importContacts, onOpen: _openClient),
     );
   }
 }

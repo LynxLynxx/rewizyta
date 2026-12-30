@@ -44,7 +44,7 @@ banner and confirmations (C1 and C2, 2026-12-16:
 | B1 | Przypomnienia SMS | `/more/reminders` | M6: `send-due-reminders` and `send-pending-sms` functions, the `reminders` table pulled to the phone (it is read-only on the phone), the delivery-report webhook. UI: auto-send toggle (needs a `profiles` column or an `app_settings` flag, an expand-only migration), offsets (reuse Ustawienia's chips), template preview, "ZAPLANOWANE" queue, statuses. The usage bar and "Dokup SMS" are V1 (billing), so ship without them | L |
 | B2 | Reminder statuses in client history | `/clients/:id` | B1 and the webhook | S |
 | B3 | Pierwsze uruchomienie (onboarding) | `/onboarding` | Four steps: profile and trades (this replaces `CatalogService.ensureDefaults` in `ClientFormCubit`), where the clients come from, promo code (`redeem-promo`, M8), notification permission (FCM adapter, M7). Reuses `SettingsCubit` for the profile step and the catalogue restore for trades. Gate change: the router sends a first-run account here | L |
-| B4 | Import z kontaktów | sheet | `ContactsService` exists; a multi-select list over the phone's contacts, greyed "już w bazie" (match on E.164), "Dodaj {n} kontaktów" as one transaction. Called from onboarding and from Klienci | M |
+| B4 | ~~Import z kontaktów~~ Done 2026-12-28 (from Klienci; onboarding calls it with B3) | sheet | `ContactsService` exists; a multi-select list over the phone's contacts, greyed "już w bazie" (match on E.164), "Dodaj {n} kontaktów" as one transaction. Called from onboarding and from Klienci | M |
 | B5 | Połączenie przychodzące (Android caller card) | system | Kotlin `CallScreeningService`, the call-screening role and `READ_CONTACTS`, a card activity that reads the local database, Play's permissions declaration (M9) | L |
 | B6 | Połączenie wychodzące | `/call/:clientId` | V1; the design shows a fake dialer. Not planned until a real use appears | – |
 
@@ -66,8 +66,8 @@ banner and confirmations (C1 and C2, 2026-12-16:
 2. ~~**C1, C2, C3** – the offline banner and its helpers.~~ Done 2026-12-16, except
    C3's widget, which A3 builds. Pure client work, and A2, A3 and B3 all depend on
    the "needs internet" state.
-3. **B4 Import z kontaktów** – independent of the backend, and Klienci's empty
-   state wants it.
+3. ~~**B4 Import z kontaktów**~~ Done 2026-12-28 – independent of the backend, and
+   Klienci's empty state wants it.
 4. **A3 + A4 (export, delete)** – the backend exists; this is the largest
    piece with no server dependency left. Also needed for store review.
 5. **A2 password change** – after the hosted auth settings are set on staging.

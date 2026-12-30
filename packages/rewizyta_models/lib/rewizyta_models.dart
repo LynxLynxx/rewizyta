@@ -15,6 +15,7 @@ export 'src/catalog/trade.dart';
 export 'src/catalog/trade_exceptions.dart';
 export 'src/client/client.dart';
 export 'src/client/client_exceptions.dart';
+export 'src/client/picked_contact.dart';
 export 'src/common/phone_rules.dart';
 export 'src/common/polish_text.dart';
 export 'src/common/unknown_enum_value_exception.dart';

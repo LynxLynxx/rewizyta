@@ -1,7 +1,7 @@
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
-import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 
 void main() {
   group('pickedContactFrom', () {

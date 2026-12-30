@@ -1,5 +1,4 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
-import 'package:rewizyta_services/src/contacts/contacts_service.dart';
 
 /// Client bookkeeping. Validates, stamps timestamps and ids, and delegates
 /// persistence to the repository.

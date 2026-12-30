@@ -1,18 +1,32 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/clients/clients_page.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/pump_app.dart';
 
 class MockClientsCubit() extends MockCubit<ClientsState> implements ClientsCubit;
+
+class MockContactsImportCubit()
+    extends MockCubit<ContactsImportState>
+    implements ContactsImportCubit;
+
+/// Registers into the get_it instance that `Dependencies` resolves from;
+/// `register*` is protected to subclasses.
+class _TestDependencies() extends DependencyProvider {
+  void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
+}
 
 void main() {
   const jan = ClientListItemViewModel(
@@ -142,4 +156,61 @@ void main() {
     await tester.tap(find.text('Cofnij'));
     verify(() => cubit.restoreClient('1')).called(1);
   });
+
+  for (final items in [
+    <ClientListItemViewModel>[],
+    [jan],
+  ]) {
+    testWidgets('Import z kontaktów sits under Dodaj klienta (${items.length} clients)', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(ClientsState(isLoading: false, items: items));
+
+      await tester.pumpApp(subject());
+
+      final add = tester.getRect(find.widgetWithText(FilledButton, 'Dodaj klienta'));
+      final import = tester.getRect(find.widgetWithText(OutlinedButton, 'Import z kontaktów'));
+      expect(import.top, greaterThanOrEqualTo(add.bottom));
+      expect(import.width, add.width);
+    });
+  }
+
+  for (final (count, toast) in [
+    (1, 'Dodano 1 klienta. Adresy uzupełnisz przy wizycie.'),
+    (2, 'Dodano 2 klientów. Adresy uzupełnisz przy wizycie.'),
+    (5, 'Dodano 5 klientów. Adresy uzupełnisz przy wizycie.'),
+    (22, 'Dodano 22 klientów. Adresy uzupełnisz przy wizycie.'),
+    (0, null),
+    (null, null),
+  ]) {
+    testWidgets('the import sheet closed with $count says so', (tester) async {
+      when(() => cubit.state).thenReturn(const ClientsState(isLoading: false));
+      final import = MockContactsImportCubit();
+      final signals = StreamController<ContactsImported>.broadcast();
+      addTearDown(signals.close);
+      when(() => import.state)
+          .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
+      when(() => import.errorStream).thenAnswer((_) => const Stream.empty());
+      when(() => import.signalStream).thenAnswer((_) => signals.stream);
+      when(import.init).thenAnswer((_) async {});
+      _TestDependencies().factory<ContactsImportCubit>(() => import);
+      addTearDown(() => Dependencies.instance.reset);
+
+      await tester.pumpApp(subject());
+      await tester.tap(find.text('Import z kontaktów'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kontakty z telefonu'), findsOneWidget);
+
+      if (count == null) {
+        await tester.tap(find.text('Anuluj'));
+      } else {
+        signals.add(ContactsImported(count: count));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kontakty z telefonu'), findsNothing);
+      expect(find.byType(SnackBar), toast == null ? findsNothing : findsOneWidget);
+      if (toast != null) expect(find.text(toast), findsOneWidget);
+    });
+  }
 }

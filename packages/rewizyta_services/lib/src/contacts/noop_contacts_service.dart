@@ -1,3 +1,4 @@
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/src/contacts/contacts_service.dart';
 
 final class const NoopContactsService() implements ContactsService {

@@ -16,7 +16,7 @@ when you change the thing they describe.
 | `apps/mobile` | The Flutter app (package `rewizyta`): bootstrap, DI container, router, pages. | Flutter 3.50 / Dart 3.14, flutter_bloc, go_router, drift_flutter, supabase_flutter |
 | `packages/rewizyta_models` | Domain: Equatable entities, typed exceptions, pure rules (`nextDue`). Pure Dart; depends only on the `shared` leaf (`Optional`). | equatable |
 | `packages/rewizyta_repositories` | Data: drift `AppDatabase`, tables, DTOs, repository interfaces + impls, outbox. Pure Dart. | drift, json_serializable |
-| `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push, contacts and geocoding. Pure Dart. | equatable, uuid |
+| `packages/rewizyta_services` | Domain services (the only thing cubits inject), observers, sync managers, and the adapter interfaces for analytics, crash reporting, push, contacts and geocoding. Pure Dart. | uuid |
 | `packages/rewizyta_blocs` | Cubits + Equatable states, error/signal side-channel mixins, `AppBlocObserver`. Re-exports flutter_bloc. | flutter_bloc, bloc_test |
 | `packages/rewizyta_view_models` | What widgets render: view models, presentation enums, formatters, `LocalizedException`. | equatable, intl |
 | `packages/rewizyta_widgets` | Shared UI: the app theme and every widget two or more screens use. | flutter, material_ui |
@@ -149,7 +149,8 @@ format → analyze matters; `melos run check` does it right.
   once, a `sealed` hierarchy when states are mutually exclusive. `Optional<T>`
   from `rewizyta_shared` clears nullable fields in `copyWith`, in states and
   domain models alike (`deletedAt: const Optional.empty()` restores a
-  soft-deleted row). Cubits are plain
+  soft-deleted row). Screen states of which only one can be true at a time are
+  one enum or a sealed state, never several booleans. Cubits are plain
   `class` (not `final`) so widget tests can mock them.
 - **No code generation for models or state.** Equatable + primary
   constructors + hand-written `copyWith`; no freezed. Codegen is limited to DTOs (json_serializable),
@@ -158,7 +159,10 @@ format → analyze matters; `melos run check` does it right.
   dead error state: `emitError(LocalizedException.create(e))` and
   `emitSignal(...)`; pages consume them with `ErrorHandlerStateMixin` /
   `SignalHandlerStateMixin` from `apps/mobile/lib/common/handlers/`. Field
-  validation is state (an enum on the state, localized in `view_models`).
+  validation is state (an enum on the state, localized in `view_models`). A failed read never
+  shows the text of an empty list. A sheet or page that closes itself after an
+  `await` or on a late signal first checks that it is still the current route
+  (`ModalRoute.of(context)?.isCurrent`), or it pops the page under it.
 - **Every error a service or repository throws is typed**: an
   `XNotFoundException(id)` or `XValidationException(XValidationError.…)` in
   `rewizyta_models` (see `client_exceptions.dart`), never a bare `StateError`,
@@ -166,9 +170,14 @@ format → analyze matters; `melos run check` does it right.
   in `LocalizedException.create` the day a screen shows it.
 - **Guard every async boundary**: `if (isClosed) return;` after each `await`.
   Streams go through `SubscriptionManagerMixin`, which cancels them in `close()`.
+  A write that belongs to an account reads the user id once, before the first
+  `await`, and checks inside its transaction that the session is still that
+  user's.
 - **Map domain → view model before emitting.** Widgets never see a domain model.
   A view model earns its place with real transforms (formatting, derived flags)
-  or 2+ domain models; otherwise pass parameters.
+  or 2+ domain models; otherwise pass parameters. Sorting, filtering,
+  removing duplicates and derived flags that turn domain models into rows belong
+  in the view model's factory; the cubit loads, calls it and emits.
 - **Services are the only tier cubits inject.** Repositories are API/DB-only
   and do the mapping: DTO ↔ model on the DTO (`fromDomain` / `toDomain`), drift
   row ↔ model as extensions in `<entity>_row_mapping.dart` (`row.toDomain()`,
@@ -177,7 +186,10 @@ format → analyze matters; `melos run check` does it right.
   services. A service that writes through several repositories wraps the calls
   in `TransactionRunner.run`, so the rows, derived caches and outbox entries
   commit together; drift is never imported above the repositories
-  (`melos run layering` checks it). Interfaces are `abstract interface class X`, implementations
+  (`melos run layering` checks it). A
+  change to a synced row gets an `updated_at` later than the row's own, even
+  when the phone's clock is behind, because `sync_push` applies only a strictly
+  newer one (`due_date_updater.dart` shows the pattern). Interfaces are `abstract interface class X`, implementations
   `final class XImpl implements X` in the same folder; barrels export both
   (the DI container needs the impl).
 - **DI is manual get_it** behind `DependencyProvider`; the one container is
