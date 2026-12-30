@@ -243,6 +243,26 @@ address as mailed.
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
 
+## The launch date
+
+The privacy notice promises that the waitlist is deleted 12 months after the
+launch. On the day the app is launched, set that date (a date in Europe/Warsaw),
+once on each project, as its `postgres` (`supabase login` first); the same
+command corrects a wrong date:
+
+```bash
+supabase db query --linked --project-ref <ref> \
+  "insert into public.waitlist_launch (launched_on) values ('<YYYY-MM-DD>')
+   on conflict (id) do update set launched_on = excluded.launched_on"
+```
+
+Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
+is set, only unsubscribed rows are purged. From the day 12 months after it, the
+nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
+codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
+had unsubscribed stay as hashes. A deleted row does not come back, so read the
+date before you run the command. A date before 2027 is refused.
+
 ## Self-hosting (Docker Compose on Hetzner)
 
 The fully-EU route: Supabase's own Docker stack on a VM, plus this folder's
@@ -486,7 +506,7 @@ We promise it within a month, and the data is gone from backups within 30 days
    (`supabase login` first, with an access token for the project):
 
    ```bash
-   supabase db query --project-ref <ref> \
+   supabase db query --linked --project-ref <ref> \
      "select public.delete_account_by_email('<address>', '<YYYY-MM-DD the request arrived>')"
    ```
 
@@ -500,9 +520,9 @@ We promise it within a month, and the data is gone from backups within 30 days
      - records the hash of its id with both dates in `account_deletions`.
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.
-   - Locally, use `--local` in place of `--project-ref <ref>`.
+   - Locally, use `--local` in place of `--linked --project-ref <ref>`.
    - So far the command has only been run with `--local`. The
-     `--project-ref` form goes through the Management API (CLI 2.118). Confirm
+     `--linked` form goes through the Management API (CLI 2.118). Confirm
      it on staging with the privilege check below before the first real
      request.
 3. Reply that it is done. Keep no other record: `account_deletions` holds the
@@ -513,7 +533,7 @@ Before the first deletion on a project, by e-mail or from the app, check that
 All three hold on the local stack. This should return `true`:
 
 ```bash
-supabase db query --project-ref <ref> \
+supabase db query --linked --project-ref <ref> \
   "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
      and has_table_privilege('auth.audit_log_entries', 'delete')"
 ```
