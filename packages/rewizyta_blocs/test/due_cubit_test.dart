@@ -293,6 +293,8 @@ void main() {
       serviceTypes.add(const []);
       bookings.add(const {});
       profiles.add(null);
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.status, ListStatus.loading);
       reminders.add(const []);
       await Future<void>.delayed(Duration.zero);
       reminders.add([reminder('a', ReminderStatus.pending, -3)]);
