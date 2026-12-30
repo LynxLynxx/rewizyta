@@ -85,6 +85,8 @@ object CallerCard {
             CallWatch.Event.ENDED -> return dismiss()
             null -> Unit
         }
+        // Answering redraws, and a redraw without the permission dismisses.
+        if (current !== ringing) return
         handler.postDelayed({ follow(ringing) }, POLL_MILLIS)
     }
 
@@ -160,7 +162,7 @@ object CallerCard {
                 preferences.edit().putFloat(place, CardPlace.share(params.y, usableHeight)).apply()
             },
             tap = { event ->
-                if (!isOn(content.close, event)) toggle(shown)
+                if (!isOn(content.close, event.rawX, event.rawY)) toggle(shown)
             },
         )
         view.addView(content.view)
