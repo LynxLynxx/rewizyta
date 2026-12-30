@@ -11,6 +11,7 @@ export 'src/layout/chip_strip.dart';
 export 'src/layout/empty_message.dart';
 export 'src/layout/label_value_row.dart';
 export 'src/layout/section_label.dart';
+export 'src/layout/sms_preview_card.dart';
 export 'src/navigation/back_app_bar.dart';
 export 'src/navigation/back_link.dart';
 export 'src/sheets/app_sheet_body.dart';
