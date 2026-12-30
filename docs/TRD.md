@@ -961,11 +961,14 @@ hosted database.
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
-linear history, no force-push. Every merge is deployable and lands on staging
-by itself. A release is an annotated `vX.Y.Z` tag on `main`; the same tag will
-later drive the Play Store build. There is no `develop` branch and no release
-branch: one person does not need a release train, and the app-store review is
-already a gate. A hotfix is a normal PR plus a new patch tag.
+linear history, no force-push. Every merge is deployable and lands on staging by
+itself. A release is an annotated `vX.Y.Z` tag on `main`. The app is released
+through Codemagic and fastlane (Android first, started by hand from `main`),
+which a separate ticket sets up; `check-android-release.yml` only builds the
+release bundle on pull requests, with a throwaway key and no secrets. There is
+no `develop` branch and no release branch: one person does not need a release
+train, and the app-store review is already a gate. A hotfix is a normal PR plus
+a new patch tag.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -1229,3 +1232,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-10-01 | Client portal on the website after MVP, in two stages: e-mail code sign-in and a read-only list of the client's technicians, due dates and visits; then an account with phone verification and requests the technician accepts in the app | Replaces "no client-facing portal": the client-side half of "no client gets lost", a selling point, and a way in for technicians invited by their clients. Portal users are plain Auth users without a profile; links live in `client_links`, reads go through `security definer` functions, so no synced table gets a second RLS policy and the phone stays the source of truth. A web page, not an app, so the store listings are untouched. |
 | 2026-12-02 | The MVP also takes first-run onboarding, the Android caller card (since 2026-11-24), per-user column encryption with SQLCipher on the phone, and a security audit before launch; billing stays V1 | The caller card is what sets the app apart (PRD, "Pricing"). Encrypting columns before the first real row syncs is far cheaper than migrating live plaintext that last month's build must survive. The audit has to come before real client data does. |
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
+| 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
