@@ -6,6 +6,7 @@ import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
+import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -121,7 +122,12 @@ final class Dependencies._() extends DependencyProvider {
   /// means the no-op. Contacts and the platform geocoder need no key, so their
   /// plugins are always on.
   void _registerReporting() {
-    registerLazySingleton<ReportingService>(NoopReportingService.new);
+    registerLazySingleton<ReportingService>(() {
+      final config = get<AppConfig>();
+      return config.hasPosthog
+          ? PosthogReportingService(apiKey: config.posthogApiKey, host: config.posthogHost)
+          : const NoopReportingService();
+    });
     registerLazySingleton<AnalyticsService>(NoopAnalyticsService.new);
     registerLazySingleton<PushNotificationsService>(NoopPushNotificationsService.new);
     registerLazySingleton<ContactsService>(FlutterContactsService.new);

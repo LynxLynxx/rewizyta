@@ -107,11 +107,11 @@ branches; a hotfix is an ordinary PR followed by a new patch tag.
 
 The repository is public. Do not commit:
 
-- credentials of any kind: Supabase keys, Sentry DSNs, PostHog keys, gateway
+- credentials of any kind: Supabase keys, PostHog keys, gateway
   tokens, signing keystores, `google-services.json`, any `.env` other than
   `.env.example`;
 - hosted project identifiers: Supabase project refs or URLs (`<ref>.supabase.co`
-  is the placeholder), Sentry or PostHog project slugs, server hostnames;
+  is the placeholder), PostHog project slugs, server hostnames;
 - real personal data: client names, phone numbers, addresses. The one fixture
   phone number is `+48 601 234 567`; use `@example.com` addresses.
 

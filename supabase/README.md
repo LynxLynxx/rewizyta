@@ -158,7 +158,7 @@ and use this section for what is specific to Rewizyta.
   4 cores and 80 GB. A firewall that opens only SSH, 80 and 443.
 - A domain, with an A record for the API host. TLS comes from the stack's Caddy
   override (`sh run.sh config add caddy`; Let's Encrypt certificates).
-- An SMTP account for Auth mail. Nothing else is required: Sentry, PostHog and
+- An SMTP account for Auth mail. Nothing else is required: PostHog and
   push keys stay empty (no-op adapters). Waitlist mail needs a Brevo API key, only
   if you run the waitlist. An SMS gateway account comes with M6; no function reads
   one yet.
@@ -329,8 +329,8 @@ SUPABASE_URL=https://api.example.com
 SUPABASE_PUBLISHABLE_KEY=<SUPABASE_PUBLISHABLE_KEY from the server's .env>
 ```
 
-and `flutter build apk --dart-define-from-file=.env.<name>`. Leave Sentry and
-PostHog empty.
+and `flutter build apk --dart-define-from-file=.env.<name>`. Leave the
+PostHog key empty, or run your own PostHog.
 
 **Running it**
 

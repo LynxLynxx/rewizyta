@@ -514,6 +514,7 @@ void main() {
           skipped: [
             SkippedRow(table: 'service_types', id: 's9', error: error),
             SkippedRow(table: 'equipment', id: 'e9', error: error),
+            SkippedRow(table: 'profiles', id: 'u1', error: error),
           ],
           equipmentIds: {},
         ),
@@ -521,10 +522,17 @@ void main() {
 
       await service.sync();
 
-      verify(() => reporting.log(any(that: contains('service_types s9')))).called(1);
-      verify(() => reporting.log(any(that: contains('equipment e9')))).called(1);
+      // The error's type only: its text quotes the value ('heat_pump').
       verify(
-        () => reporting.recordError(error, any(), reason: 'sync skipped 2 rows'),
+        () => reporting.log('sync skipped service_types s9: UnknownEnumValueException'),
+      ).called(1);
+      verify(
+        () => reporting.log('sync skipped equipment e9: UnknownEnumValueException'),
+      ).called(1);
+      // A profile's id is the account's: the table only.
+      verify(() => reporting.log('sync skipped profiles: UnknownEnumValueException')).called(1);
+      verify(
+        () => reporting.recordError(error, any(), reason: 'sync skipped 3 rows'),
       ).called(1);
       expect(service.status.lastError, isNull);
     });
