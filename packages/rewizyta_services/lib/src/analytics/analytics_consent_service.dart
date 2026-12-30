@@ -18,7 +18,8 @@ abstract interface class AnalyticsConsentService() {
   /// The current value on subscribe, then every change.
   Stream<AnalyticsConsent> watch();
 
-  /// Stores the signed-in account's answer; does nothing while unavailable.
+  /// Stores the signed-in account's answer, also while the stored one is still
+  /// being read; does nothing without a PostHog key or a signed-in account.
   Future<void> setGranted({required bool granted});
 
   Future<void> dispose();

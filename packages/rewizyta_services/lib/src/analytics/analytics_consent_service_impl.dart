@@ -50,11 +50,18 @@ final class AnalyticsConsentServiceImpl(
     if (!available || userId == null) return;
     final generation = ++_generation;
     final answer = granted ? AnalyticsConsent.granted : AnalyticsConsent.refused;
-    // A withdrawal holds at once, whatever the write does. Not awaited before
-    // the write, so that answers are stored in the order they were given.
+    // A withdrawal switches the adapter off at once, even if the write then
+    // fails; a restart reads the old answer again. Not awaited before the write,
+    // so that answers are stored in the order they were given.
     final off = granted ? null : _analytics.setEnabled(enabled: false);
     await _transaction.run(() async {
-      if (_session.session?.userId != userId) return;
+      if (_session.session?.userId != userId) {
+        // A grant needs its account still signed in. A withdrawal still takes
+        // back that account's own grant, or it would hold at the next sign-in.
+        if (granted) return;
+        final stored = await _settings.read(AppSettingKey.analyticsConsent);
+        if (stored != '${AnalyticsConsent.granted.name}:$userId') return;
+      }
       await _settings.write(AppSettingKey.analyticsConsent, '${answer.name}:$userId');
     });
     await off;

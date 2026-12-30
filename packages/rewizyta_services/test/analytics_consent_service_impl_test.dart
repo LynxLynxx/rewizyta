@@ -203,6 +203,54 @@ void main() {
     expect(service.consent, AnalyticsConsent.undecided);
   });
 
+  for (final (change, next) in [('sign-out', null), ('switch of account', 'u2')]) {
+    test('S190: a withdrawal followed by a $change before its write is kept', () async {
+      await signIn('u1');
+      await service.setGranted(granted: true);
+
+      final withdrawal = service.setGranted(granted: false);
+      session.session = next == null ? null : UserSession(userId: next);
+      await withdrawal;
+      await pumpEventQueue();
+
+      expect(await settings.read(AppSettingKey.analyticsConsent), 'refused:u1');
+      await signIn('u1');
+      expect(service.consent, AnalyticsConsent.refused);
+      expect(analytics.sends, isFalse);
+    });
+  }
+
+  for (final stored in [null, 'granted:u2']) {
+    test('S190: a late withdrawal leaves a stored "$stored" as it is', () async {
+      await signIn('u1');
+      if (stored != null) await settings.write(AppSettingKey.analyticsConsent, stored);
+
+      final withdrawal = service.setGranted(granted: false);
+      session.session = null;
+      await withdrawal;
+
+      expect(await settings.read(AppSettingKey.analyticsConsent), stored);
+    });
+  }
+
+  test('S189: a withdrawal whose write fails still switches off and throws', () async {
+    await service.dispose();
+    final repository = MockAppSettingsRepository();
+    when(
+      () => repository.read(AppSettingKey.analyticsConsent),
+    ).thenAnswer((_) async => 'granted:u1');
+    when(
+      () => repository.write(AppSettingKey.analyticsConsent, any()),
+    ).thenThrow(Exception('disk full'));
+    service = build(repository: repository)..init();
+    await signIn('u1');
+    expect(analytics.sends, isTrue);
+
+    await expectLater(service.setGranted(granted: false), throwsException);
+
+    expect(analytics.sends, isFalse);
+  });
+
   test('S191: the answer survives a restart, and a wipe removes it', () async {
     await signIn('u1');
     await service.setGranted(granted: true);
