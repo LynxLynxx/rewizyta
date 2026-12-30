@@ -15,7 +15,7 @@ name: Onboarding - pick a trade, add clients by hand
     visible: "(?s)Wolne\\..*"
     timeout: 30000
 - tapOn: "(?s)Więcej.*"
-- tapOn: "Pierwsze uruchomienie"
+- tapOn: "(?s)Pierwsze uruchomienie.*"
 - assertVisible: "Dzień dobry\\. Zacznijmy od Ciebie\\."
 - scrollUntilVisible:
     element: "Serwisant gazowy"
