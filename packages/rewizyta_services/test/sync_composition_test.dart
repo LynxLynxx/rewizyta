@@ -251,6 +251,19 @@ void main() {
       expect(api.pushed, isEmpty);
     });
 
+    test('ensureDefaults clears the flag when a catalogue is here already', () async {
+      await storePulled();
+      session.session = userA;
+      await catalog.copyDefaults([TradeTemplate.gas]);
+      // As between a pull's commit and the sync's status change.
+      status.status = const SyncStatus(needsOnboarding: true);
+
+      await catalog.ensureDefaults();
+
+      expect(status.status.needsOnboarding, isFalse);
+      expect(await ids('trades'), hasLength(1));
+    });
+
     test('a copy made while the sync asks isUntouched leaves the flag clear', () async {
       Future<void>? copy;
       serviceTypes.onFindByTemplate = (template) {
