@@ -20,6 +20,7 @@ class const ClientEquipmentCard({super.key, required final ClientEquipmentViewMo
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: AppSpacing.sm,
                 children: [
                   Expanded(
                     child: Text(
@@ -27,7 +28,6 @@ class const ClientEquipmentCard({super.key, required final ClientEquipmentViewMo
                       style: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
                   DueStatusTag(status: equipment.status),
                 ],
               ),

@@ -69,6 +69,7 @@ class const _CardContent({
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
+                  spacing: AppSpacing.sm,
                   children: [
                     Expanded(
                       child: Text(
@@ -78,7 +79,6 @@ class const _CardContent({
                         ),
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
                     // Wraps at large text rather than push the date off.
                     Flexible(
                       child: Text(day.weekSummary(l10n), style: muted, textAlign: TextAlign.end),
@@ -97,6 +97,7 @@ class const _CardContent({
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: AppSpacing.sm,
                   children: [
                     ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 50),
@@ -105,7 +106,6 @@ class const _CardContent({
                         style: muted?.copyWith(fontFamily: AppFonts.mono),
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         stop.nameAndTown,

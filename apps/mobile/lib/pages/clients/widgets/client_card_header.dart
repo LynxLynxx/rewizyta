@@ -34,6 +34,7 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
         if (client.phone != null) ...[
           const SizedBox(height: AppSpacing.md),
           Row(
+            spacing: AppSpacing.sm,
             children: [
               Expanded(
                 child: OutlinedButton.icon(
@@ -42,7 +43,6 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
                   label: Text(context.l10n.clientCall),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => SmsSheet.show(

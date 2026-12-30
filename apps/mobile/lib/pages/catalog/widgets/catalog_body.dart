@@ -80,9 +80,9 @@ class const _CatalogList({
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.lg, AppSpacing.md, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.sm,
             children: [
               OutlinedButton(onPressed: onAddTrade, child: Text(l10n.catalogAddTrade)),
-              const SizedBox(height: AppSpacing.sm),
               TextButton(onPressed: onRestoreDefaults, child: Text(l10n.catalogRestoreDefaults)),
             ],
           ),
