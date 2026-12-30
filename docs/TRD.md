@@ -445,8 +445,8 @@ entry, so rows the purge queued go out parents first.
   recomputed.
 - Purged default-catalogue ids are kept in `sync_state.purged_default_ids`: a
   default copied again takes a v4 id, since its v5 id stays tombstoned, and
-  it counts as a deleted default: the first-run gate does not open for such an
-  account and `ensureDefaults` copies nothing.
+  it counts as a deleted default: the gate does not send such an account to the
+  first-run screen, and `ensureDefaults` copies nothing.
 - When this phone's own `devices` row is purged, `DevicesService` mints a new
   `sync_state.device_id` and registers again.
 
