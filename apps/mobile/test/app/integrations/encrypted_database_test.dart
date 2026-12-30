@@ -18,7 +18,7 @@ void main() {
 
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const secret = 'Jan Testowy +48601234567';
+  const secret = 'Jan Kowalski +48601234567';
   late Directory temp;
   late File file;
   late Map<String, String> keystore;
