@@ -392,8 +392,15 @@ queue.
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
 and the sending job through `settle_due_sms()`, `claim_due_sms()`,
-`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, all
-executable by `service_role` only (`TRD.md`, "SMS on the server").
+`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
+the delivery webhook through `record_sms_delivery(id, provider_message_id,
+error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+After a delivery report, `delivered` means the SMS reached the phone; it
+replaces every other status and clears `error`. `failed` means it did not, and
+keeps `sent_at`, because the message was sent (unlike a refusal at send time,
+which clears it). A report never fails a row that is already `delivered`,
+`failed` or `cancelled`. When no final report comes, the row stays `sent`.
 
 `sent` without a `provider_message_id` means the reminder was claimed for
 sending and no gateway id was stored: a send in flight, a run cut off in the

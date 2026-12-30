@@ -664,3 +664,29 @@ as $$
     updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and r.kind = 'due' and r.status = 'sent' and r.provider_message_id is null;
 $$;
+
+-- One delivery report, from the sms-webhook function. p_error null: delivered,
+-- also over pending, failed or cancelled, because the SMS did arrive. Otherwise:
+-- failed, only from sent or pending, and sent_at stays because the message was
+-- sent. Both fill the gateway's id and sent_at only when null. True when the row
+-- changed.
+create function public.record_sms_delivery(p_id uuid, p_provider_message_id text, p_error text)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  with changed as (
+    update public.reminders r
+    set status = case when p_error is null then 'delivered' else 'failed' end,
+      error = p_error,
+      provider_message_id = coalesce(r.provider_message_id, p_provider_message_id),
+      sent_at = coalesce(r.sent_at, now()),
+      updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
+    where r.id = p_id
+      and case when p_error is null then r.status <> 'delivered' else r.status in ('sent', 'pending') end
+    returning 1
+  )
+  select exists (select 1 from changed);
+$$;
