@@ -4,6 +4,7 @@ import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/equipment/equipment_service.dart';
 import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
+import 'package:rewizyta_services/src/reminder/reminders_service.dart';
 import 'package:rewizyta_services/src/visit/visits_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:uuid/uuid.dart';
@@ -13,7 +14,8 @@ final class ClientsServiceImpl(
   final EquipmentService _equipment,
   final VisitsService _visits,
   final TransactionRunner _transaction,
-  final GeocodingService _geocoding, {
+  final GeocodingService _geocoding,
+  final RemindersService _reminders, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements ClientsService {
@@ -235,18 +237,29 @@ final class ClientsServiceImpl(
   }
 
   @override
-  Future<void> deleteClient(String id) async {
+  Future<void> deleteClient(String id) => _transaction.run(() async {
     final client = await getClient(id);
-    final now = _now();
+    final now = _stampAfter(client.updatedAt);
     await _repository.upsert(client.copyWith(updatedAt: now, deletedAt: Optional(now)));
-  }
+    await _reminders.cancelPending(id);
+  });
 
   @override
   Future<void> restoreClient(String id) async {
     final client = await getClient(id);
     await _repository.upsert(
-      client.copyWith(updatedAt: _now(), deletedAt: const Optional.empty()),
+      client.copyWith(
+        updatedAt: _stampAfter(client.updatedAt),
+        deletedAt: const Optional.empty(),
+      ),
     );
+  }
+
+  /// Now, or just past [previous] when the row is ahead of this clock:
+  /// sync_push applies only a strictly newer updated_at.
+  DateTime _stampAfter(DateTime previous) {
+    final now = _now();
+    return now.isAfter(previous) ? now : previous.add(const Duration(microseconds: 1));
   }
 
   /// An untouched row is not written, so it queues no push. The form does not

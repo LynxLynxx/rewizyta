@@ -805,7 +805,8 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 client in the app; the soft delete syncs, pending reminders for that client are
 cancelled by the same service call, and the purge removes the rows after 30
 days. The app has an "export this client" action so the technician can answer
-an access request.
+an access request. Undoing the delete does not bring the cancelled reminders
+back; the client is reminded again from the next offset on.
 
 **The technician deletes the account** – see `TRD.md`, "Account
 export and deletion".

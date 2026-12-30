@@ -56,8 +56,11 @@ abstract interface class ClientsService() {
   /// save, Dziś when it opens and on resume. Never throws an [Exception].
   Future<void> locateClients();
 
+  /// Soft-deletes the client and cancels its pending reminders, both or
+  /// neither.
   Future<void> deleteClient(String id);
 
-  /// Undoes [deleteClient].
+  /// Undoes [deleteClient], except that the cancelled reminders stay
+  /// cancelled.
   Future<void> restoreClient(String id);
 }
