@@ -154,11 +154,11 @@ grant execute on function public.create_due_reminders(uuid, jsonb) to service_ro
 
 -- The sending job's functions, for the same reason.
 revoke all on function public.settle_due_sms() from public, anon, authenticated;
-revoke all on function public.claim_due_sms() from public, anon, authenticated;
+revoke all on function public.claim_due_sms(boolean) from public, anon, authenticated;
 revoke all on function public.finish_due_sms(uuid, text, text) from public, anon, authenticated;
 revoke all on function public.release_due_sms(uuid) from public, anon, authenticated;
 grant execute on function public.settle_due_sms() to service_role;
-grant execute on function public.claim_due_sms() to service_role;
+grant execute on function public.claim_due_sms(boolean) to service_role;
 grant execute on function public.finish_due_sms(uuid, text, text) to service_role;
 grant execute on function public.release_due_sms(uuid) to service_role;
 

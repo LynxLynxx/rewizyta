@@ -68,12 +68,12 @@ select ok(
   format('S89: %s may not execute %s', r, f)
 )
 from unnest(array['anon', 'authenticated']) r,
-  unnest(array['public.settle_due_sms()', 'public.claim_due_sms()',
+  unnest(array['public.settle_due_sms()', 'public.claim_due_sms(boolean)',
     'public.finish_due_sms(uuid, text, text)', 'public.release_due_sms(uuid)']) f;
 
 select is(
   (select count(*)::int from pg_proc
-   where oid in ('public.settle_due_sms()'::regprocedure, 'public.claim_due_sms()'::regprocedure,
+   where oid in ('public.settle_due_sms()'::regprocedure, 'public.claim_due_sms(boolean)'::regprocedure,
        'public.finish_due_sms(uuid, text, text)'::regprocedure, 'public.release_due_sms(uuid)'::regprocedure)
      and not prosecdef and proconfig = array['search_path=""']),
   4,
@@ -81,7 +81,7 @@ select is(
 );
 -- S83: one pgTAP transaction cannot race two callers, so the lock is asked of the source.
 select matches(
-  (select prosrc from pg_proc where oid = 'public.claim_due_sms()'::regprocedure),
+  (select prosrc from pg_proc where oid = 'public.claim_due_sms(boolean)'::regprocedure),
   'for update of r skip locked',
   'S83: the claim skips a row another run has locked'
 );
