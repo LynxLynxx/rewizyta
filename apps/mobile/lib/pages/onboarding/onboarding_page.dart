@@ -58,6 +58,7 @@ class _OnboardingViewState()
       case OnboardingSource.contacts:
         final added = await ContactsImportSheet.show(context);
         if (added == null || !mounted) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
         // Read before leaving: this view goes away with the route.
         final messenger = ScaffoldMessenger.of(context);
         final l10n = context.l10n;

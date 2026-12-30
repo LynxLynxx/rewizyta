@@ -359,6 +359,76 @@ void main() {
     }
   });
 
+  testWidgets('a double tap on back does not skip the first run', (tester) async {
+    final states = emitStates(cubit, source);
+    await tester.pumpApp(view());
+    final position = tester.getCenter(find.text('Wstecz'));
+
+    await tester.tapAt(position);
+    states.add(loaded);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('Pomiń')), position);
+    await tester.tapAt(position);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    verify(cubit.back).called(1);
+    verifyNever(cubit.skip);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(position);
+    verify(cubit.skip).called(1);
+  });
+
+  testWidgets('a double tap on next does not open the import sheet', (tester) async {
+    final import = MockContactsImportCubit();
+    when(() => import.state)
+        .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
+    when(() => import.errorStream).thenAnswer((_) => const Stream.empty());
+    when(() => import.signalStream).thenAnswer((_) => const Stream.empty());
+    when(import.init).thenAnswer((_) async {});
+    _TestDependencies().factory<ContactsImportCubit>(() => import);
+    addTearDown(() => Dependencies.instance.reset);
+    final states = emitStates(cubit, loaded.copyWith(pickedTrades: {TradeTemplate.gas}));
+    await tester.pumpApp(view());
+    final position = tester.getCenter(find.text('Dalej'));
+
+    await tester.tapAt(position);
+    states.add(source);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('Zaczynamy')), position);
+    await tester.tapAt(position);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    verify(cubit.submit).called(1);
+    expect(find.text('Kontakty z telefonu'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(position);
+    await tester.pumpAndSettle();
+    expect(find.text('Kontakty z telefonu'), findsOneWidget);
+  });
+
+  testWidgets('an import result under a newer route does not navigate', (tester) async {
+    final import = MockContactsImportCubit();
+    when(() => import.state)
+        .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
+    when(() => import.errorStream).thenAnswer((_) => const Stream.empty());
+    when(() => import.signalStream).thenAnswer((_) => const Stream.empty());
+    when(import.init).thenAnswer((_) async {});
+    _TestDependencies().factory<ContactsImportCubit>(() => import);
+    addTearDown(() => Dependencies.instance.reset);
+    await pumpView(tester, source);
+    await tester.tap(find.text('Zaczynamy'));
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.text('Kontakty z telefonu')))
+      ..pop(2)
+      ..push(MaterialPageRoute<void>(builder: (context) => const Scaffold()));
+    await tester.pumpAndSettle();
+
+    verifyNever(() => router.go(any()));
+  });
+
   testWidgets('with manual entry, start opens the new-client form', (tester) async {
     await pumpView(tester, source.copyWith(source: OnboardingSource.manual));
 

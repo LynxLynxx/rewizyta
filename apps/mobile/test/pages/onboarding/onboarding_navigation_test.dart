@@ -85,12 +85,16 @@ void main() {
     expect(find.text('Dodano 2 klientów. Adresy uzupełnisz przy wizycie.'), findsOneWidget);
   });
 
-  testWidgets('manual entry opens the form, and back lands on the Clients tab', (tester) async {
+  /// Starts manual entry; [signals] are the form cubit's.
+  Future<GoRouter> pumpNewClientForm(
+    WidgetTester tester, [
+    Stream<ClientFormSaved> signals = const Stream.empty(),
+  ]) async {
     final form = MockClientFormCubit();
     when(() => form.state).thenReturn(const ClientFormState());
     when(() => form.init(any())).thenAnswer((_) async {});
     when(() => form.errorStream).thenAnswer((_) => const Stream.empty());
-    when(() => form.signalStream).thenAnswer((_) => const Stream.empty());
+    when(() => form.signalStream).thenAnswer((_) => signals);
     _TestDependencies().factory<ClientFormCubit>(() => form);
     final router = await pumpSourceStep(tester, OnboardingSource.manual);
 
@@ -101,8 +105,27 @@ void main() {
 
     expect(router.state.uri.path, '/clients/new');
     expect(find.byType(ClientFormView), findsOneWidget);
+    return router;
+  }
+
+  testWidgets('manual entry opens the form, and back lands on the Clients tab', (tester) async {
+    final router = await pumpNewClientForm(tester);
 
     await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(router.state.uri.path, '/clients');
+    expect(find.byType(ClientsView), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
+  testWidgets('saving the first client lands on the Clients tab', (tester) async {
+    final saved = StreamController<ClientFormSaved>.broadcast();
+    addTearDown(saved.close);
+    final router = await pumpNewClientForm(tester, saved.stream);
+
+    saved.add(const ClientFormSaved(id: 'c1', created: true));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_tap_guard.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -16,20 +17,23 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
           (cubit) => (cubit.state.step, cubit.state.canSubmit, cubit.state.isSaving),
         );
     final l10n = context.l10n;
-    return switch (step) {
-      OnboardingStep.profile => _Actions(
-        primaryLabel: l10n.onboardingNext,
-        onPrimary: canSubmit ? () => unawaited(context.read<OnboardingCubit>().submit()) : null,
-        secondaryLabel: l10n.onboardingSkip,
-        onSecondary: isSaving ? null : () => unawaited(context.read<OnboardingCubit>().skip()),
-      ),
-      OnboardingStep.source => _Actions(
-        primaryLabel: l10n.onboardingStart,
-        onPrimary: onStart,
-        secondaryLabel: l10n.back,
-        onSecondary: () => context.read<OnboardingCubit>().back(),
-      ),
-    };
+    return OnboardingTapGuard(
+      step: step,
+      child: switch (step) {
+        OnboardingStep.profile => _Actions(
+          primaryLabel: l10n.onboardingNext,
+          onPrimary: canSubmit ? () => unawaited(context.read<OnboardingCubit>().submit()) : null,
+          secondaryLabel: l10n.onboardingSkip,
+          onSecondary: isSaving ? null : () => unawaited(context.read<OnboardingCubit>().skip()),
+        ),
+        OnboardingStep.source => _Actions(
+          primaryLabel: l10n.onboardingStart,
+          onPrimary: onStart,
+          secondaryLabel: l10n.back,
+          onSecondary: () => context.read<OnboardingCubit>().back(),
+        ),
+      },
+    );
   }
 }
 
