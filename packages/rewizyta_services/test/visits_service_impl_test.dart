@@ -424,7 +424,7 @@ void main() {
 
   group('rows ahead of this clock', () {
     DateTime ahead(int hours) => now.add(Duration(hours: hours));
-    DateTime justAfter(int hours) => ahead(hours).add(const Duration(microseconds: 1));
+    DateTime justAfter(int hours) => ahead(hours).add(const Duration(milliseconds: 1));
 
     setUp(() {
       when(() => equipment.find(any())).thenAnswer((_) async => null);

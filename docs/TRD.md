@@ -296,7 +296,7 @@ addresses another device.
 Error reports go to PostHog (2026-12-29, instead of Sentry: PostHog is planned
 for analytics anyway, so there is one vendor, one key and one entry in the
 privacy policy). They go out without asking the user; analytics wait for consent,
-so until then the app sends errors and nothing else. A report is an
+so without it the app sends errors and nothing else. A report is an
 `$exception` event holding the types and stack traces of the error and of its
 causes, `reason`, `fatal`, the app's own log lines (for a skipped sync row: its
 table, id and error type; a profile row
@@ -312,6 +312,23 @@ address on the connection; GeoIP lookup is off, and the project keeps "Discard
 client IP data" on. The native SDK also fetches the project's
 configuration (`/array/<project key>/config`), a request with no identifier that
 it offers no switch for, made at start and again after a failed try.
+
+An analytics event (`PosthogAnalyticsService`) leaves only for a signed-in
+account that agreed. It holds the event's name, the properties the caller gave
+(their keys never start with `$`), the screen's name on a `$screen` event, the
+app's name, id, version and build, the system's name and version, the device
+type, the SDK's name and version, the event's id and time, the account id as
+`distinctId`, and `process_person_profile: true`, so that deleting the PostHog
+person deletes its events too. It holds no user property, session or device id,
+locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
+`reset` are never called: they would put the account id on later error reports,
+or stop them. Error reports therefore do not depend on the answer: they are the
+same before consent, with it and after a withdrawal.
+
+`AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
+(`analytics_consent`), together with the account id. Another account's answer
+counts as none, and the wipe of the account's data removes it. A withdrawal
+stops new events at once; events already queued on the phone still go out.
 
 ## Offline-first sync
 
@@ -933,7 +950,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
-   - The PostHog person is deleted through the EU API.
+   - The PostHog person is deleted through the EU API. Its `distinctId` is the
+     account id, which analytics events carry.
      Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
@@ -1390,6 +1408,10 @@ that the portal shows a card on the technician's instruction.
   The database key (`database.key`) lives in the keystore next to the session,
   with the same options. On Android `resetOnError` is off, so a keystore
   failure never wipes the stored values.
+- **The database file can have more than one connection**, and each waits up to
+  five seconds for another's lock before it fails. On Linux and in debug builds
+  on Android the wait can end much sooner (likely because the Dart profiler's
+  signals cut SQLite's sleep short), and a release build has not been checked.
 
 ## Decisions log
 

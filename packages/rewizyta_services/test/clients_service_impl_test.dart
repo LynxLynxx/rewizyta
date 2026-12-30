@@ -240,7 +240,7 @@ void main() {
 
         final client = await service.saveClient(id: 'c4', name: 'Anna');
 
-        expect(client.updatedAt, ahead.add(const Duration(microseconds: 1)));
+        expect(client.updatedAt, ahead.add(const Duration(milliseconds: 1)));
       });
 
       test('drops the coordinates when the address changes', () async {
@@ -283,7 +283,7 @@ void main() {
   group('delete and restore', () {
     final earlier = now.subtract(const Duration(days: 1));
     final ahead = now.add(const Duration(minutes: 5));
-    final justAfterAhead = ahead.add(const Duration(microseconds: 1));
+    final justAfterAhead = ahead.add(const Duration(milliseconds: 1));
 
     void stub({required DateTime updatedAt, DateTime? deletedAt}) =>
         when(() => repository.find('c1')).thenAnswer(
@@ -638,7 +638,7 @@ void main() {
 
       await locating.locateClients();
 
-      expect(rows.rows['c1']!.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      expect(rows.rows['c1']!.updatedAt, ahead.add(const Duration(milliseconds: 1)));
     });
 
     test('leaves out the empty address parts', () async {

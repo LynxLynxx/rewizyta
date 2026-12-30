@@ -127,3 +127,5 @@ final class FakePushNotificationsService() implements PushNotificationsService {
   @override
   Future<void> deleteToken() async {}
 }
+
+class MockAppSettingsRepository() extends Mock implements AppSettingsRepository;
