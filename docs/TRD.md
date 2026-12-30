@@ -957,18 +957,17 @@ hosted database.
 |---|---|---|---|
 | local | `supabase start` on the developer's machine | `supabase db reset` | `--dart-define-from-file=.env` |
 | staging | hosted, free tier, EU region (kept awake by the keepalive job) | `deploy-supabase.yml` on every merge to `main` that touches `supabase/` | `.env.staging` |
-| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml`, started by hand from `main`, after approval on the `production` GitHub environment | `.env.production` |
+| production | hosted, EU region; free tier for now (kept awake by the keepalive job), Pro or self-hosted on Hetzner before reminders ship | `deploy-supabase.yml`, started by hand from `main`, after approval on the `production` GitHub environment | `.env.production`; a release reads Infisical |
 
 **Trunk-based.** `main` is the only long-lived branch and is protected by a
 ruleset: pull request required, the CI checks required, squash-only merges,
 linear history, no force-push. Every merge is deployable and lands on staging by
 itself. A release starts by hand from `main`: backend, website, app. The app is released
-through Codemagic and fastlane (Android first, started by hand from `main`),
-which a separate ticket sets up; `check-android-release.yml` only builds the
-release bundle on pull requests, with a throwaway key and no secrets. There is
-no `develop` branch and no release branch: one person does not need a release
-train, and the app-store review is already a gate. A hotfix is a normal PR plus
-a new release.
+through Codemagic and fastlane (Android first, see "Releasing the app");
+`check-android-release.yml` only builds the release bundle on pull requests, with
+a throwaway key and no secrets. There is no `develop` branch and no release
+branch: one person does not need a release train, and the app-store review is
+already a gate. A hotfix is a normal PR plus a new release.
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -986,10 +985,72 @@ meets the `production` branch rule but can't pass its reviewer; both values ship
 site bundle anyway). Function secrets (`SMS_PROVIDER`, gateway tokens, `BILLING_ENABLED`) are
 set once per project with `supabase secrets set --project-ref`. The app's keys
 are in git-ignored `.env*` files and end up inside the binary, so anything that
-must stay private belongs behind an edge function, never in `.env`. There is no
-hosted secrets manager: Doppler was considered and rejected (US-only hosting,
-and a self-hoster would need a fourth account); if a team ever needs one,
-sops + age in the repo or self-hostable Infisical keep the EU stance.
+must stay private belongs behind an edge function, never in `.env`. The release
+keys of the app are in Infisical (EU cloud), the deploy secrets stay in the
+GitHub environments, and `.env` files are for development. A self-hoster needs no
+Infisical account: a build takes its values from `--dart-define-from-file`.
+
+### Releasing the app
+
+The owner starts the `android-release` workflow (`codemagic.yaml`) in Codemagic,
+on `main`, with two inputs: `version` (`MAJOR.MINOR.PATCH`) and `upload_to_play`
+(off by default). The version code is Codemagic's project build number. The
+signed app bundle is the build's only artifact. With `upload_to_play` on, the
+`release` lane in `apps/mobile/android/fastlane` also uploads it to Play's
+`internal` track; listing texts and images are not touched, and a version moves
+to another track by hand in Play Console. The first version has to be uploaded
+by hand: build with `upload_to_play` off and upload the artifact in Play Console.
+
+If Play refuses a completed release for an app that was never published, set
+`SUPPLY_RELEASE_STATUS` to `draft` in Infisical; fastlane reads it. This has not
+been tried.
+
+**Codemagic setup.** The application has one variable group, `infisical`, with
+three variables marked Secret: `INFISICAL_CLIENT_ID`,
+`INFISICAL_CLIENT_SECRET` and `INFISICAL_PROJECT_ID`. No webhook: Codemagic
+starts builds on push or pull request only through one, and the workflow has no
+`triggering` section. Codemagic reads `codemagic.yaml` from the branch it builds,
+so the workflow's `main` check guards against a mistake and is not a security
+boundary: whoever can start a build can pick a branch with a changed file that
+reads the group. With a webhook, such a branch could also add its own trigger.
+Codemagic's documentation does not say what a pull request from a fork can reach.
+
+**Infisical.** The secrets live in the `prod` environment, root folder, of an EU
+project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
+(Universal Auth) that can only read them.
+
+| Secret | What |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the upload keystore, base64 |
+| `ANDROID_KEYSTORE_PASSWORD` | its password |
+| `ANDROID_KEY_ALIAS` | the upload key's alias |
+| `ANDROID_KEY_PASSWORD` | the key's password; the same as the keystore's for PKCS12 |
+| `SUPABASE_URL` | production |
+| `SUPABASE_PUBLISHABLE_KEY` | production |
+| `POSTHOG_API_KEY` | required: a release is not built without error reports |
+| `SUPPLY_JSON_KEY_DATA` | Play service account key (JSON); only the upload needs it |
+| `SUPPLY_RELEASE_STATUS` | optional, see above |
+
+**On a laptop.** The same lane, after `flutter pub get`, `melos run gen` and
+`melos run l10n`:
+
+```bash
+cd apps/mobile/android
+bundle config set --local path vendor/bundle   # once
+bundle install
+infisical login --domain=https://eu.infisical.com
+infisical secrets-manager run --domain=https://eu.infisical.com --projectId=<project-id> \
+  --env=prod --expand=false -- \
+  bundle exec fastlane android build version_name:1.0.0 version_code:1
+```
+
+The lane writes `release.keystore` and `key.properties`, checks the bundle's
+certificate and deletes both files. It refuses to start if either exists. A
+version code sent to Play must be higher than any uploaded before. Codemagic
+uses its own build number, so a laptop upload must not overtake it.
+
+**On a new laptop** there is nothing to copy. Install Flutter 3.50.0, the Android
+SDK, Java 21, Ruby with bundler and the Infisical CLI 0.46.4, then log in.
 
 **Expand, then contract.** Phones are offline-first and may run a build from a
 month ago when a migration lands. Every migration therefore keeps the previous
@@ -1023,6 +1084,8 @@ Every hosted dependency, with the EU option chosen and the reason:
 | Static hosting / CDN | Cloudflare Workers static assets | US, but serves static files only: the forms post straight to Supabase, so form data never reaches it. It still sees request metadata (IP address, user agent) in its logs, as any host does; the privacy notice names it. Free with no traffic cap. Bunny.net (SI, about $1/month) is the fully-EU fallback; any static host works |
 | DNS / domain | Cloudflare, `rsapps.org` zone | US; DNS only. The domain was already there |
 | Source hosting and CI | GitHub Actions | US, but holds code only, no user data |
+| Release builds of the app | Codemagic | holds the code and, during a build, the release keys; no user data reaches it |
+| Release secrets | Infisical EU cloud | EU region, and self-hostable; holds release keys only, no user data |
 
 Rule for new dependencies: an EU region or an EU company, or self-hostable in
 the EU behind an adapter. If none applies, nothing people enter may reach it
@@ -1241,3 +1304,4 @@ that the portal shows a card on the technician's instruction.
 | 2026-12-29 | Error reports go to PostHog, not Sentry or GlitchTip | PostHog is planned for analytics anyway: one vendor, one key, one entry in the privacy policy. |
 | 2026-12-30 | The app is released through Codemagic and fastlane, Android first, started by hand from `main` | Bodyspace, the owner's other app, already ships this way. |
 | 2026-12-30 | Production releases of the backend and the website start by hand (Run workflow) from `main`, not from a `v*` tag; order: backend, website, app | Only merged and checked code can reach production; the owner's approval on the `production` environment stays. |
+| 2026-12-30 | The app's release keys are in Infisical (EU cloud); deploy secrets stay in the GitHub environments, `.env` files are for development. Replaces "No hosted secrets manager" of 2026-09-28 for the app release | Codemagic and a laptop read the same keys, nothing is copied between machines, and Codemagic holds only a read-only login. EU region and self-hostable; a self-hoster does not need it. |
