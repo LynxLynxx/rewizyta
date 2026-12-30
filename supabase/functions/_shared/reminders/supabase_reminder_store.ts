@@ -1,8 +1,15 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import type { ClaimedSms, DueReminder, NewReminder, ReminderStore, SmsQueueStore } from './reminder_store.ts';
+import type {
+  ClaimedSms,
+  DueReminder,
+  NewReminder,
+  ReminderStore,
+  SmsDeliveryStore,
+  SmsQueueStore,
+} from './reminder_store.ts';
 
-/** [ReminderStore] and [SmsQueueStore] over the service-role-only SQL functions, through PostgREST RPC. */
-export class SupabaseReminderStore implements ReminderStore, SmsQueueStore {
+/** [ReminderStore], [SmsQueueStore] and [SmsDeliveryStore] over the service-role-only SQL functions, through PostgREST RPC. */
+export class SupabaseReminderStore implements ReminderStore, SmsQueueStore, SmsDeliveryStore {
   constructor(private readonly client: SupabaseClient) {}
 
   dueReminderAccounts(): Promise<string[]> {
@@ -32,6 +39,14 @@ export class SupabaseReminderStore implements ReminderStore, SmsQueueStore {
 
   async releaseDueSms(id: string): Promise<void> {
     await this.call('release_due_sms', { p_id: id });
+  }
+
+  recordSmsDelivery(id: string, providerMessageId: string | null, error: string | null): Promise<boolean> {
+    return this.call<boolean>('record_sms_delivery', {
+      p_id: id,
+      p_provider_message_id: providerMessageId,
+      p_error: error,
+    });
   }
 
   /** Throws with the database's message only: its details can quote a row. */

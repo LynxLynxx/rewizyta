@@ -55,11 +55,26 @@ comment on table public.waitlist_signups is
   'Pre-launch mailing list. Service role only (RLS forced, no policy). See docs/DATABASE.md.';
 
 -- ---------------------------------------------------------------------------
+-- promo_redemptions
+-- ---------------------------------------------------------------------------
+
+-- One row per account that used a promo code; the primary key keeps it to one
+-- code. Written by redeem_promo(), gone with the account.
+create table public.promo_redemptions (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  redeemed_at timestamptz not null default now()
+);
+
+comment on table public.promo_redemptions is
+  'One row per account that used a promo code. Service role only (RLS forced, no policy).';
+
+-- ---------------------------------------------------------------------------
 -- rate_limits: fixed-window counters for public endpoints
 -- ---------------------------------------------------------------------------
 
 create table public.rate_limits (
-  -- '<endpoint>:<hmac of the client ip>'. Never the address itself.
+  -- '<endpoint>:<hmac of the client ip>', never the address itself, or
+  -- 'redeem_promo:<user id>'.
   key text not null,
   window_start timestamptz not null,
   hits integer not null default 1,
@@ -67,7 +82,7 @@ create table public.rate_limits (
 );
 
 comment on table public.rate_limits is
-  'Hit counters keyed by a keyed hash of the caller. Rows older than a day are deleted on the next hit.';
+  'Hit counters keyed by a keyed hash of the caller, or its account id. Rows older than a day are deleted on the next hit.';
 
 -- ---------------------------------------------------------------------------
 -- The opt-out record (retention: an unsubscribed row is deleted 30 days after

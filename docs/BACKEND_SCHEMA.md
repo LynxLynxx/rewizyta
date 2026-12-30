@@ -24,6 +24,7 @@
 - [Remote-only tables](#remote-only-tables)
   - [`purchases` – store receipts](#purchases--store-receipts)
   - [`waitlist_signups` – the mailing list and the promo codes](#waitlist_signups--the-mailing-list-and-the-promo-codes)
+  - [`promo_redemptions` – one code per account](#promo_redemptions--one-code-per-account)
   - [`waitlist_opt_outs` – purged opt-outs](#waitlist_opt_outs--purged-opt-outs)
   - [`rate_limits` – counters for public endpoints](#rate_limits--counters-for-public-endpoints)
 - [Row Level Security](#row-level-security)
@@ -110,7 +111,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: tombstones, waitlist_signups, waitlist_opt_outs, rate_limits, account_deletions
+ remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -143,7 +144,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `slot_minutes` | `integer` | Default 60, `> 0`. Length of one visit slot. |
 | `travel_speed_kmh` | `integer` | Default 40, `> 0`. Turns straight-line distance into a travel estimate. |
 | `route_mode` | `text` not null | `nearest_neighbour` (default), `manual`. |
-| `paid_until` | `date` | Reminders are sent while `paid_until >= today`. Extended by `redeem-promo` (trial) and `verify-purchase` (passes). Only the server changes it. |
+| `paid_until` | `date` | Reminders are sent while `paid_until >= today`. `redeem-promo` moves it to the later of its value and today + 90 days, today being the date in `Europe/Warsaw`; `verify-purchase` (passes, not built yet) will extend it too. Only the server changes it. |
 | `portal_enabled` | `boolean` default true | Whether the client portal may show this technician's cards at all (see `client_links`). The switch in Settings. Not built: comes with the portal's migration. |
 | `created_at, updated_at, deleted_at` | | |
 
@@ -391,8 +392,15 @@ queue.
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
 and the sending job through `settle_due_sms()`, `claim_due_sms()`,
-`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, all
-executable by `service_role` only (`TRD.md`, "SMS on the server").
+`finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
+the delivery webhook through `record_sms_delivery(id, provider_message_id,
+error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+After a delivery report, `delivered` means the SMS reached the phone; it
+replaces every other status and clears `error`. `failed` means it did not, and
+keeps `sent_at`, because the message was sent (unlike a refusal at send time,
+which clears it). A report never fails a row that is already `delivered`,
+`failed` or `cancelled`. When no final report comes, the row stays `sent`.
 
 `sent` without a `provider_message_id` means the reminder was claimed for
 sending and no gateway id was stored: a send in flight, a run cut off in the
@@ -554,8 +562,8 @@ RLS: the user can `select` their own rows; only the service role writes.
 | `last_mailed_at` | `timestamptz` | Stamped by `waitlist_claim_launch_mail()`; null means "has not had the launch mail". |
 | `promo_code` | `text` not null unique | Human-typeable, e.g. `REWI-7K3M-9QZT`: Crockford base32 without the vowels A and E, 30^8 codes. Generated on sign-up and shown on the page, only to a new address. |
 | `promo_reward` | `text` default `'trial_90d'` | `sms_100`, `trial_90d`; the campaign decides. The waitlist page promises three free months, so the default is `trial_90d` and earlier rows were backfilled (`*_waitlist_promo_reward.sql`). A campaign with another reward changes the default in a new migration. |
-| `redeemed_at` | `timestamptz` | Set by `redeem-promo`. |
-| `redeemed_by` | `uuid` → `auth.users` | The account that used it. One code, one account. |
+| `redeemed_at` | `timestamptz` | When `redeem_promo()` paid the code out. Set means used, for good. |
+| `redeemed_by` | `uuid` → `auth.users` | The account that used it. One code, one account. Null again once that account is deleted; the code stays used. |
 | `created_at` | `timestamptz` default `now()` | |
 
 No user rows. RLS enabled and forced with **no** policy, and every grant to
@@ -570,10 +578,24 @@ executable by `service_role` alone:
 | `waitlist_unsubscribe(token)` | Sets `unsubscribed_at` (idempotent), clears any pending confirm token and the phone number (its consent is withdrawn). |
 | `waitlist_claim_launch_mail()` | Takes the next confirmed, subscribed address that has not had the launch mail (oldest `created_at`, then `id`), stamps `last_mailed_at` and returns `id`, `email`, `promo_code`, `unsubscribe_token`; no row when none is left. At most one row per call, and two runs at the same time never get the same address (`for update skip locked`). |
 | `waitlist_release_launch_mail(id)` | Sets `last_mailed_at` back to null when the mail was not sent; an unknown id changes nothing. |
+| `redeem_promo(user_id, code)` | Pays a code (`REWI-XXXX-XXXX`) out to an account, in one transaction, and returns `{status, paid_until}`. Counts the try (10 an hour per account, else `rate_limited`), locks the profile (none is an error), then the code's row: `unknown_code`; `redeemed` with nothing changed when this account already used it (while the code's row exists); `code_used`; `account_redeemed` when the account used another code (its `promo_redemptions` row exists). A reward other than `trial_90d` is an error and leaves the code unused. Otherwise it sets `redeemed_at` and `redeemed_by`, writes the `promo_redemptions` row, extends `profiles.paid_until`, moves the profile's `updated_at` one microsecond past its own value and returns `redeemed`. `paid_until` is set only with `redeemed`. |
 
 Tokens are 256-bit random values looked up through their unique index, so
 there is nothing to learn from timing. The reward lands on `profiles`
-(`sms_balance` or `paid_until`) inside the same transaction as `redeemed_at`.
+(today only `paid_until`; nothing pays out `sms_100` yet) inside the same
+transaction as `redeemed_at`.
+
+### `promo_redemptions` – one code per account
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | `uuid` PK → `auth.users`, on delete cascade | The primary key keeps it to one code per account. |
+| `redeemed_at` | `timestamptz` not null default `now()` | |
+
+Written by `redeem_promo()` in the same transaction as the profile change. No
+e-mail, code or address. RLS enabled and forced with no policy, and every grant
+to `anon` and `authenticated` revoked. Not synced, so it is not in the account
+export.
 
 ### `waitlist_opt_outs` – purged opt-outs
 
@@ -592,7 +614,7 @@ nobody but the job's owner. Both tables are service role only, like
 
 | Column | Type | Notes |
 |---|---|---|
-| `key` | `text` | `<endpoint>:<hmac>`: an HMAC-SHA-256 of the caller's IP under the `WAITLIST_IP_SALT` function secret, never the address. `<endpoint>:*` counts everyone together. |
+| `key` | `text` | `<endpoint>:<hmac>`: an HMAC-SHA-256 of the caller's IP under the `WAITLIST_IP_SALT` function secret, never the address. `<endpoint>:*` counts everyone together. `redeem_promo:<user_id>` counts one account's tries at a promo code, under its id as it is. |
 | `window_start` | `timestamptz` | Start of the fixed window (`date_bin`). |
 | `hits` | `integer` | |
 
@@ -632,7 +654,7 @@ soft and the physical ones (purge, account deletion) run as the server.
 full set, which hosted projects stopped doing by default for new tables on
 2026-10-30.
 
-`profiles` uses `user_id` as well. `waitlist_signups` and `rate_limits` get RLS with no policy.
+`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions` and `rate_limits` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
 only through the `portal_*` functions described under `client_links`.
 `public.keepalive()` is the one function granted to `anon`; it stamps the
@@ -800,6 +822,7 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 
 **Retention and purge.**
 
+- A `promo_redemptions` row stays as long as its account and goes with it.
 - Soft-deleted rows (`deleted_at` set) are kept for **30 days** so every device
   learns about the deletion, then hard-deleted by the nightly `purge_deleted()`
   (job `purge-deleted`, 03:00 UTC); the id goes to `tombstones`. The phone
@@ -816,8 +839,9 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
   keyed hash only (`waitlist_opt_outs`), to honour the opt-out. `/prywatnosc/`
   and `/wypisz/` state this to the reader. The 30-day rule is the daily
   `waitlist_purge()`; the 12-month rule is not built yet (it needs the launch date).
-- `rate_limits` rows (keyed hashes of IP addresses) live for one day; every
-  call to `rate_limit_hit` and the daily `waitlist_purge()` delete the older ones.
+- `rate_limits` rows (keyed hashes of IP addresses, and for `redeem_promo()` the
+  account's id) live for one day; every call to `rate_limit_hit` and the daily
+  `waitlist_purge()` delete the older ones.
 - `client_links`: an unclaimed invitation is deleted when it expires; a
   claimed link goes with the card (the 30-day purge) or with the portal
   account (its deletion removes the `auth.users` row and the links, nothing
@@ -845,7 +869,14 @@ export and deletion".
   pull that ran meanwhile; `sync_pull`'s `server_now` allows for transactions
   still open (see "The server's side"). A server job that changes a synced row
   (M6's delivery statuses, `paid_until`) bumps `updated_at` too, or the phone's
-  LWW ignores the change.
+  LWW ignores the change. `profiles` is the exception to stamping `now()`:
+  `redeem_promo()` sets `updated_at` one microsecond past the row's own value,
+  so the phone takes the row, while a profile edit still waiting there stays
+  newer and is applied. Two limits: after that edit is pushed, the server's row
+  and the phone's carry the same stamp, so the pull skips it until the next
+  change (the app has `paid_until` from the function's answer); and an edit made
+  with the phone clock behind the row is stamped exactly one microsecond past
+  it, ties the server's bump and is dropped by `sync_push`.
 - A row purged by the nightly `purge_deleted()` leaves its id in `tombstones`.
   `sync_push` refuses a tombstoned id and both RPCs return such ids under
   `purged`, so the phone deletes its copy (the wire contract below). Older

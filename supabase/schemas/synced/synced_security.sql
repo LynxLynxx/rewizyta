@@ -161,3 +161,7 @@ grant execute on function public.settle_due_sms() to service_role;
 grant execute on function public.claim_due_sms() to service_role;
 grant execute on function public.finish_due_sms(uuid, text, text) to service_role;
 grant execute on function public.release_due_sms(uuid) to service_role;
+
+-- The delivery webhook's function: it moves any account's reminder.
+revoke all on function public.record_sms_delivery(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.record_sms_delivery(uuid, text, text) to service_role;

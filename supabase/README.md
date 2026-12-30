@@ -6,7 +6,7 @@ The backend. Everything a self-hoster needs is in this folder:
 |---|---|
 | `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders), `send-pending-sms` (which sends the due ones; ["Reminder jobs"](#reminder-jobs) starts both), and `export-account` and `delete-account`, which the app calls with the user's session. Later: `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), `send-due-reminders` (which creates the day's SMS reminders), `send-pending-sms` (which sends the due ones; ["Reminder jobs"](#reminder-jobs) starts both), `sms-webhook` (which SMSAPI calls with delivery reports), and `export-account`, `delete-account` and `redeem-promo` (which pays out a waitlist promo code), which the app calls with the user's session. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -167,12 +167,19 @@ the origin, the input and the rate limits themselves; `waitlist-launch-mail`
 checks the caller's secret, and does not start without
 `WAITLIST_LAUNCH_SECRET` (locally, put it in `functions/.env`).
 
+`sms-webhook` is public too: SMSAPI calls it, and it checks
+`SMS_WEBHOOK_SECRET`, the last part of its path. Set that secret
+(`openssl rand -hex 32`, not the one of the reminder jobs) on every project;
+with `SMS_PROVIDER=smsapi`, `send-pending-sms` does not start without it either.
+`SMS_FUNCTIONS_URL` overrides the base of the address SMSAPI is given,
+`<SUPABASE_URL>/functions/v1` by default.
+
 CI applies every migration to a fresh database on each pull request, so a
 migration that does not apply cannot reach `main`.
 
-`export-account` and `delete-account` keep `verify_jwt = true`. The gateway
-also passes the legacy anon and service-role JWTs and a bare `apikey`, so both
-functions check that the caller is a signed-in user (`functions/_shared/auth.ts`).
+`export-account`, `delete-account` and `redeem-promo` keep `verify_jwt = true`.
+The gateway also passes the legacy anon and service-role JWTs and a bare
+`apikey`, so each of them checks that the caller is a signed-in user (`functions/_shared/auth.ts`).
 
 ## Sending the launch mail
 
@@ -268,7 +275,7 @@ and use this section for what is specific to Rewizyta.
    | `API_EXTERNAL_URL` | `https://api.example.com/auth/v1` |
    | `SITE_URL` | the website's origin, `https://example.com`; the base of links in auth mail |
    | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`, `SMTP_SENDER_NAME` | your SMTP account (the default is a fake mail server) |
-   | `FUNCTIONS_VERIFY_JWT` | `false`. One switch for every function; `config.toml`'s per-function `verify_jwt` is not read here. `export-account` and `delete-account` check the caller themselves |
+   | `FUNCTIONS_VERIFY_JWT` | `false`. One switch for every function; `config.toml`'s per-function `verify_jwt` is not read here. `export-account`, `delete-account` and `redeem-promo` check the caller themselves |
 
 3. The compose file passes only some of GoTrue's settings. Add the rest to
    `environment:` of the `auth` service in `docker-compose.yml` (`update.sh`
@@ -383,13 +390,14 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | Function | Reads |
 |---|---|
 | `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
-| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN`); without them it does not start. Each `POST` sends what is due now, up to 200 messages |
-| `export-account`, `delete-account` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
+| `sms-webhook` | required: `SMS_WEBHOOK_SECRET` (`openssl rand -hex 32`; letters, digits, `-` and `_`), the last part of its path; without it the function does not start. SMSAPI calls it with a `GET`, so it must be reachable from the internet |
+| `export-account`, `delete-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
 
-With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so the account
+With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so these three
 functions' own check is the only guard. Before exposing the stack, call one with
 the publishable key as the bearer; it must answer 401 `unauthorized`, never run:
 
@@ -448,7 +456,7 @@ PostHog key empty, or run your own PostHog.
 
 **Not checked.** The Envoy gateway (Compose's default) on `/functions/v1/` without
 an `apikey` (the waitlist site sends none; the Kong config passes it);
-`auth.getClaims` in the two account functions against self-hosted Auth (the `curl`
+`auth.getClaims` in those three functions against self-hosted Auth (the `curl`
 above, and a real sign-in, are the test); the
 extensions, roles and grants above on the self-hosted image; GoTrue fetching the
 templates from the `templates` service (send yourself a sign-up code to see).
@@ -503,7 +511,7 @@ supabase db query --project-ref <ref> \
 - Every table gets `enable row level security` and a policy scoped to
   `auth.uid()` **in the same migration that creates it**.
 - The SMS gateway credentials live in function secrets
-  (`supabase secrets set SMS_API_TOKEN=...`), never in a migration or the app.
+  (`supabase secrets set SMSAPI_TOKEN=...`), never in a migration or the app.
 - Schema changes are migrations generated from `schemas/`. Never edit the
   database by hand and forget.
 - A migration must keep working for the previous app release: expand, then

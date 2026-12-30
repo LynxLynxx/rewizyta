@@ -50,3 +50,9 @@ export interface SmsQueueStore {
   /** Back to pending. */
   releaseDueSms(id: string): Promise<void>;
 }
+
+/** The database behind the delivery webhook. */
+export interface SmsDeliveryStore {
+  /** Delivered, or, with [error], failed. True when the row changed. */
+  recordSmsDelivery(id: string, providerMessageId: string | null, error: string | null): Promise<boolean>;
+}

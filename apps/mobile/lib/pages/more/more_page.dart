@@ -4,8 +4,8 @@ import 'package:rewizyta/router/routes/routing/onboarding_route.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
 /// Więcej: the screens used rarely. Usługi i cykle, Podsumowanie miesiąca,
-/// Ustawienia, Konto and Pierwsze uruchomienie; reminders join them
-/// (`docs/APP_FLOW.md`).
+/// Ustawienia, Konto, Pierwsze uruchomienie and `moreLicenses`; reminders join
+/// them (`docs/APP_FLOW.md`).
 class const MorePage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -38,6 +38,11 @@ class const MorePage({super.key}) extends StatelessWidget {
             title: Text(l10n.moreOnboarding),
             trailing: const ExcludeSemantics(child: Text('›')),
             onTap: () => const OnboardingRoute().push<void>(context),
+          ),
+          ListTile(
+            title: Text(l10n.moreLicenses),
+            trailing: const ExcludeSemantics(child: Text('›')),
+            onTap: () => const LicensesRoute().push<void>(context),
           ),
         ],
       ),

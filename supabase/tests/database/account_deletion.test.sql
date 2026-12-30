@@ -68,6 +68,12 @@ insert into public.tombstones (id, user_id, entity) values
   ('a0000000-0000-4000-8000-00000000000b', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'clients'),
   ('a0000000-0000-4000-8000-00000000000c', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'clients');
 
+-- A used promo code per account: that row goes with the account too.
+insert into public.promo_redemptions (user_id) values
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+
 -- The tables in public that hold a row of the given user: every table with a
 -- user_id column, so a table added later is checked without touching this file.
 create function pg_temp.tables_holding(p_user_id uuid) returns text language sql as $$
@@ -213,8 +219,8 @@ select is(
 ) from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
 select is(
   pg_temp.user_id_tables(),
-  'appointments, clients, devices, equipment, profiles, reminders, service_types, tombstones, trades, visit_items, visits',
-  'those are the ten synced tables and tombstones'
+  'appointments, clients, devices, equipment, profiles, promo_redemptions, reminders, service_types, tombstones, trades, visit_items, visits',
+  'those are the ten synced tables, tombstones and promo_redemptions'
 );
 select is(pg_temp.key_count(u), 1, 'before the deletion the account has its data key')
 from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
