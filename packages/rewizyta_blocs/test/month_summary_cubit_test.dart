@@ -76,12 +76,12 @@ void main() {
     equipment.add(const []);
     await Future<void>.delayed(Duration.zero);
 
-    expect(cubit.state.isLoading, isTrue);
+    expect(cubit.state.status, ListStatus.loading);
 
     serviceTypes.add(const []);
     await Future<void>.delayed(Duration.zero);
 
-    expect(cubit.state.isLoading, isFalse);
+    expect(cubit.state.status, ListStatus.ready);
     await cubit.close();
   });
 
@@ -148,9 +148,41 @@ void main() {
     visits.addError(Exception('boom'));
     await Future<void>.delayed(Duration.zero);
 
-    expect(cubit.state, const MonthSummaryState(isLoading: false));
+    expect(cubit.state, const MonthSummaryState(status: ListStatus.failed));
     expect(errors, hasLength(1));
     await sub.cancel();
     await cubit.close();
+  });
+
+  test('an error after data keeps the numbers', () async {
+    final cubit = await loaded([visit('a', DateTime.utc(2026, 11, 2))]);
+    addTearDown(cubit.close);
+    final errors = <Object>[];
+    final sub = cubit.errorStream.listen(errors.add);
+    addTearDown(sub.cancel);
+
+    visits.addError(Exception('boom'));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cubit.state.status, ListStatus.ready);
+    expect(cubit.state.summary?.visits, 1);
+    expect(errors, hasLength(1));
+  });
+
+  test('data after an error gives ready', () async {
+    final cubit = build()..init();
+    addTearDown(cubit.close);
+    visits.addError(Exception('boom'));
+    await Future<void>.delayed(Duration.zero);
+    expect(cubit.state.status, ListStatus.failed);
+
+    visits.add(const []);
+    items.add(const []);
+    equipment.add(const []);
+    serviceTypes.add(const []);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cubit.state.status, ListStatus.ready);
+    expect(cubit.state.summary, isNotNull);
   });
 }
