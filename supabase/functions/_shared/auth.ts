@@ -1,6 +1,6 @@
 /**
  * The signed-in user behind a request, for the functions a user calls with
- * their own session (`export-account`, `delete-account`).
+ * their own session (`export-account`, `delete-account`, `redeem-promo`).
  *
  * `verify_jwt` is on for them, but the gateway also lets through the legacy
  * anon and service-role JWTs and a request that carries only the `apikey`
