@@ -142,6 +142,7 @@ Map<String, dynamic> profileJson({String updatedAt = '2026-09-28T10:00:00Z'}) =>
   'sms_sender_name': null,
   'sms_template': 'Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}.',
   'reminder_offsets_days': [30, 7],
+  'reminders_enabled': true,
   'sms_balance': 0,
   'timezone': 'Europe/Warsaw',
   'home_lat': 52.23,

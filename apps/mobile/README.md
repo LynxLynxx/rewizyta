@@ -12,7 +12,7 @@ lib/
     app.dart             MaterialApp.router
     config/              AppConfig from --dart-define
     dependency/          Dependencies – the get_it container, registered bottom-up
-    integrations/        vendor SDK adapters (Sentry, PostHog, FCM) – M7
+    integrations/        vendor SDK adapters (PostHog, FCM) – M7
   common/handlers/       ErrorHandlerStateMixin, SignalHandlerStateMixin
   router/                GoRouter table and RoutePaths
   pages/<feature>/       XPage (provides the cubit) + XView (renders)

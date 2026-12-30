@@ -57,7 +57,7 @@ melos run e2e          # Maestro flows on a running Android emulator (brew insta
 melos run coverage     # the same with --coverage, then line coverage per package (tool/coverage.sh)
 melos run functions:check  # edge functions: deno fmt, lint, check, test (needs Deno 2)
 melos run db:test      # pgTAP tests in supabase/tests against the local database
-melos run test:integration  # sync round trip vs the local stack (supabase start, db reset first)
+melos run test:integration  # sync round trip, sign-up and password reset vs the local stack (supabase start, db reset first)
 melos run check        # gen + l10n + format + analyze + test, app and sites
 melos run --list       # everything else (serve a site, build the sites, ...)
 supabase start / db reset / functions serve     # from the repo root (the CLI finds supabase/)
@@ -94,8 +94,8 @@ format → analyze matters; `melos run check` does it right.
 4. **Every remote table has RLS enabled and forced, with a policy on `user_id = auth.uid()`,
    in the same migration that creates it.** Schema changes are migrations under
    `supabase/migrations/`; never edit the database by hand.
-5. **Secrets never enter the repo.** Supabase URL and publishable key, Sentry
-   DSN and PostHog key come from `--dart-define-from-file=.env`; gateway tokens
+5. **Secrets never enter the repo.** Supabase URL and publishable key and the
+   PostHog key come from `--dart-define-from-file=.env`; gateway tokens
    live in Supabase function secrets. `.env.example` documents the keys. An
    empty key means the no-op adapter, so the app always builds. The repo is
    public: no hosted project refs or hostnames (use `<ref>.supabase.co`), no real
@@ -274,7 +274,7 @@ format → analyze matters; `melos run check` does it right.
 - **Third-party SDKs sit behind adapters** in `rewizyta_services`
   (`AnalyticsService`, `ReportingService`, `PushNotificationsService`,
   `ContactsService`, `GeocodingService`) with a no-op implementation each.
-  Vendor implementations (PostHog EU, Sentry EU, FCM, flutter_contacts, the
+  Vendor implementations (PostHog EU, FCM, flutter_contacts, the
   platform geocoder through `geocoding`) live in
   `apps/mobile/lib/app/integrations/` and are chosen in
   `_registerReporting()` from `AppConfig`. Nothing else knows the vendor.
@@ -408,8 +408,8 @@ comment that names the limit.
 - Reminders are materialised and sent by a daily server job, not by the phone.
 - Route ordering for a day is nearest-neighbour on straight-line distance, on the phone.
 - Melos + pub workspace for the Flutter side; Jaspr sites keep separate lockfiles.
-- Crash reporting: Sentry (EU region) or self-hosted GlitchTip. Analytics:
-  PostHog EU cloud. Push: FCM behind the adapter (no EU alternative reaches
+- Error reports and analytics: PostHog EU cloud (2026-12-29 for error reports:
+  one vendor, one key, one privacy-policy entry). Push: FCM behind the adapter (no EU alternative reaches
   Android reliably). E-mail: Brevo (free plan) now, Scaleway TEM at volume.
 - The site: Cloudflare Workers static assets, DNS at Cloudflare for
   `rsapps.org` (2026-09-30). US, but form data never reaches it (it sees request

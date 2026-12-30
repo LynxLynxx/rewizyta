@@ -44,7 +44,7 @@ void main() {
     _TestDependencies().factory<OnboardingCubit>(() => onboarding);
 
     final clients = MockClientsCubit();
-    when(() => clients.state).thenReturn(const ClientsState(isLoading: false));
+    when(() => clients.state).thenReturn(const ClientsState(status: ListStatus.ready));
     when(() => clients.errorStream).thenAnswer((_) => const Stream.empty());
     _TestDependencies().factory<ClientsCubit>(() => clients);
   });

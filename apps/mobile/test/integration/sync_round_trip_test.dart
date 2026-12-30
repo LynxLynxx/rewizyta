@@ -265,6 +265,7 @@ final class _Phone(
     visits,
     transaction,
     _FakeGeocoder(),
+    RemindersServiceImpl(remindersRepo, transaction),
   );
 
   /// bootstrap.dart's order: auth, sync, devices.

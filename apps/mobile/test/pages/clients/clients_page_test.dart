@@ -57,7 +57,7 @@ void main() {
   testWidgets('a client with equipment shows its status, one without shows none', (tester) async {
     when(() => cubit.state).thenReturn(
       const ClientsState(
-        isLoading: false,
+        status: ListStatus.ready,
         items: [
           ClientListItemViewModel(
             id: '1',
@@ -77,7 +77,7 @@ void main() {
   });
 
   testWidgets('shows the empty message and no search when there are no clients', (tester) async {
-    when(() => cubit.state).thenReturn(const ClientsState(isLoading: false));
+    when(() => cubit.state).thenReturn(const ClientsState(status: ListStatus.ready));
 
     await tester.pumpApp(subject());
 
@@ -86,7 +86,8 @@ void main() {
   });
 
   testWidgets('renders the count and one tile per client with its address', (tester) async {
-    when(() => cubit.state).thenReturn(const ClientsState(isLoading: false, items: [jan, anna]));
+    when(() => cubit.state)
+        .thenReturn(const ClientsState(status: ListStatus.ready, items: [jan, anna]));
 
     await tester.pumpApp(subject());
 
@@ -97,7 +98,8 @@ void main() {
   });
 
   testWidgets('typing in the search field searches', (tester) async {
-    when(() => cubit.state).thenReturn(const ClientsState(isLoading: false, items: [jan, anna]));
+    when(() => cubit.state)
+        .thenReturn(const ClientsState(status: ListStatus.ready, items: [jan, anna]));
 
     await tester.pumpApp(subject());
     await tester.enterText(find.byType(TextField), 'jan');
@@ -108,7 +110,7 @@ void main() {
   testWidgets('a search that matches nobody says so', (tester) async {
     when(
       () => cubit.state,
-    ).thenReturn(const ClientsState(isLoading: false, items: [jan], query: 'xyz'));
+    ).thenReturn(const ClientsState(status: ListStatus.ready, items: [jan], query: 'xyz'));
 
     await tester.pumpApp(subject());
 
@@ -121,7 +123,7 @@ void main() {
   testWidgets('a client deleted on its card, out of signal since, comes back with Cofnij', (
     tester,
   ) async {
-    when(() => cubit.state).thenReturn(const ClientsState(isLoading: false, items: [jan]));
+    when(() => cubit.state).thenReturn(const ClientsState(status: ListStatus.ready, items: [jan]));
     when(() => cubit.restoreClient('1')).thenAnswer((_) async {});
     final router = GoRouter(
       initialLocation: const ClientsRoute().location,
@@ -164,7 +166,7 @@ void main() {
     testWidgets('Import z kontaktów sits under Dodaj klienta (${items.length} clients)', (
       tester,
     ) async {
-      when(() => cubit.state).thenReturn(ClientsState(isLoading: false, items: items));
+      when(() => cubit.state).thenReturn(ClientsState(status: ListStatus.ready, items: items));
 
       await tester.pumpApp(subject());
 
@@ -184,7 +186,7 @@ void main() {
     (null, null),
   ]) {
     testWidgets('the import sheet closed with $count says so', (tester) async {
-      when(() => cubit.state).thenReturn(const ClientsState(isLoading: false));
+      when(() => cubit.state).thenReturn(const ClientsState(status: ListStatus.ready));
       final import = MockContactsImportCubit();
       final signals = StreamController<ContactsImported>.broadcast();
       addTearDown(signals.close);
@@ -213,4 +215,20 @@ void main() {
       if (toast != null) expect(find.text(toast), findsOneWidget);
     });
   }
+
+  testWidgets('a failed read says so, keeps the buttons and hides search and count', (
+    tester,
+  ) async {
+    when(() => cubit.state).thenReturn(const ClientsState(status: ListStatus.failed));
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Nie udało się wczytać danych. Uruchom aplikację ponownie.'), findsOneWidget);
+    expect(find.text('Nie masz jeszcze klientów.'), findsNothing);
+    expect(find.text('Nikogo nie znaleziono.'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Dodaj klienta'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Import z kontaktów'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('0'), findsNothing);
+  });
 }
