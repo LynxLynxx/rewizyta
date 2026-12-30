@@ -161,9 +161,8 @@ supabase secrets set --project-ref <ref> \
 
 `BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
 without it. With `true` it sends only within an account's paid period and 300
-messages a month. Set it on a hosted project before the change that introduced
-it is merged or deployed: a merge to `main` deploys to staging, and
-`send-pending-sms` does not start there without it.
+messages a month. Set it on a hosted project before you deploy the functions (a
+merge to `main` deploys them to staging).
 
 `<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
 secret cannot be read back, and you send it with every launch-mail batch.
