@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/expect_field_wiring.dart';
@@ -18,6 +20,16 @@ import '../../helpers/pump_app.dart';
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
 class MockGoRouter() extends Mock implements GoRouter;
+
+class MockContactsImportCubit()
+    extends MockCubit<ContactsImportState>
+    implements ContactsImportCubit;
+
+/// Registers into the get_it instance that `Dependencies` resolves from;
+/// `register*` is protected to subclasses.
+class _TestDependencies() extends DependencyProvider {
+  void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
+}
 
 void main() {
   const loaded = OnboardingState(isLoading: false);
@@ -56,7 +68,7 @@ void main() {
       tester.widget<RawChip>(find.widgetWithText(RawChip, label));
 
   FilledButton startButton(WidgetTester tester) =>
-      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Zaczynamy'));
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Dalej'));
 
   testWidgets('shows the trades unselected, and only skip is enabled', (tester) async {
     await pumpView(tester, loaded);
@@ -106,7 +118,7 @@ void main() {
     await tester.tap(find.text('Kominiarz'));
     verifyNever(() => cubit.toggleTrade(TradeTemplate.chimney));
 
-    await tester.tap(find.text('Zaczynamy'));
+    await tester.tap(find.text('Dalej'));
     verify(cubit.submit).called(1);
   });
 
@@ -236,4 +248,164 @@ void main() {
     await tester.tap(find.text('Pomiń'));
     verify(cubit.skip).called(1);
   });
+
+  const source = OnboardingState(
+    isLoading: false,
+    ownedTrades: {TradeTemplate.gas},
+    step: OnboardingStep.source,
+  );
+
+  /// The progress bars' colours, left to right.
+  List<Color?> bars(WidgetTester tester) => [
+    for (final container in tester.widgetList<Container>(
+      find.byWidgetPredicate(
+        (widget) => widget is Container && widget.constraints?.maxHeight == 4,
+      ),
+    ))
+      (container.decoration! as BoxDecoration).color,
+  ];
+
+  testWidgets('both steps show two bars and which step this is', (tester) async {
+    final states = emitStates(cubit, loaded);
+    await tester.pumpApp(view());
+    final theme = AppTheme.light();
+    final accent = theme.extension<AppColors>()!.accent;
+
+    expect(find.text('KROK 1 Z 2'), findsOneWidget);
+    expect(bars(tester), [accent, theme.colorScheme.outlineVariant]);
+
+    states.add(source);
+    await tester.pump();
+
+    expect(find.text('KROK 2 Z 2'), findsOneWidget);
+    expect(bars(tester), [accent, accent]);
+  });
+
+  testWidgets('the second step asks where the clients come from', (tester) async {
+    await pumpView(tester, source);
+
+    for (final text in [
+      'Skąd weźmiemy klientów?',
+      'Wystarczy imię i telefon. Adresy uzupełnisz przy wizytach.',
+      'Z kontaktów w telefonie',
+      'Zaznaczysz, kto jest klientem',
+      'Wpiszę ręcznie',
+      'Po jednym, przy okazji wizyt',
+      'Zaczynamy',
+      'Wstecz',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.text('Pomiń'), findsNothing);
+    expect(find.byType(RawChip), findsNothing);
+
+    await tester.tap(find.text('Wpiszę ręcznie'));
+    verify(() => cubit.selectSource(OnboardingSource.manual)).called(1);
+
+    await tester.tap(find.text('Wstecz'));
+    verify(cubit.back).called(1);
+  });
+
+  testWidgets('a screen reader hears which choice is selected', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final states = emitStates(cubit, source);
+    await tester.pumpApp(view());
+
+    const contacts = 'Z kontaktów w telefonie\nZaznaczysz, kto jest klientem';
+    const manual = 'Wpiszę ręcznie\nPo jednym, przy okazji wizyt';
+    Matcher choice(String label, {required bool selected}) => isSemantics(
+      label: label,
+      isButton: true,
+      isSelected: selected,
+      hasTapAction: true,
+    );
+    expect(
+      tester.getSemantics(find.text('Z kontaktów w telefonie')),
+      choice(contacts, selected: true),
+    );
+    expect(tester.getSemantics(find.text('Wpiszę ręcznie')), choice(manual, selected: false));
+
+    states.add(source.copyWith(source: OnboardingSource.manual));
+    await tester.pump();
+
+    expect(
+      tester.getSemantics(find.text('Z kontaktów w telefonie')),
+      choice(contacts, selected: false),
+    );
+    expect(tester.getSemantics(find.text('Wpiszę ręcznie')), choice(manual, selected: true));
+    semantics.dispose();
+  });
+
+  testWidgets('system back leaves the second step for the first', (tester) async {
+    await pumpView(tester, source);
+
+    await tester.binding.handlePopRoute();
+
+    verify(cubit.back).called(1);
+  });
+
+  testWidgets('back on the first step keeps what was typed', (tester) async {
+    final states = emitStates(cubit, withProfile);
+    await tester.pumpApp(view());
+
+    states.add(withProfile.copyWith(step: OnboardingStep.source));
+    await tester.pump();
+    expect(find.byType(TextFormField), findsNothing);
+    states.add(withProfile);
+    await tester.pump();
+
+    for (final text in ['Kominiarstwo Testowe', 'Anna', '+48 601 234 567']) {
+      expect(find.text(text), findsOneWidget);
+    }
+  });
+
+  testWidgets('with manual entry, start opens the new-client form', (tester) async {
+    await pumpView(tester, source.copyWith(source: OnboardingSource.manual));
+
+    await tester.tap(find.text('Zaczynamy'));
+    await tester.pump();
+
+    verify(() => router.go('/clients/new')).called(1);
+  });
+
+  for (final (count, toast) in [
+    (2, 'Dodano 2 klientów. Adresy uzupełnisz przy wizycie.'),
+    (0, null),
+    (null, null),
+  ]) {
+    testWidgets('with contacts, the import sheet closed with $count', (tester) async {
+      final import = MockContactsImportCubit();
+      final imported = StreamController<ContactsImported>.broadcast();
+      addTearDown(imported.close);
+      when(() => import.state)
+          .thenReturn(const ContactsImportState(status: ContactsImportStatus.ready));
+      when(() => import.errorStream).thenAnswer((_) => const Stream.empty());
+      when(() => import.signalStream).thenAnswer((_) => imported.stream);
+      when(import.init).thenAnswer((_) async {});
+      _TestDependencies().factory<ContactsImportCubit>(() => import);
+      addTearDown(() => Dependencies.instance.reset);
+      await pumpView(tester, source);
+
+      await tester.tap(find.text('Zaczynamy'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kontakty z telefonu'), findsOneWidget);
+
+      if (count == null) {
+        await tester.tap(find.text('Anuluj'));
+      } else {
+        imported.add(ContactsImported(count: count));
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kontakty z telefonu'), findsNothing);
+      if (count == null) {
+        verifyNever(() => router.go(any()));
+        expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+      } else {
+        verify(() => router.go('/clients')).called(1);
+      }
+      expect(find.byType(SnackBar), toast == null ? findsNothing : findsOneWidget);
+      if (toast != null) expect(find.text(toast), findsOneWidget);
+    });
+  }
 }
