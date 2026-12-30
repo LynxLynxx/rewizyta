@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The design has no dark theme: these come from its dark incoming-call colours. -->
+    <color name="card_background">#2A2825</color>
+    <color name="card_border">#A8A296</color>
+    <color name="card_text">#F6F4EF</color>
+    <color name="card_text2">#ECE8E0</color>
+    <color name="card_muted">#C9C4BA</color>
+    <color name="card_line">#4A4640</color>
+    <color name="card_overdue_background">#8E2A1B</color>
+    <color name="card_overdue_text">#F7D9D3</color>
+</resources>

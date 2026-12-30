@@ -3,9 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The phone and address of the contact picked on the client form. Read only. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- For the caller card. Android lets an app with it open a screen from the background, and the
-         call-screening role grants it from Android 11, but only to an app that declares it.
-         Nothing is drawn as an overlay. -->
+    <!-- For the caller card, an overlay window. Android lets an app with it open a screen from the
+         background, and the call-screening role grants it from Android 11, but only to an app that
+         declares it. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application
         android:label="Rewizyta"
@@ -43,15 +43,6 @@
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
-        <!-- Its own task, so the app behind it keeps its screen. -->
-        <activity
-            android:name=".CallerCardActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity="org.rsapps.rewizyta.callercard"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:theme="@style/CallerCardTheme" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
