@@ -326,8 +326,8 @@ it offers no switch for, made at start and again after a failed try.
   two phones that seed one account or tick the same item write the same rows
   (`BACKEND_SCHEMA.md`, "Ids of default-catalogue rows", "visit_items"). While
   signed in, the catalogue is copied only after the first pull has finished:
-  a copy made earlier would carry a newer `updated_at` than the account's own
-  rows with the same ids and overwrite them. The sync does not seed a new
+  before it the phone does not know what the account holds, so a copy could add
+  trades the account never picked. The sync does not seed a new
   account: the first-run screen does, by copying the picked trades or, when
   skipped, the whole catalogue (`CatalogService.ensureDefaults`, which does
   nothing once the account has a service type or defaults, deleted ones

@@ -52,9 +52,10 @@ abstract interface class CatalogService() {
   /// template the user already has is left as it is, a soft-deleted one is
   /// restored with the user's values, and only a missing one is copied.
   /// Signed in before the first pull has finished, throws
-  /// [CatalogNotSyncedException]: a copy made then would carry a newer
-  /// `updated_at` than the account's own rows with the same ids and
-  /// overwrite them. A copy clears `SyncStatus.needsOnboarding`. The user is
+  /// [CatalogNotSyncedException]: the phone does not know yet what the account
+  /// holds, so a copy could add trades it never picked. A new row gets an old
+  /// `updated_at`, so it never replaces an edit made on another phone.
+  /// A copy clears `SyncStatus.needsOnboarding`. The user is
   /// the one signed in when called: a sign-out or account switch before the
   /// writes start writes nothing, leaves the flag and throws
   /// [CatalogNotSyncedException]; one during them leaves every id that user's.

@@ -966,6 +966,11 @@ account produce the same ids and converge under LWW. A build with no backend (lo
 user id) keeps random v4 ids. A `(user_id, template_key)` unique violation that still occurs is
 an ordinary `rejected` row.
 
+A default that is new on the phone gets `updated_at` = `1970-01-01T00:00:00Z` (`created_at` stays
+the time of the copy), so a late copy never replaces a row the user has edited on another phone:
+the edit is newer and comes back as `stale`. A restored soft-deleted default is stamped later than
+its deletion instead.
+
 ### The server's side
 
 Built in `supabase/schemas/synced/synced_functions.sql` (M5, 2026-12-03); the
