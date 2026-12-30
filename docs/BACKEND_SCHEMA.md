@@ -484,7 +484,9 @@ incremental pull sends the row again only when it changes).
 `reminder_offsets_days` is JSON text; `work_start` and `work_end` keep the
 `time` text as pulled. The pull writes it, and so does Ustawienia
 (`ProfilesRepository.upsert`: the row and an outbox row in one transaction,
-settings columns only; `ProfileService.save` validates and normalises); the day planner reads its planning columns (`TRD.md`, "Day planning").
+settings columns only; `ProfileService.save` validates and normalises, and
+`ProfileService.setRemindersEnabled` is the second writer, for the automatic
+reminders switch); the day planner reads its planning columns (`TRD.md`, "Day planning").
 
 ### `app_settings`
 
