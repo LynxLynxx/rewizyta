@@ -190,7 +190,7 @@ format → analyze matters; `melos run check` does it right.
   (`melos run layering` checks it). A
   change to a synced row gets an `updated_at` later than the row's own, even
   when the phone's clock is behind, because `sync_push` applies only a strictly
-  newer one (`due_date_updater.dart` shows the pattern). Interfaces are `abstract interface class X`, implementations
+  newer one (`stamp_after.dart` shows the pattern). Interfaces are `abstract interface class X`, implementations
   `final class XImpl implements X` in the same folder; barrels export both
   (the DI container needs the impl).
 - **DI is manual get_it** behind `DependencyProvider`; the one container is

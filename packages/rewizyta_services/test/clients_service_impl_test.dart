@@ -232,6 +232,17 @@ void main() {
         expect(client.lng, 20.03);
       });
 
+      test('stamps an edit past a row that is ahead of the clock', () async {
+        final ahead = now.add(const Duration(hours: 1));
+        when(() => repository.find('c4')).thenAnswer(
+          (_) async => Client(id: 'c4', name: 'Jan', createdAt: created, updatedAt: ahead),
+        );
+
+        final client = await service.saveClient(id: 'c4', name: 'Anna');
+
+        expect(client.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      });
+
       test('drops the coordinates when the address changes', () async {
         final client = await service.saveClient(
           id: 'c1',
@@ -619,6 +630,15 @@ void main() {
       expect(rows.rows['c1'], client('c1', lat: 50.07, lng: 22.24).copyWith(updatedAt: now));
       // The re-read and the write, not the lookup.
       expect(transaction.runs, 1);
+    });
+
+    test('stamps the coordinates past a row that is ahead of the clock', () async {
+      final ahead = now.add(const Duration(hours: 1));
+      store(client('c1').copyWith(updatedAt: ahead));
+
+      await locating.locateClients();
+
+      expect(rows.rows['c1']!.updatedAt, ahead.add(const Duration(microseconds: 1)));
     });
 
     test('leaves out the empty address parts', () async {

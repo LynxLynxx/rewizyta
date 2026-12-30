@@ -129,6 +129,29 @@ void main() {
     });
   });
 
+  group('a row ahead of this clock', () {
+    final ahead = now.add(const Duration(hours: 1));
+    final justAfter = ahead.add(const Duration(microseconds: 1));
+
+    setUp(() {
+      when(() => equipment.find('e')).thenAnswer((_) async => stored.copyWith(updatedAt: ahead));
+      when(() => visits.lastDoneAt('e')).thenAnswer((_) async => earlier);
+    });
+
+    test('is edited with a later updatedAt', () async {
+      final saved = await service.saveEquipment(id: 'e', clientId: 'c', serviceTypeId: 'yearly');
+
+      expect(saved.updatedAt, justAfter);
+    });
+
+    test('is deleted with a later updatedAt', () async {
+      await service.deleteEquipment('e');
+
+      final saved = verify(() => equipment.upsert(captureAny())).captured.single as Equipment;
+      expect((saved.updatedAt, saved.deletedAt), (justAfter, justAfter));
+    });
+  });
+
   test('the reads pass through to the repository', () async {
     when(equipment.watchAll).thenAnswer((_) => Stream.value([stored]));
     when(() => equipment.watchByClient('c')).thenAnswer((_) => Stream.value([stored]));

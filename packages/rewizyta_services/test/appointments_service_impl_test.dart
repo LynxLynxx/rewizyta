@@ -215,4 +215,32 @@ void main() {
       );
     });
   });
+
+  group('a booking ahead of this clock', () {
+    final ahead = now.add(const Duration(hours: 1));
+    final justAfter = ahead.add(const Duration(microseconds: 1));
+
+    Appointment saved() =>
+        verify(() => appointments.upsert(captureAny())).captured.single as Appointment;
+
+    test('is moved with a later updatedAt', () async {
+      when(
+        () => appointments.findByClient('c'),
+      ).thenAnswer((_) async => [appointment().copyWith(updatedAt: ahead)]);
+
+      await service.book(clientId: 'c', startsAt: DateTime(2026, 11, 14, 11).toUtc());
+
+      expect(saved().updatedAt, justAfter);
+    });
+
+    test('changes status with a later updatedAt', () async {
+      when(
+        () => appointments.find('a'),
+      ).thenAnswer((_) async => appointment().copyWith(updatedAt: ahead));
+
+      await service.setStatus('a', AppointmentStatus.cancelled);
+
+      expect(saved().updatedAt, justAfter);
+    });
+  });
 }

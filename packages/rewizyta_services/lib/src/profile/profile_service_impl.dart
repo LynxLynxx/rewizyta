@@ -1,6 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/geocoding/geocoding_service.dart';
 import 'package:rewizyta_services/src/profile/profile_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -84,7 +85,7 @@ final class ProfileServiceImpl(
       travelSpeedKmh: travelSpeedKmh,
       homeLat: Optional(home?.lat),
       homeLng: Optional(home?.lng),
-      updatedAt: _now(),
+      updatedAt: stampAfter(profile.updatedAt, _now()),
     );
     await _repository.upsert(saved);
     return saved;
@@ -96,12 +97,12 @@ final class ProfileServiceImpl(
     if (profile == null) throw const ProfileNotFoundException();
     if (profile.remindersEnabled == enabled) return;
 
-    // sync_push applies only a strictly newer updated_at, and the row may be ahead of this clock.
-    final now = _now();
-    final updatedAt = now.isAfter(profile.updatedAt)
-        ? now
-        : profile.updatedAt.add(const Duration(microseconds: 1));
-    await _repository.upsert(profile.copyWith(remindersEnabled: enabled, updatedAt: updatedAt));
+    await _repository.upsert(
+      profile.copyWith(
+        remindersEnabled: enabled,
+        updatedAt: stampAfter(profile.updatedAt, _now()),
+      ),
+    );
   }
 
   /// Minutes since midnight of an `HH:MM`, or null.

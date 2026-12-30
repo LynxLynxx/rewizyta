@@ -1,5 +1,6 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/planner/day_plan_service.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:stream_transform/stream_transform.dart';
@@ -77,7 +78,10 @@ final class DayPlanServiceImpl(
         final appointment = stop.appointment;
         if (appointment.routePosition != index) {
           await _appointments.upsert(
-            appointment.copyWith(routePosition: Optional(index), updatedAt: now),
+            appointment.copyWith(
+              routePosition: Optional(index),
+              updatedAt: stampAfter(appointment.updatedAt, now),
+            ),
           );
         }
       }

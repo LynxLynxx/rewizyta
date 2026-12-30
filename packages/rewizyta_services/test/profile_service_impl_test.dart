@@ -195,6 +195,15 @@ void main() {
       expect(verify(() => repository.upsert(captureAny())).captured.single, saved);
     });
 
+    test('stamps past a profile that is ahead of the clock', () async {
+      final ahead = now.add(const Duration(hours: 1));
+      when(repository.watch).thenAnswer((_) => Stream.value(profile.copyWith(updatedAt: ahead)));
+
+      final saved = await save();
+
+      expect(saved.updatedAt, ahead.add(const Duration(microseconds: 1)));
+    });
+
     test('writes a new home, and null clears it', () async {
       final moved = await save(home: (lat: 50.0, lng: 22.0));
       expect((moved.homeLat, moved.homeLng), (50.0, 22.0));
