@@ -6,7 +6,7 @@ The backend. Everything a self-hoster needs is in this folder:
 |---|---|
 | `schemas/` | The database as `migrations/` leaves it, written declaratively: `_globals/` (extensions) and one folder per area (`keepalive/`, `waitlist/`, `synced/` for the tables the phone syncs, `pii/` for the per-user data key, `pii_encrypt`/`pii_decrypt` and their `_for` variants for server jobs, `account/` for account deletion), split by kind into `<area>_tables.sql`, `_functions.sql`, `_triggers.sql`, `_security.sql` (RLS, policies, grants), `_indexes.sql` and `_cron.sql`. Read this to see what is deployed. |
 | `migrations/` | Plain SQL, applied in filename order by `supabase db push` / `supabase db reset`. Generated from `schemas/` (see "Changing the schema"). The target schema, including tables not built yet, is in [`../docs/BACKEND_SCHEMA.md`](../docs/BACKEND_SCHEMA.md). |
-| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
+| `functions/` | Edge functions (Deno/TypeScript). Now: `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail` (which the owner calls by hand), and `export-account` and `delete-account`, which the app calls with the user's session. Later: `send-due-reminders` (daily cron), `send-pending-sms`, `sms-webhook`. Shared code (e-mail adapters, HTTP helpers) under `functions/_shared/`. |
 | `tests/` | pgTAP tests for the SQL side (RLS, grants, functions), run by `supabase test db`. |
 | `deno.json` | fmt, lint and test settings for the functions; `deno task check` runs them all. |
 | `config.toml` | Committed. Local ports, auth settings, cron schedules. Hosted projects are configured in the dashboard; CI does not push this file. |
@@ -128,12 +128,18 @@ lists and explains every name:
 supabase secrets set --project-ref <ref> \
   EMAIL_PROVIDER=brevo BREVO_API_KEY=xkeysib-... \
   WAITLIST_SITE_URL=https://<waitlist-domain> WAITLIST_FROM_EMAIL=<sender on a verified domain> \
-  WAITLIST_IP_SALT="$(openssl rand -base64 32)"
+  WAITLIST_IP_SALT="$(openssl rand -base64 32)" \
+  WAITLIST_LAUNCH_SECRET=<secret>
 ```
 
+`<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
+secret cannot be read back, and you send it with every launch-mail batch.
+
 The waitlist functions are public (`verify_jwt = false` in `config.toml`,
-which `supabase functions deploy` honours); they check the origin, the input
-and the rate limits themselves.
+which `supabase functions deploy` honours). The three the website calls check
+the origin, the input and the rate limits themselves; `waitlist-launch-mail`
+checks the caller's secret, and does not start without
+`WAITLIST_LAUNCH_SECRET` (locally, put it in `functions/.env`).
 
 CI applies every migration to a fresh database on each pull request, so a
 migration that does not apply cannot reach `main`.
@@ -141,6 +147,36 @@ migration that does not apply cannot reach `main`.
 `export-account` and `delete-account` keep `verify_jwt = true`. The gateway
 also passes the legacy anon and service-role JWTs and a bare `apikey`, so both
 functions check that the caller is a signed-in user (`functions/_shared/auth.ts`).
+
+## Sending the launch mail
+
+Once the app can be downloaded, run this once a day until it answers
+`"done": true`:
+
+```bash
+curl -sS -X POST https://<ref>.supabase.co/functions/v1/waitlist-launch-mail \
+  -H 'Authorization: Bearer <secret>' \
+  -H 'content-type: application/json' \
+  -d '{"limit": 100}'
+```
+
+Each call mails up to `limit` confirmed, subscribed addresses that have not had
+the mail (1 to 100, 50 without a body) and answers
+`{"sent": …, "failed": …, "stopped": …, "done": …}`. The mail provider's daily
+limit (300 on Brevo's free plan) is shared with the sign-up mails and, once Auth
+uses the same account, with its mails. Before the first call, check that the
+project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
+address as mailed.
+
+- `"stopped": true`: the provider looked at fault (unreachable, over its limit,
+  or three refusals in a row). Read the function log and call again later; it
+  goes on where it stopped.
+- `"sent": 0` with `failed` above 0, day after day: only addresses the provider
+  refuses are left. They are released after each run, so `done` stays false; you
+  can stop. If `stopped` is true too, check the provider first.
+- 500 `server_error`: read the log. An address it names as staying marked, or
+  whose release failed, will not be picked up again; to send it, pass its row id
+  to `waitlist_release_launch_mail()` (only if the provider shows no mail to it).
 
 ## Self-hosting (Docker Compose on Hetzner)
 
@@ -303,6 +339,7 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | `export-account`, `delete-account` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
+| `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
 
 With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so the account
 functions' own check is the only guard. Before exposing the stack, call one with

@@ -74,7 +74,8 @@
                                                     │   */5min send-pending-sms    (send)         │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
-                                                    │          waitlist-unsubscribe, redeem-promo │
+                                                    │          waitlist-unsubscribe, redeem-promo,│
+                                                    │          waitlist-launch-mail               │
                                                     └───────────────┬────────────────────────────┘
                                                                     │ HTTPS
                                             SMS gateway (SMSAPI / SerwerSMS, PL)   E-mail (Scaleway TEM / Brevo, FR)
@@ -90,7 +91,7 @@
 |---|---|---|
 | `apps/mobile` + `packages/rewizyta_*` | Flutter 3.50, flutter_bloc, Equatable, get_it, go_router (+ go_router_builder), drift, supabase_flutter, connectivity_plus, url_launcher, flutter_contacts (M2), geocoding (M4), workmanager (M5) | The product. Reads only from the local DB; syncs in the background. |
 | `supabase/migrations` | SQL | Schema, RLS, indexes, triggers, `sync_push`/`sync_pull` RPCs, `keepalive()`, cron schedules. |
-| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
+| `supabase/functions` | Deno / TypeScript | `send-due-reminders`, `send-pending-sms`, `sms-webhook`, `waitlist-signup`, `waitlist-confirm`, `waitlist-unsubscribe`, `waitlist-launch-mail`, `export-account`, `delete-account`, `redeem-promo`, `verify-purchase`. Gateways behind adapter interfaces. |
 | Supabase Auth | e-mail + password; sign-up confirmation and password reset by a 6-digit code typed into the app (no magic link, no deep links); custom SMTP (Brevo) | One account per technician. The JWT `sub` is the `user_id` on every row. |
 | `apps/website` | Jaspr 0.23 static, jaspr_router | The one site. Until launch: the waitlist page with the sign-up form, `/potwierdz/`, `/wypisz/`, privacy notice (Polish). After launch: the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms), PL + EN. Never a web version of the app. |
 | CI | GitHub Actions | Format, analyse, layering audit, test the workspace; format, analyse, test and build the site; keepalive ping for the free-tier project. |
@@ -636,10 +637,25 @@ We keep the mailing list ourselves so no vendor owns it:
    blocks the address at Brevo without telling us. Before launch, check with a
    real send which header wins; if Brevo's does, add a webhook that mirrors
    Brevo unsubscribes into `unsubscribed_at`.
-4. **Launch mail** is an edge function (not built yet) that takes addresses one
-   at a time from `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`,
-   and sends them in batches through the same adapter. Later sends need their
-   own mark.
+4. **Launch mail** is the edge function `waitlist-launch-mail`. There is no
+   schedule: the owner starts every batch with `POST` and
+   `Authorization: Bearer <WAITLIST_LAUNCH_SECRET>` (`verify_jwt` is off; the
+   function compares the secret in constant time before it reads the body, and
+   sends no CORS headers). The optional body `{"limit": n}` takes 1 to 100,
+   default 50. Up to `limit` times, the run takes one address from
+   `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`, and sends it
+   one mail through the same adapter, so a run that is cut off loses the address
+   in flight (and any refused ones it had not released yet). It answers
+   `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
+   5xx) releases the address and stops the run (`stopped`). Any other provider
+   error counts in `failed`: the address stays marked if a later mail in the run
+   is sent and is released if none is, and three in a row stop the run and
+   release all three. Releases happen after the last claim, or a released
+   address would be claimed again at once. A database error answers 500, and so
+   does an error that is not the provider's; that address stays marked, since
+   its mail may have gone out. `done` means no address was left and none was
+   released. Logs hold row ids, counts and database errors. Later sends need
+   their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding; `redeem-promo` (service role) checks the code is unused, sets
    `redeemed_at` / `redeemed_by` and grants the reward on `profiles`
