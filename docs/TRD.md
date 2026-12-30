@@ -653,7 +653,9 @@ We keep the mailing list ourselves so no vendor owns it:
    error counts in `failed`: the address stays marked if a later mail in the run
    is sent and is released if none is, and three in a row stop the run and
    release all three. A mail the provider accepted without a message id may have
-   gone out: it counts in `failed`, stays marked and stops the run. Releases happen after the last claim, or a released
+   gone out: it counts in `failed`, stays marked and stops the run. A dropped
+   connection or a 5xx after the provider accepted a mail cannot be told apart
+   from one before, so that address can get the mail twice. Releases happen after the last claim, or a released
    address would be claimed again at once. A database error answers 500, and so
    does an error that is not the provider's; that address stays marked, since
    its mail may have gone out. `done` means no address was left and none was

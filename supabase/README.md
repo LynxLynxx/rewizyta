@@ -174,24 +174,29 @@ address as mailed.
   seconds. Read the function log and call again later; it goes on where it
   stopped.
 - Three refused addresses next to each other are the exception: they stop every
-  run at the same place. If the provider is fine, mark the ids the log names as
+  run at the same place. A fault on the provider's account (a bad key, no
+  credit) logs the same, so act only when the same three ids have stopped runs on
+  two different days and the provider is fine. Mark the ids the log names as
   `not sent (permanent)`, and the next run goes past them:
 
   ```bash
-  supabase db query --project-ref <ref> \
-    "update public.waitlist_signups set last_mailed_at = now() where id in ('<id>', '<id>', '<id>')"
+  supabase db query --linked --project-ref <ref> \
+    "update public.waitlist_signups set last_mailed_at = now() where id in ('<id>', '<id>', '<id>') returning id"
   ```
 
+- `not sent (retryable)`: the next call mails that address again. A dropped
+  connection can do that after the provider has accepted the mail, so look in
+  the provider's log first, and if the mail is there, mark the id as above.
 - No answer or a timeout: the last `sending <id>` line in the log is the address
   in flight. It stays marked, and so may up to two refused ids before it.
-- `"sent": 0` with `failed` above 0, day after day: only addresses the provider
-  refuses are left. They are released after each run, so `done` stays false; you
-  can stop. If `stopped` is true too, check the provider first.
+- `"sent": 0` with `failed` above 0 and `stopped` false, day after day, with a
+  `limit` of 3 or more: only addresses the provider refuses are left. They are
+  released after each run, so `done` stays false; you can stop.
 - 500 `server_error`: read the log. An address it names as staying marked, or
   whose release failed, will not be picked up again; to send it, pass its row id
   to `waitlist_release_launch_mail()` (only if the provider shows no mail to it).
-  `claim failed` may hide one marked row, with no id in the log: look for a
-  recent `last_mailed_at`.
+  `claim failed` may hide one marked row: the one with a recent
+  `last_mailed_at` whose id has no `sending` line in the log.
 
 ## Self-hosting (Docker Compose on Hetzner)
 
