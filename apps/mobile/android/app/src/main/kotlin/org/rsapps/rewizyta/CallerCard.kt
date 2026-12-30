@@ -174,7 +174,9 @@ object CallerCard {
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(usableHeight, MeasureSpec.AT_MOST),
         )
-        val share = preferences.getFloat(place, CardPlace.DEFAULT_SHARE)
+        // Sideways the banner takes the upper part of the screen, so the card starts at the bottom.
+        val below = shown.phase != Phase.STRIP && screen.bounds.width() > screen.bounds.height()
+        val share = preferences.getFloat(place, if (below) 1f else CardPlace.DEFAULT_SHARE)
         params.y = CardPlace.top(share, usableHeight, view.measuredHeight)
         windows.addView(view, params)
         shown.view = view

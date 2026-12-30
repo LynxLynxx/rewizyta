@@ -62,6 +62,7 @@ class DraggableFrame(
         val held = event.eventTime - event.downTime
         if (event.actionMasked == MotionEvent.ACTION_UP &&
             !moving &&
+            abs(event.rawX - downX) <= slop &&
             held < ViewConfiguration.getLongPressTimeout()
         ) {
             tap(event)
