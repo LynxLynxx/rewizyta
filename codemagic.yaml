@@ -59,8 +59,6 @@ workflows:
           #!/usr/bin/env bash
           set -euo pipefail
           unset INFISICAL_CLIENT_ID INFISICAL_CLIENT_SECRET # nothing here needs them
-          # Flutter would pick Android Studio's JDK over JAVA_HOME.
-          flutter config --jdk-dir="${JAVA_HOME:?}"
           export PATH="$PATH:${PUB_CACHE:-$HOME/.pub-cache}/bin"
           flutter pub get --enforce-lockfile
           dart pub global activate melos 8.10.1 # the version in pubspec.lock
