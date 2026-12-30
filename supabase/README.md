@@ -170,7 +170,8 @@ address as mailed.
 
 - `"stopped": true`: the provider looked at fault (unreachable, over its limit,
   or three refusals in a row). Read the function log and call again later; it
-  goes on where it stopped.
+  goes on where it stopped. Three refused addresses next to each other stop
+  every run at the same place, with those behind them waiting.
 - `"sent": 0` with `failed` above 0, day after day: only addresses the provider
   refuses are left. They are released after each run, so `done` stays false; you
   can stop. If `stopped` is true too, check the provider first.
