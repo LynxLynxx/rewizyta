@@ -8,6 +8,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta/pages/restore/restore_page.dart';
 import 'package:rewizyta/pages/sign_in/sign_in_page.dart';
 import 'package:rewizyta/pages/today/today_page.dart';
@@ -15,6 +16,7 @@ import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta/router/routes/routing/restore_route.dart';
 import 'package:rewizyta/router/routes/routing/sign_in_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -30,6 +32,12 @@ class MockRestoreCubit() extends MockCubit<RestoreState> implements RestoreCubit
 class MockTodayCubit() extends MockCubit<TodayState> implements TodayCubit;
 
 class MockSignInCubit() extends MockCubit<SignInState> implements SignInCubit;
+
+class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
+
+class MockCatalogService() extends Mock implements CatalogService;
+
+class MockProfileService() extends Mock implements ProfileService;
 
 /// Registers into the get_it instance that `Dependencies` resolves from;
 /// `register*` is protected to subclasses.
@@ -57,6 +65,7 @@ void main() {
     when(() => authService.session).thenAnswer((_) => session);
     when(syncService.watchStatus).thenAnswer((_) => statuses.stream);
     when(() => syncService.isRestored).thenAnswer((_) => isRestored);
+    when(() => syncService.status).thenReturn(const SyncStatus());
 
     final today = MockTodayCubit();
     when(() => today.state).thenReturn(const TodayState());
@@ -219,6 +228,79 @@ void main() {
     });
   });
 
+  group('first run', () {
+    const onboarding = '/onboarding';
+
+    /// The account on this phone, with or without a catalogue.
+    SyncStatus restoredStatus({required bool needsOnboarding}) =>
+        SyncStatus(restoredUserId: 'user-1', needsOnboarding: needsOnboarding);
+
+    testWidgets('S23: the screen stays when the gate turns ready, then Dziś opens', (
+      tester,
+    ) async {
+      var status = restoredStatus(needsOnboarding: true);
+      when(() => syncService.status).thenAnswer((_) => status);
+      var created = 0;
+      final cubit = MockOnboardingCubit();
+      when(() => cubit.state).thenReturn(const OnboardingState());
+      when(cubit.init).thenAnswer((_) async {});
+      when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+      when(() => cubit.signalStream).thenAnswer((_) => const Stream.empty());
+      _TestDependencies().factory<OnboardingCubit>(() {
+        created++;
+        return cubit;
+      });
+      final session = sessionCubit(persisted: user);
+      final router = await pumpRouter(tester, session: session);
+
+      expect(router.state.uri.path, onboarding);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      status = restoredStatus(needsOnboarding: false);
+      statuses.add(status);
+      await tester.pump();
+      await tester.pump();
+
+      expect(session.state.gate, SessionGate.ready);
+      expect(router.state.uri.path, onboarding);
+      expect(find.byType(OnboardingView), findsOneWidget);
+      expect(created, 1);
+
+      router.go('/today');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(router.state.uri.path, '/today');
+    });
+
+    // The status and both cubit streams are asynchronous: the gate must be
+    // ready before the screen navigates, or the redirect sends it back.
+    testWidgets('skipping the first-run screen opens Dziś', (tester) async {
+      final observer = SyncStatusObserverImpl()..status = restoredStatus(needsOnboarding: true);
+      addTearDown(observer.dispose);
+      when(() => syncService.status).thenAnswer((_) => observer.status);
+      when(syncService.watchStatus).thenAnswer((_) => observer.watchStatus());
+      final catalog = MockCatalogService();
+      when(catalog.watchTrades).thenAnswer((_) => Stream.value(const []));
+      // As the real one: the flag is cleared last, just before it returns.
+      when(catalog.ensureDefaults).thenAnswer((_) async {
+        observer.status = observer.status.copyWith(needsOnboarding: false);
+      });
+      final profiles = MockProfileService();
+      when(profiles.watch).thenAnswer((_) => Stream.value(null));
+      _TestDependencies().factory<OnboardingCubit>(() => OnboardingCubit(catalog, profiles));
+      final router = await pumpRouter(tester, session: sessionCubit(persisted: user));
+      await tester.pump();
+
+      final context = tester.element(find.byType(OnboardingView));
+      await tester.tap(find.text(AppLocalizations.of(context).onboardingSkip));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(router.state.uri.path, '/today');
+    });
+  });
+
   test('sessionRedirect', () {
     String? at(SessionGate gate, String location) =>
         sessionRedirect(gate: gate, location: location);
@@ -232,5 +314,12 @@ void main() {
     expect(at(SessionGate.ready, '/sign-in'), '/today');
     expect(at(SessionGate.ready, '/restore'), '/today');
     expect(at(SessionGate.ready, '/clients/1'), isNull);
+    expect(at(SessionGate.ready, '/onboarding'), isNull);
+    for (final location in ['/today', '/clients/1', '/restore', '/sign-in']) {
+      expect(at(SessionGate.onboarding, location), '/onboarding');
+    }
+    expect(at(SessionGate.onboarding, '/onboarding'), isNull);
+    expect(at(SessionGate.signedOut, '/onboarding'), '/sign-in');
+    expect(at(SessionGate.restoring, '/onboarding'), '/restore');
   });
 }

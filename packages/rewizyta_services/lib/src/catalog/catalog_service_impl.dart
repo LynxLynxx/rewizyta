@@ -140,7 +140,6 @@ final class CatalogServiceImpl(
   Future<void> ensureDefaults() async {
     // Read once, before any await: the session can end or change under the copy.
     final userId = _session.session?.userId;
-    // The sync calls this again after every pull, once the account's rows are here.
     if (!await _mayCopyDefaults(userId)) return;
     if (!await isUntouched()) return;
     await _copy(userId, TradeTemplate.values);

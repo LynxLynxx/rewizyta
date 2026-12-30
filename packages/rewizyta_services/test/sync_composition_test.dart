@@ -197,9 +197,10 @@ void main() {
     test('S20: a first pull without a catalogue restores with needsOnboarding set', () async {
       final restored = await restoredStatuses();
 
-      expect(restored.first.needsOnboarding, isTrue);
-      // The pull still seeds the catalogue, which clears the flag.
-      expect(restored.last.needsOnboarding, isFalse);
+      expect(restored.map((status) => status.needsOnboarding), everyElement(isTrue));
+      // The first-run screen makes the catalogue, not the sync.
+      expect(await ids('service_types'), isEmpty);
+      expect(await outbox(), isEmpty);
     });
 
     test('S21: a pull that brings service types restores without the flag, '
@@ -264,7 +265,7 @@ void main() {
       await copy!;
 
       expect(status.status.needsOnboarding, isFalse);
-      // The picked trade only: the flag was not cleared by seeding them all.
+      // The picked trade only.
       expect(await ids('trades'), hasLength(1));
     });
 
