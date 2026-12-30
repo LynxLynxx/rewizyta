@@ -509,7 +509,7 @@
   },
   "smsTooLong": "To więcej niż {max} SMS-y. Takiego przypomnienia nie wyślemy. Skróć szablon.",
   "@smsTooLong": {
-    "description": "Under the SMS count: the reminder needs more than {max} SMS, so the server will not send it.",
+    "description": "Settings: under the SMS count when the reminder needs more than {max} SMS, which the server will not send.",
     "placeholders": {
       "max": {
         "type": "int"
