@@ -82,9 +82,10 @@ final class AnalyticsConsentServiceImpl(
     final stored = await _settings.read(AppSettingKey.analyticsConsent);
     if (!_isCurrent(generation, userId)) return;
     // Another account's answer is no answer.
-    final answer = [AnalyticsConsent.granted, AnalyticsConsent.refused]
-        .where((consent) => stored == '${consent.name}:$userId')
-        .firstOrNull;
+    final answer = [
+      AnalyticsConsent.granted,
+      AnalyticsConsent.refused,
+    ].where((consent) => stored == '${consent.name}:$userId').firstOrNull;
     await _apply(userId, answer ?? AnalyticsConsent.undecided, generation);
   }
 

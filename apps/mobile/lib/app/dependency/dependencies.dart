@@ -102,7 +102,9 @@ final class Dependencies._() extends DependencyProvider {
 
   /// Tier 4 - repositories over the database. No caching, no orchestration.
   void _registerRepositories() {
-    registerLazySingleton<AppSettingsRepository>(() => AppSettingsRepositoryImpl(get<AppDatabase>()));
+    registerLazySingleton<AppSettingsRepository>(
+      () => AppSettingsRepositoryImpl(get<AppDatabase>()),
+    );
     registerLazySingleton<TransactionRunner>(() => TransactionRunnerImpl(get<AppDatabase>()));
     registerLazySingleton<AppointmentsRepository>(
       () => AppointmentsRepositoryImpl(get<AppDatabase>()),
