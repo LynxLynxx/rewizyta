@@ -21,10 +21,11 @@ const retryable = (to: string) => new EmailGatewayError(`provider busy for ${to}
  * with; nothing means it goes out.
  */
 function setUp(
-  { recipients = 3, fail = () => undefined, store = new FakeWaitlistStore() }: {
+  { recipients = 3, fail = () => undefined, store = new FakeWaitlistStore(), now }: {
     recipients?: number;
     fail?: (n: number, message: EmailMessage) => Error | undefined;
     store?: FakeWaitlistStore;
+    now?: () => number;
   } = {},
 ) {
   store.launchRecipients = Array.from({ length: recipients }, (_, i) => recipient(i + 1));
@@ -43,6 +44,7 @@ function setUp(
     config: testConfig,
     secret,
     log: (message) => logs.push(message),
+    now,
   });
   const run = async (body?: unknown) => {
     const response = await handler(request(body));
@@ -94,6 +96,13 @@ Deno.test('the limit is 50 when the body or the field is left out', async () => 
     assertEquals(await run(body), result(50, 0, false, false));
     assertEquals(delivered.sent.length, 50);
   }
+});
+
+Deno.test('a limit of 1 and of 100 are accepted', async () => {
+  const { run } = setUp({ recipients: 101 });
+
+  assertEquals(await run({ limit: 1 }), result(1, 0, false, false));
+  assertEquals(await run({ limit: 100 }), result(100, 0, false, false));
 });
 
 Deno.test('an empty list is done', async () => {
@@ -190,6 +199,53 @@ Deno.test('no CORS headers: no browser calls it', async () => {
   const response = await handler(browser);
 
   assertEquals(response.headers.get('access-control-allow-origin'), null);
+});
+
+Deno.test('a mail that may have been sent stays marked and ends the run', async () => {
+  const { store, logs, run } = setUp({
+    recipients: 4,
+    fail: (n, m) =>
+      n === 1
+        ? permanent(m.to.email)
+        : n === 2
+        ? new EmailGatewayError(`no id for ${m.to.email}`, false, true)
+        : undefined,
+  });
+
+  assertEquals(await run(), result(0, 2, true, false));
+  assertEquals(store.released, ['row-1']);
+  assert(logs.includes('waitlist-launch-mail: row-2 may have been sent, stays marked'));
+});
+
+Deno.test('no claim after 100 seconds, and the refusals are released', async () => {
+  let elapsed = 0;
+  const { store, delivered, run } = setUp({
+    recipients: 5,
+    now: () => elapsed,
+    fail: (n, m) => {
+      elapsed += 40_000;
+      return n === 3 ? permanent(m.to.email) : undefined;
+    },
+  });
+
+  assertEquals(await run(), result(2, 1, true, false));
+  assertEquals(delivered.sent.length, 2);
+  assertEquals(store.released, ['row-3']);
+});
+
+Deno.test('each row id is logged before its send', async () => {
+  const seen: string[] = [];
+  const { logs, run } = setUp({
+    recipients: 2,
+    fail: () => {
+      seen.push(logs.at(-1)!);
+      return undefined;
+    },
+  });
+
+  await run();
+
+  assertEquals(seen, ['waitlist-launch-mail: sending row-1', 'waitlist-launch-mail: sending row-2']);
 });
 
 Deno.test('a failing first claim is a logged 500', async () => {

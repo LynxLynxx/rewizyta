@@ -644,13 +644,16 @@ We keep the mailing list ourselves so no vendor owns it:
    sends no CORS headers). The optional body `{"limit": n}` takes 1 to 100,
    default 50. Up to `limit` times, the run takes one address from
    `waitlist_claim_launch_mail()`, which stamps `last_mailed_at`, and sends it
-   one mail through the same adapter, so a run that is cut off loses the address
-   in flight (and any refused ones it had not released yet). It answers
+   one mail through the same adapter, after logging the row id. A run that is cut
+   off leaves marked the address in flight and up to two refused ones it had not
+   released yet. No address is claimed once the run has taken 100 seconds
+   (`stopped`); there is no timeout on the provider call itself. It answers
    `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
    5xx) releases the address and stops the run (`stopped`). Any other provider
    error counts in `failed`: the address stays marked if a later mail in the run
    is sent and is released if none is, and three in a row stop the run and
-   release all three. Releases happen after the last claim, or a released
+   release all three. A mail the provider accepted without a message id may have
+   gone out: it counts in `failed`, stays marked and stops the run. Releases happen after the last claim, or a released
    address would be claimed again at once. A database error answers 500, and so
    does an error that is not the provider's; that address stays marked, since
    its mail may have gone out. `done` means no address was left and none was

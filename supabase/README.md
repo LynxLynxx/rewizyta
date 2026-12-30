@@ -168,16 +168,30 @@ uses the same account, with its mails. Before the first call, check that the
 project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
 address as mailed.
 
-- `"stopped": true`: the provider looked at fault (unreachable, over its limit,
-  or three refusals in a row). Read the function log and call again later; it
-  goes on where it stopped. Three refused addresses next to each other stop
-  every run at the same place, with those behind them waiting.
+- `"stopped": true`: the run gave up early. The provider looked at fault
+  (unreachable, over its limit, or three refusals in a row), it accepted a mail
+  without a proper answer (that address stays marked), or the run had taken 100
+  seconds. Read the function log and call again later; it goes on where it
+  stopped.
+- Three refused addresses next to each other are the exception: they stop every
+  run at the same place. If the provider is fine, mark the ids the log names as
+  `not sent (permanent)`, and the next run goes past them:
+
+  ```bash
+  supabase db query --project-ref <ref> \
+    "update public.waitlist_signups set last_mailed_at = now() where id in ('<id>', '<id>', '<id>')"
+  ```
+
+- No answer or a timeout: the last `sending <id>` line in the log is the address
+  in flight. It stays marked, and so may up to two refused ids before it.
 - `"sent": 0` with `failed` above 0, day after day: only addresses the provider
   refuses are left. They are released after each run, so `done` stays false; you
   can stop. If `stopped` is true too, check the provider first.
 - 500 `server_error`: read the log. An address it names as staying marked, or
   whose release failed, will not be picked up again; to send it, pass its row id
   to `waitlist_release_launch_mail()` (only if the provider shows no mail to it).
+  `claim failed` may hide one marked row, with no id in the log: look for a
+  recent `last_mailed_at`.
 
 ## Self-hosting (Docker Compose on Hetzner)
 

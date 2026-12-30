@@ -50,7 +50,7 @@ export class BrevoEmailGateway implements EmailGateway {
       throw new EmailGatewayError(`brevo: ${response.status} ${reason}`, retryable);
     }
     if (typeof body?.messageId !== 'string' || body.messageId === '') {
-      throw new EmailGatewayError('brevo: response without messageId', false);
+      throw new EmailGatewayError('brevo: response without messageId', false, true);
     }
     return { providerMessageId: body.messageId };
   }

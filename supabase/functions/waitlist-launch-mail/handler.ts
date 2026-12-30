@@ -12,13 +12,15 @@ export interface LaunchMailDeps {
   /** What the caller sends as `Authorization: Bearer <secret>`. */
   secret: string;
   log?: (message: string) => void;
+  /** Milliseconds, for the time budget. */
+  now?: () => number;
 }
 
 export interface LaunchMailResponse {
   sent: number;
-  /** Mails the provider refused for good. */
+  /** Mails the provider refused for good, or accepted without saying so properly. */
   failed: number;
-  /** The provider looked at fault, so the run gave up early. */
+  /** The run gave up early: the provider looked at fault, or the time was up. */
   stopped: boolean;
   /** No address is left. */
   done: boolean;
@@ -29,6 +31,9 @@ const maxLimit = 100;
 
 /** This many refusals with no sent mail between them point at the provider, not the addresses. */
 const failuresToStop = 3;
+
+/** No claim after this long, so the run ends and releases before the platform cuts it off. */
+const timeBudgetMs = 100_000;
 
 /**
  * `POST {limit?}` from the owner: claims one address, sends it the launch mail,
@@ -67,8 +72,16 @@ async function run(deps: LaunchMailDeps, limit: number, log: (message: string) =
   // Refused for good since the last sent mail. A later sent mail leaves them
   // marked; otherwise they are released too.
   let refused: string[] = [];
+  const now = deps.now ?? Date.now;
+  const startedAt = now();
 
   while (sent + failed < limit) {
+    if (now() - startedAt >= timeBudgetMs) {
+      log('waitlist-launch-mail: time is up');
+      stopped = true;
+      break;
+    }
+
     let recipient: LaunchRecipient | null;
     try {
       recipient = await deps.store.claimLaunchMail();
@@ -82,6 +95,8 @@ async function run(deps: LaunchMailDeps, limit: number, log: (message: string) =
       break;
     }
 
+    // If the run is cut off, the last of these lines names the address in flight.
+    log(`waitlist-launch-mail: sending ${recipient.id}`);
     try {
       await send(deps, recipient);
     } catch (error) {
@@ -89,6 +104,12 @@ async function run(deps: LaunchMailDeps, limit: number, log: (message: string) =
         // The mail may have gone out, so the address stays marked: nobody gets it twice.
         log(`waitlist-launch-mail: unknown send error, ${recipient.id} stays marked`);
         broken = true;
+        break;
+      }
+      if (error.maybeSent) {
+        log(`waitlist-launch-mail: ${recipient.id} may have been sent, stays marked`);
+        failed++;
+        stopped = true;
         break;
       }
       log(`waitlist-launch-mail: ${recipient.id} not sent (${error.retryable ? 'retryable' : 'permanent'})`);
