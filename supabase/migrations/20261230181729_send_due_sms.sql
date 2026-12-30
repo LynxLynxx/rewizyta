@@ -53,7 +53,7 @@ begin
       return query
         update public.reminders r
         set status = 'sent', sent_at = now(),
-          updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+          updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
         where r.id = v_row.id
         returning r.id, r.user_id, v_phone, v_body, v_row.sms_sender_name;
       return;
@@ -61,7 +61,7 @@ begin
 
     update public.reminders r
     set status = 'failed', error = 'unreadable',
-      updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+      updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
     where r.id = v_row.id;
   end loop;
 end;
@@ -80,12 +80,12 @@ CREATE OR REPLACE FUNCTION public.finish_due_sms (
   AS $function$
   update public.reminders r
   set provider_message_id = p_provider_message_id,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and p_error is null and r.provider_message_id is null;
 
   update public.reminders r
   set status = 'failed', error = p_error, sent_at = null,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and p_error is not null and r.kind = 'due' and r.status = 'sent'
     and r.provider_message_id is null;
 $function$;
@@ -101,7 +101,7 @@ CREATE OR REPLACE FUNCTION public.release_due_sms (
   AS $function$
   update public.reminders r
   set status = 'pending', sent_at = null,
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.id = p_id and r.kind = 'due' and r.status = 'sent' and r.provider_message_id is null;
 $function$;
 
@@ -113,7 +113,7 @@ CREATE OR REPLACE FUNCTION public.settle_due_sms()
   SET search_path TO ''
   AS $function$
   update public.reminders r
-  set status = 'cancelled', updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+  set status = 'cancelled', updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.kind = 'due' and r.status = 'pending'
     and (
       exists (
@@ -142,7 +142,7 @@ CREATE OR REPLACE FUNCTION public.settle_due_sms()
 
   update public.reminders r
   set status = 'failed', error = 'expired',
-    updated_at = greatest(now(), r.updated_at + interval '1 microsecond')
+    updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
   where r.kind = 'due' and r.status = 'pending' and r.send_at <= now() - interval '12 hours';
 $function$;
 
