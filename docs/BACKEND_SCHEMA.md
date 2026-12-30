@@ -759,6 +759,13 @@ surrounding spaces, and raises P0002 when no account matches. Then it runs
 
 Storage holds no objects yet, so nothing is deleted there.
 
+**Reminder jobs** (`pg_cron`, as `postgres`): `send-due-reminders` (`10 1,4 * * *`)
+and `send-pending-sms` (`*/5 * * * *`) run `call_reminder_job()`, which posts to the
+function named by the job; `check-reminder-jobs` (`30 8 * * *`) runs
+`check_reminder_jobs()`; `cron-history-purge` (`40 3 * * *`) deletes
+`cron.job_run_details` rows that ended more than 30 days ago. No API role may run
+either function (`docs/TRD.md`, "SMS on the server").
+
 ## Personal data, encryption and retention
 
 The technician is the **controller** of the clients' data; we (or the
