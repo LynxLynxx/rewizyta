@@ -8,6 +8,8 @@ export interface SendPendingSmsDeps {
   gateway: SmsGateway;
   /** What the caller sends as `Authorization: Bearer <secret>`. */
   secret: string;
+  /** Whether a claim checks the account's paid period and monthly limit. */
+  billing: boolean;
   log?: (message: string) => void;
   /** Milliseconds, for the time budget. */
   now?: () => number;
@@ -74,7 +76,7 @@ async function run(deps: SendPendingSmsDeps, log: (message: string) => void): Pr
 
     let sms: ClaimedSms | null;
     try {
-      sms = await deps.store.claimDueSms();
+      sms = await deps.store.claimDueSms(deps.billing);
     } catch (error) {
       log(`send-pending-sms: claim failed: ${databaseError(error)}`);
       broken = true;

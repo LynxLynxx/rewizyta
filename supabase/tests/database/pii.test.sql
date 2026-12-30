@@ -33,9 +33,9 @@ select results_eq(
   $$select route_mode, reminder_offsets_days, sms_balance, paid_until, slots_per_day, slot_minutes,
       work_start, work_end, timezone, travel_speed_kmh, sms_template like 'Dzień dobry {imie}, %'
     from public.profiles where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$,
-  $$values ('nearest_neighbour', '{30,7}'::integer[], 0, null::date, 8, 60,
+  $$values ('nearest_neighbour', '{30,7}'::integer[], 0, (now() at time zone 'Europe/Warsaw')::date + 30, 8, 60,
       '08:00'::time, '16:00'::time, 'Europe/Warsaw', 40, true)$$,
-  'sign-up creates the profile with the schema defaults'
+  'sign-up creates the profile with the schema defaults and the trial date'
 );
 
 -- ---------------------------------------------------------------------------

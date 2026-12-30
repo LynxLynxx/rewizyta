@@ -37,6 +37,9 @@ create index reminders_user_id_status_send_at_idx on public.reminders (user_id, 
 -- claim_due_sms: the pending automatic reminders of every account, oldest first.
 create index reminders_due_pending_idx on public.reminders (updated_at, id)
   where kind = 'due' and status = 'pending';
+-- claim_due_sms: how many messages an account has sent this month.
+create index reminders_user_id_sent_at_idx on public.reminders (user_id, sent_at)
+  where sent_at is not null;
 
 -- sync_pull's "purged since" scan, the RLS policy's column first.
 create index tombstones_user_id_purged_at_idx on public.tombstones (user_id, purged_at);
