@@ -27,6 +27,7 @@ class const DueBody({super.key, required final ValueChanged<String> onOpenClient
           ListStatus.ready => _DueGroups(
             overdue: state.overdue,
             upcoming: state.upcoming,
+            autoReminders: state.autoReminders,
             onOpenClient: onOpenClient,
           ),
         };
@@ -38,18 +39,24 @@ class const DueBody({super.key, required final ValueChanged<String> onOpenClient
 class const _DueGroups({
   required final List<DueListItemViewModel> overdue,
   required final List<DueListItemViewModel> upcoming,
+  required final AutoReminders autoReminders,
   required final ValueChanged<String> onOpenClient,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final count = l10n.dueCount(overdue.length + upcoming.length);
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Text(
-              l10n.dueCount(overdue.length + upcoming.length),
+              switch (autoReminders) {
+                AutoReminders.on => '$count · ${l10n.dueRemindersOn}',
+                AutoReminders.off => '$count · ${l10n.dueRemindersOff}',
+                AutoReminders.unknown => count,
+              },
               style: context.textTheme.bodyMedium?.copyWith(
                 color: context.colorScheme.onSurfaceVariant,
               ),

@@ -174,6 +174,49 @@ void main() {
     verify(() => cubit.restoreClient('1')).called(1);
   });
 
+  testWidgets('S172: the subtitle says whether reminders go out', (tester) async {
+    final states = emitStates(cubit, const DueState());
+    await tester.pumpApp(subject());
+
+    for (final (autoReminders, subtitle) in [
+      (AutoReminders.on, '1 klient do obsłużenia · SMS-y idą same'),
+      (AutoReminders.off, '1 klient do obsłużenia · SMS-y wyłączone'),
+      (AutoReminders.unknown, '1 klient do obsłużenia'),
+    ]) {
+      states.add(
+        DueState(status: ListStatus.ready, overdue: const [jan], autoReminders: autoReminders),
+      );
+      await tester.pump();
+
+      expect(find.text(subtitle), findsOneWidget, reason: '$autoReminders');
+    }
+  });
+
+  testWidgets('S168: a row shows the SMS status only without a booking', (tester) async {
+    DueListItemViewModel row(String id, {DateTime? bookingAt}) => DueListItemViewModel(
+      id: id,
+      name: 'Klient $id',
+      status: const DueStatusViewModel(kind: DueStatusKind.overdue, count: 1),
+      smsStatus: SmsStatus.sent,
+      bookingAt: bookingAt,
+    );
+    when(() => cubit.state).thenReturn(
+      DueState(
+        status: ListStatus.ready,
+        overdue: [
+          row('1', bookingAt: DateTime(2026, 9, 29, 9, 30).toUtc()),
+          row('2'),
+        ],
+      ),
+    );
+
+    await tester.pumpApp(subject());
+
+    expect(find.byType(BookingTag), findsOneWidget);
+    expect(find.text('SMS wysłany'), findsOneWidget);
+    expect(find.byType(DueStatusTag), findsNWidgets(2));
+  });
+
   group('booking', () {
     testWidgets('a booked row shows the tag and Zmień termin', (tester) async {
       when(() => cubit.state).thenReturn(DueState(status: ListStatus.ready, overdue: [booked]));
