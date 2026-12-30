@@ -73,6 +73,7 @@ void main() {
       ),
       const ClientsState(status: ListStatus.ready),
     ],
+    verify: (cubit) => expect(cubit.state.isEmpty, isTrue),
   );
 
   blocTest<ClientsCubit, ClientsState>(
