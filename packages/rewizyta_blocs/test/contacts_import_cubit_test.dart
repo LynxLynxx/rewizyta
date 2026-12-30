@@ -106,7 +106,7 @@ void main() {
   blocTest<ContactsImportCubit, ContactsImportState>(
     'toggle() does nothing while saving',
     build: build,
-    seed: () => loaded.copyWith(isSaving: true),
+    seed: () => loaded.copyWith(saving: ContactsImportSaving.saving),
     act: (cubit) => cubit.toggle(janRow.phone),
     expect: () => <ContactsImportState>[],
   );
@@ -165,7 +165,7 @@ void main() {
     cubit.toggle(janRow.phone);
 
     final first = cubit.submit();
-    expect(cubit.state.isSaving, isTrue);
+    expect(cubit.state.saving, ContactsImportSaving.saving);
     await cubit.submit();
     saving.complete(1);
     await first;
@@ -173,6 +173,18 @@ void main() {
     verify(() => clients.importContacts(any())).called(1);
     await cubit.close();
   });
+
+  blocTest<ContactsImportCubit, ContactsImportState>(
+    'a tick after a failed import clears it, a row in the book does not',
+    build: build,
+    seed: () => loaded.copyWith(selected: {janRow.phone}, saving: ContactsImportSaving.failed),
+    act: (cubit) => cubit
+      ..toggle(zofiaRow.phone)
+      ..toggle(lukaszRow.phone),
+    expect: () => [
+      loaded.copyWith(selected: {janRow.phone, lukaszRow.phone}),
+    ],
+  );
 
   blocTest<ContactsImportCubit, ContactsImportState>(
     'submit() with nothing ticked does nothing',
@@ -183,7 +195,7 @@ void main() {
     verify: (_) => verifyNever(() => clients.importContacts(any())),
   );
 
-  test('a failed import keeps the ticks, ends saving and reports the error', () async {
+  test('a failed import keeps the ticks, marks it failed and reports the error', () async {
     when(() => clients.importContacts(any())).thenThrow(Exception('boom'));
     final cubit = build();
     await cubit.init();
@@ -192,9 +204,31 @@ void main() {
 
     await cubit.submit();
 
-    expect(cubit.state, loaded.copyWith(selected: {janRow.phone}));
-    await error;
+    expect(
+      cubit.state,
+      loaded.copyWith(selected: {janRow.phone}, saving: ContactsImportSaving.failed),
+    );
+    expect(await error, isNotNull);
     verifyNever(clients.locateClients);
+    await cubit.close();
+  });
+
+  test('a second try after a failed import signals the count and stays saving', () async {
+    when(() => clients.importContacts(any())).thenThrow(Exception('boom'));
+    final cubit = build();
+    await cubit.init();
+    cubit.toggle(janRow.phone);
+    await cubit.submit();
+    when(() => clients.importContacts(any())).thenAnswer((_) async => 1);
+    final signal = cubit.signalStream.first;
+
+    await cubit.submit();
+
+    expect(await signal, const ContactsImported(count: 1));
+    expect(cubit.state.saving, ContactsImportSaving.saving);
+    // The sheet is closing: a tap on the way out must not import again.
+    await cubit.submit();
+    verify(() => clients.importContacts(any())).called(2);
     await cubit.close();
   });
 }

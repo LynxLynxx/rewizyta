@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
+import 'package:rewizyta_blocs/src/common/list_status.dart';
 import 'package:rewizyta_blocs/src/common/subscription_manager_mixin.dart';
 import 'package:rewizyta_blocs/src/month/month_summary_state.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -93,7 +94,7 @@ class MonthSummaryCubit(
         ),
         canGoPrevious: _month.isAfter(first),
         canGoNext: _month.isBefore(current),
-        isLoading: false,
+        status: ListStatus.ready,
       ),
     );
   }
@@ -105,7 +106,7 @@ class MonthSummaryCubit(
         summary: state.summary,
         canGoPrevious: state.canGoPrevious,
         canGoNext: state.canGoNext,
-        isLoading: false,
+        status: state.status.afterError,
       ),
     );
     emitError(LocalizedException.create(error));

@@ -1,8 +1,7 @@
 /// Crash and error reporting behind a vendor-agnostic interface.
 ///
-/// The chosen vendor is Sentry with EU data residency (or a self-hosted
-/// GlitchTip, which speaks the same protocol); the no-op implementation is the
-/// fallback. The global BlocObserver and the Flutter error handlers forward
+/// The chosen vendor is PostHog's error tracking (EU cloud, or a self-hosted
+/// PostHog); the no-op implementation is the fallback. The global BlocObserver and the Flutter error handlers forward
 /// here in every build mode.
 abstract interface class ReportingService() {
   Future<void> init();

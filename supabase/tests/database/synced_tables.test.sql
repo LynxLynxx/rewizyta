@@ -7,7 +7,7 @@
 -- 6 visits, 7 visit_items, 8 devices, 9 reminders), the last the account.
 begin;
 
-select plan(144);
+select plan(146);
 
 select set_config('test.tables',
   'profiles,clients,trades,service_types,equipment,appointments,visits,visit_items,devices,reminders', true);
@@ -205,6 +205,16 @@ select results_eq(
   $$update public.profiles set business_name = 'Kominiarstwo Test', updated_at = now() returning business_name$$,
   $$values ('Kominiarstwo Test')$$,
   'A updates its own settings'
+);
+select results_eq(
+  $$select reminders_enabled from public.profiles$$,
+  $$values (true)$$,
+  'a new account has automatic reminders on'
+);
+select results_eq(
+  $$update public.profiles set reminders_enabled = false, updated_at = now() returning reminders_enabled$$,
+  $$values (false)$$,
+  'A turns its own automatic reminders off'
 );
 
 -- reminders: delivery is the server's.

@@ -202,6 +202,7 @@ void main() {
       smsSenderName: 'KOMINIARZ',
       smsTemplate: 'Szablon',
       reminderOffsetsDays: const [30, 7],
+      remindersEnabled: false,
       smsBalance: 5,
       timezone: 'Europe/Warsaw',
       homeLat: 52.23,
@@ -219,6 +220,7 @@ void main() {
 
     test('keeps every field when nothing is passed', () {
       expect(profile.copyWith(), profile);
+      expect(profile.copyWith(remindersEnabled: true), isNot(profile));
     });
 
     test('moves and clears the home', () {
@@ -250,6 +252,7 @@ void main() {
         updatedAt: t1,
       );
 
+      expect(changed.remindersEnabled, isFalse);
       expect(changed.businessName, 'Inna');
       expect(changed.ownerName, isNull);
       expect(changed.phone, isNull);

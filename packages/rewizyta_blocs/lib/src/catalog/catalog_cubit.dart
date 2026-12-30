@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rewizyta_blocs/src/catalog/catalog_state.dart';
 import 'package:rewizyta_blocs/src/common/bloc_error_emitter_mixin.dart';
 import 'package:rewizyta_blocs/src/common/bloc_signal_emitter_mixin.dart';
+import 'package:rewizyta_blocs/src/common/list_status.dart';
 import 'package:rewizyta_blocs/src/common/subscription_manager_mixin.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -60,7 +61,7 @@ class CatalogCubit(final CatalogService _catalogService)
     if (isClosed || trades == null || serviceTypes == null) return;
     emit(
       CatalogState(
-        isLoading: false,
+        status: ListStatus.ready,
         trades: [
           for (final trade in trades) CatalogTradeViewModel.fromDomain(trade, serviceTypes),
         ],
@@ -70,7 +71,7 @@ class CatalogCubit(final CatalogService _catalogService)
 
   void _onError(Object error, StackTrace stackTrace) {
     if (isClosed) return;
-    emit(CatalogState(isLoading: false, trades: state.trades));
+    emit(CatalogState(status: state.status.afterError, trades: state.trades));
     emitError(LocalizedException.create(error));
   }
 }

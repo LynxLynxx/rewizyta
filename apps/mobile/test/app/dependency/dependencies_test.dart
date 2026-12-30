@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 
@@ -40,7 +41,6 @@ void main() {
         config: const AppConfig(
           supabaseUrl: '',
           supabaseKey: '',
-          sentryDsn: '',
           posthogApiKey: '',
           posthogHost: '',
         ),
@@ -53,12 +53,32 @@ void main() {
       expect(sync.status.isOnline, isTrue);
     });
 
+    for (final (key, host, type) in [
+      ('', 'https://reports.invalid', NoopReportingService),
+      ('phc_test', '', NoopReportingService),
+      ('phc_test', ' ', NoopReportingService),
+      ('phc_test', 'https://reports.invalid', PosthogReportingService),
+    ]) {
+      test('S55: a PostHog key of "$key" and a host of "$host" give $type', () async {
+        await Dependencies.instance.init(
+          config: AppConfig(
+            supabaseUrl: '',
+            supabaseKey: '',
+            posthogApiKey: key,
+            posthogHost: host,
+          ),
+        );
+
+        // Resolved, never initialised: nothing opens a connection.
+        expect(GetIt.instance<ReportingService>().runtimeType, type);
+      });
+    }
+
     test('without a backend, every registration resolves', () async {
       await Dependencies.instance.init(
         config: const AppConfig(
           supabaseUrl: '',
           supabaseKey: '',
-          sentryDsn: '',
           posthogApiKey: '',
           posthogHost: '',
         ),

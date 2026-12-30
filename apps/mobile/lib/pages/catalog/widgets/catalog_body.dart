@@ -15,8 +15,11 @@ class const CatalogBody({super.key, required final VoidCallback onAddTrade})
   Widget build(BuildContext context) {
     return BlocBuilder<CatalogCubit, CatalogState>(
       builder: (context, state) {
-        if (state.isLoading) return const Center(child: CircularProgressIndicator());
+        if (state.status == ListStatus.loading) {
+          return const Center(child: CircularProgressIndicator());
+        }
         return _CatalogList(
+          isFailed: state.status == ListStatus.failed,
           trades: state.trades,
           onAddTrade: onAddTrade,
           onRestoreDefaults: () => context.read<CatalogCubit>().restoreDefaults(),
@@ -28,6 +31,7 @@ class const CatalogBody({super.key, required final VoidCallback onAddTrade})
 
 /// A fixed handful of rows, so not a lazy builder.
 class const _CatalogList({
+  required final bool isFailed,
   required final List<CatalogTradeViewModel> trades,
   required final VoidCallback onAddTrade,
   required final VoidCallback onRestoreDefaults,
@@ -42,7 +46,9 @@ class const _CatalogList({
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: Text(l10n.catalogTitle, style: context.textTheme.headlineMedium),
         ),
-        if (trades.isEmpty)
+        if (isFailed)
+          EmptyMessage(text: l10n.listLoadFailed)
+        else if (trades.isEmpty)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Text(l10n.catalogEmpty, style: context.textTheme.bodyLarge),

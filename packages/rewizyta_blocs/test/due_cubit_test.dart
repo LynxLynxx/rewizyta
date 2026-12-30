@@ -111,12 +111,12 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       // Still loading: an early emit here would equal the final state, which
       // emit drops, so the expect list alone would not catch it.
-      expect(cubit.state.isLoading, isTrue);
+      expect(cubit.state.status, ListStatus.loading);
       bookings.add(const {});
     },
     expect: () => [
       isA<DueState>()
-          .having((s) => s.isLoading, 'isLoading', isFalse)
+          .having((s) => s.status, 'status', ListStatus.ready)
           .having((s) => s.overdue.map((i) => i.name), 'overdue', ['Celina', 'Bartek', 'Franek'])
           .having((s) => s.upcoming.map((i) => i.name), 'upcoming', ['Dorota', 'Anna'])
           .having((s) => s.count, 'count', 5),
@@ -133,7 +133,7 @@ void main() {
       serviceTypes.add(const []);
       bookings.add(const {});
     },
-    expect: () => [const DueState(isLoading: false)],
+    expect: () => [const DueState(status: ListStatus.ready)],
     verify: (cubit) => expect(cubit.state.isEmpty, isTrue),
   );
 
@@ -166,7 +166,7 @@ void main() {
       cubit.init();
       clients.addError(const ClientNotFoundException('x'));
     },
-    expect: () => [const DueState(isLoading: false)],
+    expect: () => [const DueState(status: ListStatus.failed)],
   );
 
   test('a failing bookings stream goes to the error channel', () async {
@@ -179,7 +179,8 @@ void main() {
     bookings.addError(const AppointmentNotFoundException('x'));
     await Future<void>.delayed(Duration.zero);
 
-    expect(cubit.state, const DueState(isLoading: false));
+    expect(cubit.state, const DueState(status: ListStatus.failed));
+    expect(cubit.state.isEmpty, isFalse);
     expect(errors.single, isA<LocalizedAppointmentNotFoundException>());
   });
 
@@ -216,5 +217,48 @@ void main() {
     expect(equipment.hasListener, isFalse);
     expect(serviceTypes.hasListener, isFalse);
     expect(bookings.hasListener, isFalse);
+  });
+
+  group('a failing stream and the data', () {
+    late DueCubit cubit;
+    late List<Object> errors;
+
+    setUp(() {
+      cubit = build()..init();
+      errors = [];
+      final sub = cubit.errorStream.listen(errors.add);
+      addTearDown(sub.cancel);
+      addTearDown(cubit.close);
+    });
+
+    Future<void> load() async {
+      clients.add([client('a', 'Anna')]);
+      equipment.add([dueIn('a', -3)]);
+      serviceTypes.add(const []);
+      bookings.add(const {});
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    Future<void> fail() async {
+      clients.addError(const ClientNotFoundException('x'));
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('an error after data keeps the rows', () async {
+      await load();
+      await fail();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.count, 1);
+      expect(errors, hasLength(1));
+    });
+
+    test('data after an error gives ready', () async {
+      await fail();
+      await load();
+
+      expect(cubit.state.status, ListStatus.ready);
+      expect(cubit.state.count, 1);
+    });
   });
 }

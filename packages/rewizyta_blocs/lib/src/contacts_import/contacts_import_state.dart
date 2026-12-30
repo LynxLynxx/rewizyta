@@ -9,9 +9,16 @@ enum ContactsImportStatus() {
   ready,
 }
 
+/// The import of the ticked rows.
+enum ContactsImportSaving() {
+  idle,
+  saving,
+  failed,
+}
+
 final class const ContactsImportState({
   final ContactsImportStatus status = ContactsImportStatus.loading,
-  final bool isSaving = false,
+  final ContactsImportSaving saving = ContactsImportSaving.idle,
   final List<ContactsImportRowViewModel> rows = const [],
 
   /// Phones (E.164) of the ticked rows.
@@ -19,16 +26,16 @@ final class const ContactsImportState({
 }) with Equatable {
   ContactsImportState copyWith({
     ContactsImportStatus? status,
-    bool? isSaving,
+    ContactsImportSaving? saving,
     List<ContactsImportRowViewModel>? rows,
     Set<String>? selected,
   }) => ContactsImportState(
     status: status ?? this.status,
-    isSaving: isSaving ?? this.isSaving,
+    saving: saving ?? this.saving,
     rows: rows ?? this.rows,
     selected: selected ?? this.selected,
   );
 
   @override
-  List<Object?> get props => [status, isSaving, rows, selected];
+  List<Object?> get props => [status, saving, rows, selected];
 }

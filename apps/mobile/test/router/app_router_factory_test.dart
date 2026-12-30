@@ -118,7 +118,6 @@ void main() {
         config: const AppConfig(
           supabaseUrl: '',
           supabaseKey: '',
-          sentryDsn: '',
           posthogApiKey: '',
           posthogHost: '',
         ),
