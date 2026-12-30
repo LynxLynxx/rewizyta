@@ -738,7 +738,9 @@ begin
 
     -- Polish numbers only, and at most three SMS: 459 characters of plain
     -- ASCII, or 201 once one character is outside it (more bytes than
-    -- characters), as the app counts them (sms_length.dart).
+    -- characters), as the app counts them (sms_length.dart). Characters that
+    -- take two places in an SMS count once here, so a text full of them can go
+    -- out as more than three.
     if v_error is null and v_billing then
       if v_phone !~ '^\+48[0-9]{9}$' then
         v_error := 'unsupported_number';

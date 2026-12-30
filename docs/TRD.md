@@ -529,7 +529,8 @@ whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
 pg_net's answers and fails, with the reason in `cron.job_run_details`, when
 `send-due-reminders` gave no answer in the last 5 hours or an account failed, or
 nothing answered for sending in 15 minutes or the run stopped early. It looks at that
-moment only, and nobody is mailed.
+moment only, and nobody is mailed. A reminder that expires because its account
+has no valid period, or has used up its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
    midnight and 08:00, because `send_at` holds the hour. For each
