@@ -206,10 +206,38 @@ void main() {
     await tester.tap(find.text('Dodaj 1 kontakt'));
     verify(cubit.submit).called(1);
 
-    states.add(loaded.copyWith(selected: {jan.phone}, isSaving: true));
+    states.add(loaded.copyWith(selected: {jan.phone}, saving: ContactsImportSaving.saving));
     await tester.pump();
 
     expect(mainButton(tester), isNull);
+  });
+
+  testWidgets('a failed import is said above the active button, and read aloud', (tester) async {
+    final ticked = loaded.copyWith(selected: {jan.phone});
+    final states = emitStates(cubit, ticked);
+    final semantics = tester.ensureSemantics();
+    final message = find.text('Nie udało się dodać klientów. Spróbuj jeszcze raz.');
+    await tester.pumpApp(subject());
+    expect(message, findsNothing);
+
+    states.add(ticked.copyWith(saving: ContactsImportSaving.saving));
+    await tester.pump();
+    expect(message, findsNothing);
+
+    states.add(ticked.copyWith(saving: ContactsImportSaving.failed));
+    await tester.pump();
+
+    expect(tester.getSemantics(message), isSemantics(isLiveRegion: true));
+    expect(
+      tester.widget<Text>(message).style?.color,
+      Theme.of(tester.element(message)).colorScheme.error,
+    );
+    expect(
+      tester.getBottomLeft(message).dy,
+      lessThan(tester.getTopLeft(find.byType(FilledButton)).dy),
+    );
+    expect(mainButton(tester), isNotNull);
+    semantics.dispose();
   });
 
   testWidgets('a tick rebuilds no row but its own', (tester) async {
@@ -338,6 +366,42 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a failed import on a small phone with large text: message and button fit', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final rows = [
+        for (var i = 0; i < 8; i++)
+          ContactsImportRowViewModel(phone: '+4810000100$i', name: 'Kontakt $i', isInBook: false),
+      ];
+      when(() => cubit.state).thenReturn(
+        loaded.copyWith(
+          rows: rows,
+          selected: {rows.first.phone},
+          saving: ContactsImportSaving.failed,
+        ),
+      );
+
+      await open(tester);
+
+      expect(find.textContaining('Nie udało się dodać klientów.').hitTestable(), findsOneWidget);
+      expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      // The rows under the message can still be reached and ticked.
+      await tester.scrollUntilVisible(
+        find.text('Kontakt 1').hitTestable(),
+        60,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Kontakt 1'));
+      verify(() => cubit.toggle(rows[1].phone)).called(1);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('a short list on a short sheet: the card ends with its rows', (tester) async {
       tester.view.physicalSize = const Size(640, 360);
