@@ -192,6 +192,22 @@ void main() {
       expect(upserted(), [('A', 0, now), ('C', 1, now), ('B', 2, now)]);
     });
 
+    test('stamps each moved stop past its own updatedAt', () async {
+      DayStop ahead(DayStop stop, int hours) => DayStop(
+        appointment: stop.appointment.copyWith(updatedAt: now.add(Duration(hours: hours))),
+        client: stop.client,
+      );
+      stubDay([ahead(stop('A', 8, lng: 0.2), 1), ahead(stop('B', 10, lng: 0.1), 2)]);
+
+      await service.optimiseDay(day);
+
+      const tick = Duration(microseconds: 1);
+      expect(upserted(), [
+        ('B', 0, now.add(const Duration(hours: 2)).add(tick)),
+        ('A', 1, now.add(const Duration(hours: 1)).add(tick)),
+      ]);
+    });
+
     test('reads the profile before the transaction opens', () async {
       bool? inTransaction;
       when(() => profiles.watch()).thenAnswer((_) {

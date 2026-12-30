@@ -211,6 +211,27 @@ void main() {
       expect((row.isDeleted, row.createdAt, row.updatedAt), (false, t0, now));
     });
 
+    for (final (name, deletedAt) in [('a new token', null), ('a restore', t0)]) {
+      test('$name stamps past a row that is ahead of the clock', () async {
+        final ahead = t0.add(const Duration(hours: 1));
+        devices.rows[rowA] = Device(
+          id: rowA,
+          platform: DevicePlatform.android,
+          pushToken: 'test-token-0',
+          createdAt: t0,
+          updatedAt: ahead,
+          deletedAt: deletedAt,
+        );
+        session.session = userA;
+        push.token = 'test-token-1';
+
+        start();
+        await pumpEventQueue();
+
+        expect(devices.upserts.single.updatedAt, ahead.add(const Duration(microseconds: 1)));
+      });
+    }
+
     test('a second account on the phone gets its own id', () async {
       status.status = SyncStatus(restoredUserId: userB.userId);
       session.session = userB;

@@ -247,6 +247,34 @@ void main() {
       ]);
     });
 
+    test('restores rows ahead of the clock with a later updatedAt, each past its own', () async {
+      final trade = Trade(
+        id: 't1',
+        template: TradeTemplate.gas,
+        createdAt: earlier,
+        updatedAt: now.add(const Duration(hours: 1)),
+        deletedAt: earlier,
+      );
+      final check = ServiceType(
+        id: 's1',
+        cycleMonths: 12,
+        template: ServiceTypeTemplate.gasInstallationCheck,
+        createdAt: earlier,
+        updatedAt: now.add(const Duration(hours: 2)),
+        deletedAt: earlier,
+      );
+      when(() => trades.findByTemplate(TradeTemplate.gas)).thenAnswer((_) async => trade);
+      when(
+        () => serviceTypes.findByTemplate(ServiceTypeTemplate.gasInstallationCheck),
+      ).thenAnswer((_) async => check);
+
+      await service.copyDefaults([TradeTemplate.gas]);
+
+      const tick = Duration(microseconds: 1);
+      expect(upsertedTrades().single.updatedAt, trade.updatedAt.add(tick));
+      expect(upsertedTypes().single.updatedAt, check.updatedAt.add(tick));
+    });
+
     test('a restored type stays under a live trade and leaves a deleted one', () async {
       ServiceType deletedType(ServiceTypeTemplate template, String tradeId) => ServiceType(
         id: template.name,
@@ -469,6 +497,17 @@ void main() {
         ),
       );
       verifyNever(() => equipment.findByServiceType(any()));
+    });
+
+    test('stamps an edit past a row that is ahead of the clock', () async {
+      final ahead = now.add(const Duration(hours: 1));
+      when(
+        () => serviceTypes.find('st'),
+      ).thenAnswer((_) async => type.copyWith(updatedAt: ahead));
+
+      await service.saveServiceType(id: 'st', tradeId: 't1', name: 'Kocioł', cycleMonths: 12);
+
+      expect(upsertedTypes().single.updatedAt, ahead.add(const Duration(microseconds: 1)));
     });
 
     test('a blank name on a default brings its localized name back', () async {
@@ -832,6 +871,35 @@ void main() {
 
       verifyNever(() => serviceTypes.upsert(any()));
       verifyNever(() => equipment.upsert(any()));
+    });
+
+    test('stamps the reused copy and each moved row past their own', () async {
+      DateTime ahead(int hours) => now.add(Duration(hours: hours));
+      DateTime justAfter(int hours) => ahead(hours).add(const Duration(microseconds: 1));
+      when(() => serviceTypes.find(copyId)).thenAnswer(
+        (_) async => ServiceType(
+          id: copyId,
+          name: 'Kopia',
+          cycleMonths: 3,
+          createdAt: earlier,
+          updatedAt: ahead(1),
+          deletedAt: earlier,
+        ),
+      );
+      when(
+        () => equipment.findByServiceType(purgedId, includeDeleted: true),
+      ).thenAnswer(
+        (_) async => [
+          live.copyWith(updatedAt: ahead(2)),
+          deleted.copyWith(updatedAt: ahead(3)),
+        ],
+      );
+
+      await service.recreateServiceTypes([purgedId]);
+
+      expect(upsertedTypes().single.updatedAt, justAfter(1));
+      final moved = verify(() => equipment.upsert(captureAny())).captured.cast<Equipment>();
+      expect(moved.map((e) => e.updatedAt), [justAfter(2), justAfter(3)]);
     });
   });
 }

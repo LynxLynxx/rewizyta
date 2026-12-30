@@ -421,4 +421,68 @@ void main() {
       expect(await service.findItems(v), [visitItem('e1')]);
     });
   });
+
+  group('rows ahead of this clock', () {
+    DateTime ahead(int hours) => now.add(Duration(hours: hours));
+    DateTime justAfter(int hours) => ahead(hours).add(const Duration(microseconds: 1));
+
+    setUp(() {
+      when(() => equipment.find(any())).thenAnswer((_) async => null);
+    });
+
+    test('an edit stamps the visit, each item and the booking past their own', () async {
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit.copyWith(updatedAt: ahead(1)));
+      when(() => visitItems.findByVisit(v)).thenAnswer(
+        (_) async => [
+          visitItem('dropped').copyWith(updatedAt: ahead(2)),
+          visitItem('restored', deletedAt: earlier).copyWith(updatedAt: ahead(3)),
+        ],
+      );
+      when(() => appointments.find('a'))
+          .thenAnswer((_) async => booking().copyWith(updatedAt: ahead(4)));
+
+      final visit = await service.saveVisit(
+        id: v,
+        clientId: 'c',
+        doneAt: today,
+        equipmentIds: {'restored'},
+        appointmentId: 'a',
+      );
+
+      expect(visit.updatedAt, justAfter(1));
+      expect(upsertedItems().map((i) => (i.updatedAt, i.deletedAt)), [
+        (justAfter(2), justAfter(2)),
+        (justAfter(3), null),
+      ]);
+      final saved = verify(() => appointments.upsert(captureAny())).captured.single as Appointment;
+      expect(saved.updatedAt, justAfter(4));
+    });
+
+    for (final deleted in [true, false]) {
+      final name = deleted ? 'deleteVisit' : 'restoreVisit';
+      test('$name stamps the visit and its booking past their own', () async {
+        when(() => visits.find(v)).thenAnswer(
+          (_) async => storedVisit.copyWith(
+            appointmentId: const Optional('a'),
+            updatedAt: ahead(1),
+            deletedAt: deleted ? const Optional.empty() : Optional(earlier),
+          ),
+        );
+        when(() => visitItems.findByVisit(v)).thenAnswer((_) async => []);
+        when(() => appointments.find('a')).thenAnswer(
+          (_) async => booking(
+            status: deleted ? AppointmentStatus.done : AppointmentStatus.planned,
+          ).copyWith(updatedAt: ahead(2)),
+        );
+
+        await (deleted ? service.deleteVisit(v) : service.restoreVisit(v));
+
+        final visit = verify(() => visits.upsert(captureAny())).captured.single as Visit;
+        expect((visit.updatedAt, visit.deletedAt), (justAfter(1), deleted ? justAfter(1) : null));
+        final saved =
+            verify(() => appointments.upsert(captureAny())).captured.single as Appointment;
+        expect(saved.updatedAt, justAfter(2));
+      });
+    }
+  });
 }
