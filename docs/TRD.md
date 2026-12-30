@@ -481,7 +481,7 @@ reads which account's first pull has completed here (`SyncStatus.restoredUserId`
 set again when a pull commits and cleared by a wipe) and whether that account
 never had a catalogue (`SyncStatus.needsOnboarding`, from
 `CatalogService.isUntouched`, set in the same status change and cleared by
-`CatalogService.copyDefaults`), so the router's
+`CatalogService.copyDefaults` and `ensureDefaults`), so the router's
 restore gate (`SyncService.isRestored`, `APP_FLOW.md`, "Start-up and gates")
 knows without the network; a failed read counts as not restored. A session
 change clears `lastError` and the backoff, and a run of the previous session
