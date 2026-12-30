@@ -70,8 +70,8 @@
                                                     │   03:00Z purge_deleted()     (retention)    │
                                                     │                                             │
                                                     │ pg_cron ─► Edge functions                   │
-                                                    │   daily  send-due-reminders  (materialise)  │
-                                                    │   */5min send-pending-sms    (send)         │
+                                                    │   01:10Z, 04:10Z send-due-reminders         │
+                                                    │   */5min         send-pending-sms           │
                                                     │   http   sms-webhook         (delivery)     │
                                                     │   http   waitlist-signup, waitlist-confirm, │
                                                     │          waitlist-unsubscribe, redeem-promo,│
@@ -516,9 +516,23 @@ already carries the timestamps that would need.
 
 ## SMS on the server
 
-1. **Materialise.** `send-due-reminders` runs once a day (`pg_cron` → HTTP `POST`
-   with `Authorization: Bearer <REMINDER_JOBS_SECRET>`). It may run at any time
-   between local midnight and 08:00, because `send_at` holds the hour. For each
+**Schedule.** `pg_cron` runs in GMT and calls `call_reminder_job()`, which queues
+a `POST` with `Authorization: Bearer <REMINDER_JOBS_SECRET>` through `pg_net`.
+`send-due-reminders` runs at 01:10 and 04:10, after local midnight and before
+08:00 in Poland all year (time zones from UTC-1 to UTC+3);
+`send-pending-sms` runs every 5 minutes. The address and the secret are the
+Vault entries `reminder_jobs_url` and `reminder_jobs_secret`; with neither the
+jobs stay idle (`supabase/README.md`, "Reminder jobs").
+
+**A failed night.** The request is only queued, so those cron runs succeed
+whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
+pg_net's answers and fails, with the reason in `cron.job_run_details`, when
+`send-due-reminders` gave no answer in the last 5 hours or an account failed, or
+nothing answered for sending in 15 minutes or the run stopped early. It looks at that
+moment only, and nobody is mailed.
+
+1. **Materialise.** `send-due-reminders` may run at any time between local
+   midnight and 08:00, because `send_at` holds the hour. For each
    account with reminders on and a business name and phone:
    - Today is the run's time in `profiles.timezone`.
    - A service is due when `equipment.next_due_at` minus one of
@@ -542,7 +556,7 @@ already carries the timestamps that would need.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
-2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) is to run
+2. **Send.** `send-pending-sms` (`POST` with the same bearer secret) runs
    every 5 minutes. Only `due` reminders are sent for now; manual messages written
    by the app (`kind = 'manual'`) will take the same path, so the phone never
    talks to the gateway.
