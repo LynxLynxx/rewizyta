@@ -11,7 +11,17 @@ An overlay window has no such layer.
 
 ## Runs on the final build
 
-Not run yet. The emulator runs and their pictures are added here before the pull request.
+Not run yet. The emulator runs and their pictures are added here before the pull request:
+
+- The four states on API 37 and 33; unlocked and locked on 35 and 36.
+- S123, S124, S127, S128, S129.
+- Dragging, also with a large font or in landscape; both behaviours after answering; a second call;
+  turning the phone.
+- The screen going off while ringing (the card closes) and during an answered call (it stays): the
+  power key, and `adb emu sensor set proximity 0` if the emulator supports it.
+- An answered call held past 60 seconds.
+- `ACTION_POST_CALL`: a silent ringer on a locked phone, and a call with no card ending with another
+  app and its keyboard in front.
 
 ## Checked without an emulator
 

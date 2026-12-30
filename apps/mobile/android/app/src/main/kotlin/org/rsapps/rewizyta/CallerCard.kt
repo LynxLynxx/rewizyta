@@ -20,10 +20,11 @@ import android.view.WindowManager
  * The card over a ringing phone: an overlay window as large as the card, which never takes focus,
  * so the phone's own call screen keeps every touch outside it.
  *
- * It goes with its close button, when the screen turns off and when the call ends. The end comes
- * from [PostCallActivity] and from the audio mode, neither of which needs a permission. A silent
- * ringer leaves the mode normal, so should Telecom stay quiet too, [RINGING_LIMIT_MILLIS] closes a
- * card whose call was never answered.
+ * It goes with its close button, with a new call, when the call ends and, only while the phone
+ * rings, when the screen turns off. The end is read from the audio mode. [PostCallActivity] is
+ * meant to report it too (from Android's source, not yet seen on a device). Neither needs a
+ * permission. A silent ringer leaves the mode normal, so [RINGING_LIMIT_MILLIS] closes a card
+ * whose call was never answered.
  */
 object CallerCard {
     private const val DELAY_MILLIS = 3_000L
@@ -63,7 +64,7 @@ object CallerCard {
         handler.postDelayed({ open(ringing) }, DELAY_MILLIS)
     }
 
-    /** Telecom's word that a call is over, which a silent ringer does not hide. */
+    /** A call to or from [number] is over. */
     fun ended(number: Uri) {
         // Another number is another call, such as the one hung up to take the card's caller.
         if (current?.number == number) dismiss()
@@ -105,7 +106,10 @@ object CallerCard {
         render(ringing)
         if (current !== ringing) return
         ringing.screenOff = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = dismiss()
+            override fun onReceive(context: Context, intent: Intent) {
+                val mode = context.getSystemService(AudioManager::class.java).mode
+                if (ringing.watch.closesOnScreenOff(mode)) dismiss()
+            }
         }.also { ringing.context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         // Turning the phone, the font size or the theme: draw it again.
         ringing.turned = object : ComponentCallbacks {

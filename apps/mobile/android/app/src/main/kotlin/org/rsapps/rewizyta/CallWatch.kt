@@ -28,6 +28,12 @@ class CallWatch(modeAtRing: Int) {
         return Event.ANSWERED
     }
 
+    /**
+     * Whether the screen going off closes the card: only while the phone rings. After the answer
+     * the proximity sensor turns it off at the ear. [mode] is the one now, ahead of the next read.
+     */
+    fun closesOnScreenOff(mode: Int) = !answered && !isTalk(mode)
+
     // Some networks run a phone call in the internet-call mode.
     private fun isTalk(mode: Int) =
         mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION

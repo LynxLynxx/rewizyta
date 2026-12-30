@@ -32,6 +32,18 @@ class CallWatchTest {
         assertEquals(listOf(null, null, null), events(NORMAL, NORMAL, NORMAL, NORMAL))
 
     @Test
+    fun screenOffClosesTheCardOnlyWhileThePhoneRings() {
+        val watch = CallWatch(RING)
+        assertEquals(true, watch.closesOnScreenOff(RING))
+        // Answered, and the screen is off before the next read.
+        assertEquals(false, watch.closesOnScreenOff(TALK))
+        watch.read(TALK)
+        assertEquals(false, watch.closesOnScreenOff(NORMAL))
+        assertEquals(false, CallWatch(TALK).closesOnScreenOff(TALK))
+        assertEquals(true, CallWatch(NORMAL).closesOnScreenOff(NORMAL))
+    }
+
+    @Test
     fun callWaitingHasNoAnswerToHear() {
         assertEquals(true, CallWatch(TALK).waiting)
         assertEquals(listOf(null, null, ENDED), events(TALK, TALK, NORMAL, NORMAL))

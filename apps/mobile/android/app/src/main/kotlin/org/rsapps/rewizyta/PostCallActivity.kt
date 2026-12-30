@@ -5,7 +5,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.telecom.TelecomManager
 
-/** Closes the caller card of the call that ended. Invisible: it finishes before it is shown. */
+/**
+ * Closes the caller card of the call that ended. Invisible: it finishes before it is shown.
+ * Android's source has Telecom start it after a call; not yet seen on a device.
+ */
 class PostCallActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
