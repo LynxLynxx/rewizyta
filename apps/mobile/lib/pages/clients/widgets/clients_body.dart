@@ -6,7 +6,7 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Below the app bar: the spinner, or the add and import buttons over the
-/// searchable list.
+/// searchable list. After a failed read the message stands where the list would.
 class const ClientsBody({
   super.key,
   required final VoidCallback onAdd,
@@ -15,15 +15,22 @@ class const ClientsBody({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (isLoading, isEmpty) = context.select<ClientsCubit, (bool, bool)>(
-      (cubit) => (cubit.state.isLoading, cubit.state.isEmpty),
+    final (status, isEmpty) = context.select<ClientsCubit, (ListStatus, bool)>(
+      (cubit) => (cubit.state.status, cubit.state.isEmpty),
     );
-    if (isLoading) return const Center(child: CircularProgressIndicator());
-    return _ClientsBody(isEmpty: isEmpty, onAdd: onAdd, onImport: onImport, onOpen: onOpen);
+    if (status == ListStatus.loading) return const Center(child: CircularProgressIndicator());
+    return _ClientsBody(
+      isFailed: status == ListStatus.failed,
+      isEmpty: isEmpty,
+      onAdd: onAdd,
+      onImport: onImport,
+      onOpen: onOpen,
+    );
   }
 }
 
 class const _ClientsBody({
+  required final bool isFailed,
   required final bool isEmpty,
   required final VoidCallback onAdd,
   required final VoidCallback onImport,
@@ -42,9 +49,11 @@ class const _ClientsBody({
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0),
           child: OutlinedButton(onPressed: onImport, child: Text(context.l10n.contactsImport)),
         ),
-        if (!isEmpty) const ClientsSearchField(),
+        if (!isFailed && !isEmpty) const ClientsSearchField(),
         Expanded(
-          child: isEmpty
+          child: isFailed
+              ? SingleChildScrollView(child: EmptyMessage(text: context.l10n.listLoadFailed))
+              : isEmpty
               ? SingleChildScrollView(
                   child: EmptyMessage(
                     title: context.l10n.clientsEmpty,

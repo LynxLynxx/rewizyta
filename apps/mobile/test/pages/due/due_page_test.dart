@@ -86,14 +86,14 @@ void main() {
     final states = emitStates(cubit, const DueState());
     await tester.pumpApp(subject());
 
-    states.add(const DueState(isLoading: false, overdue: [jan]));
+    states.add(const DueState(status: ListStatus.ready, overdue: [jan]));
     await tester.pump();
 
     expect(find.text('Jan Kowalski'), findsOneWidget);
   });
 
   testWidgets('says so when nobody is due', (tester) async {
-    when(() => cubit.state).thenReturn(const DueState(isLoading: false));
+    when(() => cubit.state).thenReturn(const DueState(status: ListStatus.ready));
 
     await tester.pumpApp(subject());
 
@@ -104,7 +104,7 @@ void main() {
 
   testWidgets('groups the clients under their labels with the count', (tester) async {
     when(() => cubit.state).thenReturn(
-      const DueState(isLoading: false, overdue: [jan], upcoming: [anna]),
+      const DueState(status: ListStatus.ready, overdue: [jan], upcoming: [anna]),
     );
 
     await tester.pumpApp(subject());
@@ -122,7 +122,7 @@ void main() {
   });
 
   testWidgets('an empty group keeps its label and says why', (tester) async {
-    when(() => cubit.state).thenReturn(const DueState(isLoading: false, upcoming: [anna]));
+    when(() => cubit.state).thenReturn(const DueState(status: ListStatus.ready, upcoming: [anna]));
 
     await tester.pumpApp(subject());
 
@@ -133,7 +133,7 @@ void main() {
 
   testWidgets('Dzwoń opens the dialer, and only for a client with a phone', (tester) async {
     when(() => cubit.state).thenReturn(
-      const DueState(isLoading: false, overdue: [jan], upcoming: [anna]),
+      const DueState(status: ListStatus.ready, overdue: [jan], upcoming: [anna]),
     );
 
     await tester.pumpApp(subject());
@@ -145,7 +145,7 @@ void main() {
   });
 
   testWidgets('a client deleted on its card comes back with Cofnij', (tester) async {
-    when(() => cubit.state).thenReturn(const DueState(isLoading: false, overdue: [jan]));
+    when(() => cubit.state).thenReturn(const DueState(status: ListStatus.ready, overdue: [jan]));
     when(() => cubit.restoreClient('1')).thenAnswer((_) async {});
     final router = GoRouter(
       initialLocation: const DueRoute().location,
@@ -176,7 +176,7 @@ void main() {
 
   group('booking', () {
     testWidgets('a booked row shows the tag and Zmień termin', (tester) async {
-      when(() => cubit.state).thenReturn(DueState(isLoading: false, overdue: [booked]));
+      when(() => cubit.state).thenReturn(DueState(status: ListStatus.ready, overdue: [booked]));
 
       await tester.pumpApp(subject());
 
@@ -189,7 +189,7 @@ void main() {
       tester,
     ) async {
       when(() => cubit.state).thenReturn(
-        const DueState(isLoading: false, overdue: [jan], upcoming: [anna]),
+        const DueState(status: ListStatus.ready, overdue: [jan], upcoming: [anna]),
       );
 
       await tester.pumpApp(subject());
@@ -205,7 +205,8 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      when(() => cubit.state).thenReturn(const DueState(isLoading: false, upcoming: [anna]));
+      when(() => cubit.state)
+          .thenReturn(const DueState(status: ListStatus.ready, upcoming: [anna]));
 
       await tester.pumpApp(subject());
 
@@ -223,7 +224,8 @@ void main() {
 
     testWidgets('the button opens the booking sheet for the client', (tester) async {
       final bookingCubit = registerBookingCubit('2');
-      when(() => cubit.state).thenReturn(const DueState(isLoading: false, upcoming: [anna]));
+      when(() => cubit.state)
+          .thenReturn(const DueState(status: ListStatus.ready, upcoming: [anna]));
 
       await tester.pumpApp(subject());
       await tester.tap(find.text('Umów termin'));
@@ -236,7 +238,7 @@ void main() {
 
     testWidgets('the button does not open the card', (tester) async {
       registerBookingCubit('1');
-      when(() => cubit.state).thenReturn(const DueState(isLoading: false, overdue: [jan]));
+      when(() => cubit.state).thenReturn(const DueState(status: ListStatus.ready, overdue: [jan]));
       final router = GoRouter(
         initialLocation: const DueRoute().location,
         routes: [
@@ -263,5 +265,16 @@ void main() {
       expect(find.byType(BookingSheetView), findsOneWidget);
       expect(find.text('card'), findsNothing);
     });
+  });
+
+  testWidgets('a failed read says so instead of the groups and the count', (tester) async {
+    when(() => cubit.state).thenReturn(const DueState(status: ListStatus.failed));
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('Nie udało się wczytać danych. Uruchom aplikację ponownie.'), findsOneWidget);
+    expect(find.text('Nikt nie jest po terminie.'), findsNothing);
+    expect(find.textContaining('PO TERMINIE'), findsNothing);
+    expect(find.textContaining('klient'), findsNothing);
   });
 }
