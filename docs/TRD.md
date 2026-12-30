@@ -1051,6 +1051,8 @@ uses its own build number, so a laptop upload must not overtake it.
 
 **On a new laptop** there is nothing to copy. Install Flutter 3.50.0, the Android
 SDK, Java 21, Ruby with bundler and the Infisical CLI 0.46.4, then log in.
+Flutter builds with the JDK that `flutter doctor -v` shows, not with `JAVA_HOME`;
+it must be 21.
 
 **Expand, then contract.** Phones are offline-first and may run a build from a
 month ago when a migration lands. Every migration therefore keeps the previous
