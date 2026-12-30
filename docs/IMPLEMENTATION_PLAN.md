@@ -146,7 +146,7 @@ interest before the app is built.
 Not needed to go public, only for the app launch:
 
 - [ ] Supabase Auth custom SMTP pointed at the same Brevo account.
-- [ ] Launch-mail function with batching and `last_mailed_at`; `scaleway` adapter when volume outgrows Brevo's free plan. The database part is built: `waitlist_claim_launch_mail()` and `waitlist_release_launch_mail()`. So is the mail itself (`launchMail`); nothing sends it yet.
+- [x] Launch-mail function with batching and `last_mailed_at`: `waitlist-launch-mail`, which the owner calls with `WAITLIST_LAUNCH_SECRET`, one batch a day (`supabase/README.md`, "Sending the launch mail"; 2026-12-30).
 - [ ] Once the launch date is set: `waitlist_purge()` deletes every remaining row 12 months after it, hashing the unsubscribed ones, as `/prywatnosc/` promises.
 - [ ] `redeem-promo` function and the onboarding step that calls it.
 
@@ -202,6 +202,7 @@ second only if the first is used.
 
 ## Later
 
+- [ ] `scaleway` e-mail adapter, when volume outgrows Brevo's free plan.
 - [ ] PDF service report with signature.
 - [ ] Multiple technicians.
 - [ ] Two-way SMS (one platform receiving number; costs the alphanumeric sender). Blocked on multi-technician accounts.
