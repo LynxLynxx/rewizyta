@@ -438,9 +438,9 @@ PostHog key empty, or run your own PostHog.
 - **Cron.** After the first night, read their runs:
 
   ```sql
-  select j.jobname, d.status, d.return_message, d.start_time
+  select distinct on (j.jobname) j.jobname, d.status, d.return_message, d.start_time
     from cron.job_run_details d join cron.job j using (jobid)
-   order by d.start_time desc limit 10;
+   order by j.jobname, d.start_time desc;
   ```
 
 - **Deleting an account on request** (below) is the same function through Docker:

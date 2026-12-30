@@ -526,9 +526,9 @@ jobs stay idle (`supabase/README.md`, "Reminder jobs").
 
 **A failed night.** The request is only queued, so those cron runs succeed
 whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
-pg_net's answers and fails, with the reason in `cron.job_run_details`, when no
-reminders were created in the last 5 hours or an account failed, or nothing
-answered for sending in 15 minutes or the run stopped early. It looks at that
+pg_net's answers and fails, with the reason in `cron.job_run_details`, when
+`send-due-reminders` gave no answer in the last 5 hours or an account failed, or
+nothing answered for sending in 15 minutes or the run stopped early. It looks at that
 moment only, and nobody is mailed.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
