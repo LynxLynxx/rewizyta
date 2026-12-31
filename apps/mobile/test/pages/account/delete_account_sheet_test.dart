@@ -372,6 +372,92 @@ void main() {
     expect(snackBar(await unconfirmedMessage(tester)), findsOneWidget);
   });
 
+  testWidgets('S329: of two swiped attempts the later outcome is the one shown', (tester) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+    final first = outcome;
+    await swipe(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(submit));
+    await swipe(tester);
+    await tester.pumpAndSettle();
+
+    first.complete(unconfirmed);
+    await tester.pumpAndSettle();
+    outcome.complete(
+      (
+        isDeleted: false,
+        error: const LocalizedAuthFailedException(AuthFailure.invalidCredentials),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(snackBar('Błędne hasło.'), findsOneWidget);
+    expect(snackBar(await unconfirmedMessage(tester)), findsNothing);
+  });
+
+  testWidgets('S329: the failure toast leaves after 25 s and lets the next one in', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+    await swipe(tester);
+    await tester.pumpAndSettle();
+    outcome.complete(unconfirmed);
+    await tester.pumpAndSettle();
+    final message = await unconfirmedMessage(tester);
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+        .showSnackBar(const SnackBar(content: Text('other')));
+
+    await tester.pump(const Duration(seconds: 24));
+    await tester.pumpAndSettle();
+    expect(snackBar(message), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(snackBar(message), findsNothing);
+    expect(snackBar('other'), findsOneWidget);
+  });
+
+  testWidgets('S329: a retry takes the earlier failure toast down', (tester) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+
+    final drag = await tester.startGesture(tester.getCenter(find.text(question)));
+    await drag.moveBy(const Offset(0, 50));
+    await drag.moveBy(const Offset(0, 50));
+    await tester.pump();
+    outcome.complete(unconfirmed);
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -100));
+    await drag.up();
+    await tester.pumpAndSettle();
+    final message = await unconfirmedMessage(tester);
+    expect(find.byType(DeleteAccountSheetView), findsOneWidget);
+    expect(snackBar(message), findsOneWidget);
+
+    await tester.tap(find.text(submit));
+    await tester.pumpAndSettle();
+
+    expect(snackBar(message), findsNothing);
+  });
+
+  testWidgets('a second tap that may not run leaves the toasts alone', (tester) async {
+    await open(tester);
+    final tap = submitAction(tester)!;
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+        .showSnackBar(const SnackBar(content: Text('other')));
+    await tester.pumpAndSettle();
+    when(() => cubit.state).thenReturn(deleting);
+
+    tap();
+    await tester.pumpAndSettle();
+
+    expect(snackBar('other'), findsOneWidget);
+  });
+
   testWidgets('S329: a wrong password after a swipe is a toast', (tester) async {
     await open(tester);
     await tester.tap(find.text(submit));

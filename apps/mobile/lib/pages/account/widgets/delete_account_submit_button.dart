@@ -40,7 +40,14 @@ class const DeleteAccountSubmitButton({super.key}) extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     // Not `mounted`: a swiped sheet stays mounted while it slides out.
     final route = ModalRoute.of(context);
-    final (:isDeleted, :error) = await context.read<DeleteAccountCubit>().submit();
+    final cubit = context.read<DeleteAccountCubit>();
+    // A second tap before the rebuild: it runs nothing, so it clears nothing.
+    if (!cubit.state.canSubmit) return;
+    // An earlier attempt's failure is stale from here on.
+    messenger
+      ..clearSnackBars()
+      ..removeCurrentSnackBar();
+    final (:isDeleted, :error) = await cubit.submit();
     if (!messenger.mounted) return;
     final toast = messenger.context;
     if (isDeleted) {
@@ -55,10 +62,17 @@ class const DeleteAccountSubmitButton({super.key}) extends StatelessWidget {
       final text = DeleteAccountState.isRefusedPassword(error)
           ? toast.l10n.accountPasswordWrong
           : error.message(toast);
-      // Stays until closed: a sheet opened again since covers it.
-      messenger.showSnackBar(
-        SnackBar(content: Text(text), persist: true, showCloseIcon: true),
-      );
+      // shortcut: missed by someone who stays in a reopened sheet over 25 s, show it on close then.
+      messenger
+        ..clearSnackBars()
+        ..removeCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(text),
+            duration: const Duration(seconds: 25),
+            showCloseIcon: true,
+          ),
+        );
     }
   }
 }
