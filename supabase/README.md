@@ -185,6 +185,11 @@ verified domain) is set next to the mail provider; `ACCOUNT_REPLY_TO` says where
 replies go. Both are optional: without the first the account is deleted and no
 mail goes out.
 
+`delete-account` also deletes the account's analytics at PostHog EU when
+`POSTHOG_PERSONAL_API_KEY` (a personal API key with the scope `person:write`
+only, not the app's project key) and `POSTHOG_PROJECT_ID` are both set. Both are
+optional: without them nothing is sent to PostHog.
+
 `BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
 without it. With `true` it sends only within an account's paid period and 300
 messages a month.
@@ -214,7 +219,8 @@ The gateway also passes the legacy anon and service-role JWTs and a bare
 
 ## Sending the launch mail
 
-Once the app can be downloaded, run this once a day until it answers
+Set the launch date first (see "The launch date" below). Once the app can be
+downloaded, run this once a day until it answers
 `"done": true`:
 
 ```bash
@@ -234,7 +240,8 @@ address as mailed.
 
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail
-  without a proper answer (that address stays marked), or the run had taken 100
+  without a proper answer or did not answer in
+  10 seconds (that address stays marked), or the run had taken 100
   seconds. Read the function log and call again later; it goes on where it
   stopped.
 - Three refused addresses next to each other are the exception: they stop every
@@ -262,12 +269,19 @@ address as mailed.
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
 
+An address confirmed after the last run gets its mail only from another run, so
+call the function again a few weeks later.
+
 ## The launch date
 
 The privacy notice promises that the waitlist is deleted 12 months after the
-launch. On the day the app is launched, set that date (a date in Europe/Warsaw),
-once on each project, as its `postgres` (`supabase login` first); the same
-command corrects a wrong date:
+launch, and from the launch day on the list takes nobody new: `waitlist_signup()`
+answers `closed` and writes nothing, while confirming, unsubscribing, the launch
+mail and the promo codes work as before. Set that date (a date in Europe/Warsaw)
+once the launch page is live and before the first launch mail, once on each
+project, as its `postgres` (`supabase login` first). A date in the future closes
+the sign-up on that day by itself. The same command corrects a wrong date, and
+moving a date to the future opens the sign-up again:
 
 ```bash
 supabase db query --linked --project-ref <ref> \
@@ -276,11 +290,12 @@ supabase db query --linked --project-ref <ref> \
 ```
 
 Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
-is set, only unsubscribed rows are purged. From the day 12 months after it, the
-nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
-codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
-had unsubscribed stay as hashes. A deleted row does not come back, so read the
-date before you run the command. A date before 2027 is refused.
+is set, the sign-up stays open and only unsubscribed rows are purged. From the
+day 12 months after it, the nightly `waitlist_purge()` deletes every
+`waitlist_signups` row, unused promo codes included (`redeem_promo()` then
+answers `unknown_code`); the addresses that had unsubscribed stay as hashes. A
+deleted row does not come back, so read the date before you run the command. A
+date before 2027 is refused.
 
 ## Self-hosting (Docker Compose on Hetzner)
 
@@ -444,7 +459,7 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`) and `BILLING_ENABLED` (`false` when you pay your own gateway: no paid period and no monthly limit; `true` applies both); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
 | `sms-webhook` | required: `SMS_WEBHOOK_SECRET` (`openssl rand -hex 32`; letters, digits, `-` and `_`), the last part of its path; without it the function does not start. SMSAPI calls it with a `GET`, so it must be reachable from the internet |
 | `export-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
-| `delete-account` | all optional, and it verifies the caller the same way. For the confirmation mail: `ACCOUNT_FROM_EMAIL`, `ACCOUNT_REPLY_TO`, `EMAIL_PROVIDER` and, for `brevo`, `BREVO_API_KEY`. Without them the account is deleted and no mail goes out |
+| `delete-account` | all optional, and it verifies the caller the same way. For the confirmation mail: `ACCOUNT_FROM_EMAIL`, `ACCOUNT_REPLY_TO`, `EMAIL_PROVIDER` and, for `brevo`, `BREVO_API_KEY`. Without them the account is deleted and no mail goes out. For analytics at PostHog's EU cloud only: `POSTHOG_PERSONAL_API_KEY` and `POSTHOG_PROJECT_ID`; leave them empty with a self-hosted PostHog or none |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
@@ -532,7 +547,15 @@ We promise it within a month, and the data is gone from backups within 30 days
 1. Reply to the address on the account, never to another one, and ask it to
    confirm. Delete only after the confirmation comes back from that address.
    Never ask for the password or ID documents.
-2. Within a month of the request, run one command as the project's `postgres`
+2. Read the account's id and keep it until step 4: the deletion leaves only
+   its hash.
+
+   ```bash
+   supabase db query --linked --project-ref <ref> \
+     "select id from auth.users where lower(email) = lower('<address>')"
+   ```
+
+3. Within a month of the request, run one command as the project's `postgres`
    (`supabase login` first, with an access token for the project):
 
    ```bash
@@ -555,7 +578,22 @@ We promise it within a month, and the data is gone from backups within 30 days
      `--linked` form goes through the Management API (CLI 2.118). Confirm
      it on staging with the privilege check below before the first real
      request.
-3. Reply that it is done. Keep no other record: `account_deletions` holds the
+4. If the project uses PostHog, delete the person and its events, which the
+   SQL command does not. The key is the one of `POSTHOG_PERSONAL_API_KEY`:
+
+   ```bash
+   curl -i -X POST https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/ \
+     -H 'Authorization: Bearer <POSTHOG_PERSONAL_API_KEY>' \
+     -H 'Content-Type: application/json' \
+     -d '{"distinct_ids": ["<account id>"], "delete_events": true}'
+   ```
+
+   - Done is a `202` answer with no entries in `deletion_errors`, also when
+     `persons_found` is 0. PostHog removes the events later, in a batch.
+   - The same command repeats a call that failed in the function: the log line
+     `delete-account: PostHog did not delete <account id>` has the id.
+   - Not yet run against a real PostHog project.
+5. Reply that it is done. Keep no other record: `account_deletions` holds the
    hash and the dates.
 
 Before the first deletion on a project, by e-mail or from the app, check that

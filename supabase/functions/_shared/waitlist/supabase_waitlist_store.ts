@@ -5,7 +5,7 @@ import type { LaunchRecipient, SignupInput, SignupResult, WaitlistStore } from '
 export class SupabaseWaitlistStore implements WaitlistStore {
   constructor(private readonly client: SupabaseClient) {}
 
-  async signup(input: SignupInput): Promise<SignupResult> {
+  async signup(input: SignupInput): Promise<SignupResult | null> {
     const row = await this.call<Record<string, string | null>>('waitlist_signup', {
       p_email: input.email,
       p_trade: input.trade,
@@ -14,6 +14,7 @@ export class SupabaseWaitlistStore implements WaitlistStore {
       p_phone: input.phone,
       p_consent: input.consent,
     });
+    if (row.status === 'closed') return null;
     return {
       status: row.status as SignupResult['status'],
       mail: row.mail as SignupResult['mail'],

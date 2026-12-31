@@ -5,6 +5,33 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 void main() {
+  testWidgets('every account failure maps to its message', (tester) async {
+    await tester.pumpWidget(
+      Localizations(
+        locale: const Locale('pl'),
+        delegates: AppLocalizations.localizationsDelegates,
+        child: Builder(
+          builder: (context) {
+            final l10n = context.l10n;
+            for (final (failure, message) in [
+              (AccountFailure.offline, l10n.errorOffline),
+              (AccountFailure.unauthorized, l10n.errorSessionExpired),
+              (AccountFailure.reauthenticationRequired, l10n.errorSessionExpired),
+              (AccountFailure.notFound, l10n.errorClientNotFound),
+              (AccountFailure.server, l10n.errorAuthUnknown),
+            ]) {
+              final exception = LocalizedException.create(AccountFailedException(failure));
+              expect(exception, LocalizedAccountFailedException(failure));
+              expect(exception.message(context), message);
+            }
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
+
   test('create maps an auth failure to its localized exception', () {
     expect(
       LocalizedException.create(const AuthFailedException(AuthFailure.invalidCode)),

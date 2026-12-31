@@ -52,6 +52,8 @@ export 'src/reporting/noop_reporting_service.dart';
 export 'src/reporting/reporting_service.dart';
 export 'src/sync/noop_sync_api.dart';
 export 'src/sync/sync_api.dart';
+export 'src/sync/sync_owner_service.dart';
+export 'src/sync/sync_owner_service_impl.dart';
 export 'src/sync/sync_service.dart';
 export 'src/sync/sync_service_impl.dart';
 export 'src/sync/sync_status_observer.dart';

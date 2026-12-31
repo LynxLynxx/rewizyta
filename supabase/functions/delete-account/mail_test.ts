@@ -92,6 +92,7 @@ Deno.test('without mail set up the deletion still answers 200', async () => {
     getClaims: fakeGetClaims({ fresh: userClaims() }),
     deleteAccount: () => Promise.resolve({ data: 'a@example.com', error: null }),
     sendConfirmation: setUp({}).send,
+    deleteAnalytics: null,
     background: () => {
       throw new Error('nothing to run');
     },

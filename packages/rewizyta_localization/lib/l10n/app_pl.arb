@@ -301,11 +301,11 @@
   },
   "clientHistory": "Historia",
   "@clientHistory": {
-    "description": "Heading of the visit history on the client card."
+    "description": "Heading of the history (visits and SMS reminders) on the client card."
   },
   "clientHistoryEmpty": "Nie ma jeszcze wizyt. Pierwszą zapiszesz przyciskiem „Zapisz wizytę”.",
   "@clientHistoryEmpty": {
-    "description": "Empty history on the client card; names the sticky button below."
+    "description": "History with no visit and no SMS reminder on the client card; names the sticky button below."
   },
   "todayTitle": "Dziś",
   "@todayTitle": {
@@ -531,6 +531,22 @@
   "smsStatusFailed": "SMS nie dotarł",
   "@smsStatusFailed": {
     "description": "Status tag of an SMS reminder that never went out or did not arrive."
+  },
+  "smsFailedForeign": "Numer spoza Polski.",
+  "@smsFailedForeign": {
+    "description": "Reason under a failed SMS in the client history: the number is not Polish."
+  },
+  "smsFailedTooLong": "Wiadomość była za długa.",
+  "@smsFailedTooLong": {
+    "description": "Reason under a failed SMS in the client history: the text was too long."
+  },
+  "smsFailedExpired": "Nie wyszedł na czas.",
+  "@smsFailedExpired": {
+    "description": "Reason under a failed SMS in the client history: it did not go out in time."
+  },
+  "smsFailedUndelivered": "Nie dotarł do klienta.",
+  "@smsFailedUndelivered": {
+    "description": "Reason under a failed SMS in the client history: sent, not delivered."
   },
   "dueOverdueSection": "Po terminie · {count}",
   "@dueOverdueSection": {
@@ -775,6 +791,31 @@
   "accountAnalyticsHint": "Pomagają nam ulepszać aplikację. Bez danych Twoich klientów. Możesz to zmienić w każdej chwili.",
   "@accountAnalyticsHint": {
     "description": "Account screen: the text under the usage statistics switch."
+  },
+  "accountExport": "Eksportuj dane",
+  "@accountExport": {
+    "description": "Account screen: the button that exports the account data; also the screen reader label of its progress."
+  },
+  "accountExportLead": "Dostaniesz plik ZIP z danymi konta: klientami, urządzeniami, wizytami i SMS-ami.",
+  "@accountExportLead": {
+    "description": "Account screen: what the exported file holds, under the export button."
+  },
+  "accountExportUnsentQuestion": "Eksportować bez ostatnich zmian?",
+  "@accountExportUnsentQuestion": {
+    "description": "Title of the confirmation shown before an export when changes have not reached the server."
+  },
+  "accountExportUnsent": "{count, plural, one{1 zmiana czeka na wysłanie.} few{{count} zmiany czekają na wysłanie.} many{{count} zmian czeka na wysłanie.} other{{count} zmiany czeka na wysłanie.}} Nie będzie ich w pliku.",
+  "@accountExportUnsent": {
+    "description": "Body of the export confirmation: {count} changes are missing from the file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountExportAnyway": "Eksportuj mimo to",
+  "@accountExportAnyway": {
+    "description": "Confirmation button: export although changes are unsent."
   },
   "accountSignOut": "Wyloguj się",
   "@accountSignOut": {
@@ -1347,6 +1388,10 @@
   "errorAuthUnknown": "Nie udało się. Spróbuj za chwilę.",
   "@errorAuthUnknown": {
     "description": "Snackbar: any other auth failure."
+  },
+  "errorSessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
+  "@errorSessionExpired": {
+    "description": "Snackbar: the server no longer accepts the session."
   },
   "errorOffline": "Wymaga internetu.",
   "@errorOffline": {

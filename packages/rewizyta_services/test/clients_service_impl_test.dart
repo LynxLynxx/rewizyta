@@ -33,6 +33,12 @@ final class FakeClientsRepository() implements ClientsRepository {
   Future<Client?> find(String id) async => rows[id];
 
   @override
+  Future<List<Client>> findByPhone(String phone) async => [
+    for (final client in rows.values)
+      if (!client.isDeleted && client.phone == phone) client,
+  ];
+
+  @override
   Future<void> upsert(Client client) async => rows[client.id] = client;
 }
 
@@ -66,6 +72,38 @@ void main() {
       reminders,
       now: () => now,
     );
+  });
+
+  group('findByPhone', () {
+    Client withPhone(String name) =>
+        Client(id: name, name: name, phone: '+48601234567', createdAt: now, updatedAt: now);
+
+    test('S119: every way of typing the number finds the same client', () async {
+      when(
+        () => repository.findByPhone('+48601234567'),
+      ).thenAnswer((_) async => [withPhone('Jan Kowalski')]);
+
+      for (final typed in ['601234567', '+48 601 234 567', '0048601234567']) {
+        expect(await service.findByPhone(typed), [withPhone('Jan Kowalski')], reason: typed);
+      }
+    });
+
+    test('S119: blank or invalid text finds nobody and asks nothing', () async {
+      for (final typed in ['', '  ', 'abc', '123', '+0123456789']) {
+        expect(await service.findByPhone(typed), isEmpty, reason: typed);
+      }
+      verifyNever(() => repository.findByPhone(any()));
+    });
+
+    test('S119: the names are in Polish order', () async {
+      when(
+        () => repository.findByPhone(any()),
+      ).thenAnswer((_) async => [withPhone('Zofia'), withPhone('Łukasz'), withPhone('Marek')]);
+
+      final found = await service.findByPhone('601234567');
+
+      expect([for (final client in found) client.name], ['Łukasz', 'Marek', 'Zofia']);
+    });
   });
 
   group('saveClient', () {

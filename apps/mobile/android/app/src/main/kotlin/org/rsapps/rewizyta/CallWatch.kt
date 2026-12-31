@@ -29,6 +29,12 @@ class CallWatch(modeAtRing: Int) {
     }
 
     /**
+     * Whether a call that was heard has gone quiet in [mode]: it may be over, and only the next
+     * reads can tell.
+     */
+    fun mayBeOver(mode: Int) = heard && mode == AudioManager.MODE_NORMAL
+
+    /**
      * Whether the screen going off closes the card: only while the phone rings. After the answer
      * the proximity sensor turns it off at the ear. [mode] is the one now, ahead of the next read.
      */

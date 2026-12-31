@@ -44,6 +44,19 @@ class CallWatchTest {
     }
 
     @Test
+    fun mayBeOverOnlyOnceAHeardCallIsQuiet() {
+        val watch = CallWatch(NORMAL)
+        assertEquals(false, watch.mayBeOver(NORMAL))
+        watch.read(RING)
+        assertEquals(false, watch.mayBeOver(RING))
+        assertEquals(false, watch.mayBeOver(TALK))
+        assertEquals(true, watch.mayBeOver(NORMAL))
+        // Asking counts no quiet poll.
+        assertEquals(null, watch.read(NORMAL))
+        assertEquals(ENDED, watch.read(NORMAL))
+    }
+
+    @Test
     fun callWaitingHasNoAnswerToHear() {
         assertEquals(true, CallWatch(TALK).waiting)
         assertEquals(listOf(null, null, ENDED), events(TALK, TALK, NORMAL, NORMAL))

@@ -2,9 +2,7 @@ package org.rsapps.rewizyta
 
 import android.content.Context
 
-/** No sample outside debug builds: the card shows nothing until #189 finds the client. */
-fun sampleCaller(): Caller? = null
-
+/** [AfterAnswer] is switched in debug builds only. */
 const val CAN_SWITCH_BEHAVIOUR = false
 
 @Suppress("UNUSED_PARAMETER")
