@@ -87,9 +87,10 @@ void main() {
   );
 
   Finder button() =>
-      find.descendant(of: find.byType(ExportButton), matching: find.byType(FilledButton));
+      find.descendant(of: find.byType(ExportButton), matching: find.bySubtype<ButtonStyleButton>());
 
-  bool isEnabled(WidgetTester tester) => tester.widget<FilledButton>(button()).onPressed != null;
+  bool isEnabled(WidgetTester tester) =>
+      tester.widget<ButtonStyleButton>(button()).onPressed != null;
 
   Future<void> tapExport(WidgetTester tester) async {
     await tester.ensureVisible(button());
@@ -115,6 +116,8 @@ void main() {
 
     await tester.pumpApp(subject());
     await tester.ensureVisible(find.text('Usuń klienta'));
+    // Outlined here, so it does not compete with saving a visit.
+    expect(tester.widget(button()), isA<OutlinedButton>());
     await tester.pump();
     final lead = find.text(
       'Dostaniesz plik ZIP z danymi tego klienta: urządzeniami, wizytami i SMS-ami.',
