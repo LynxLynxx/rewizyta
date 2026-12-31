@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -145,6 +147,30 @@ void main() {
 
     final card = tester.widget<SmsPreviewCard>(find.byType(SmsPreviewCard));
     expect(card.preview.isTooLong, isTrue);
+  });
+
+  testWidgets('S238: the screen follows the state while it is open', (tester) async {
+    final states = StreamController<RemindersState>();
+    addTearDown(states.close);
+    whenListen(
+      cubit,
+      states.stream,
+      initialState: const RemindersState(screen: RemindersScreen.noProfile),
+    );
+    await tester.pumpApp(
+      BlocProvider<RemindersCubit>.value(value: cubit, child: const RemindersView()),
+    );
+    expect(find.text('Ustawienia nie dotarły na telefon.'), findsOneWidget);
+
+    states.add(ready());
+    await tester.pumpAndSettle();
+    expect(find.text('Wysyłamy do 30.11.2026 włącznie.'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+    states.add(ready(status: RemindersStatus.off));
+    await tester.pumpAndSettle();
+    expect(find.text('Wyłączone. Klienci nie dostaną przypomnień.'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 
   testWidgets('S239: a tap on the switch calls the cubit', (tester) async {

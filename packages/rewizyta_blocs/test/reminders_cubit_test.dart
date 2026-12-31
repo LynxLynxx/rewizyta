@@ -101,6 +101,16 @@ void main() {
     expect(cubit.state.settings?.status, RemindersStatus.active);
   });
 
+  // In a zone east of UTC, noon is after the UTC midnight of `paidUntil`: fails
+  // without `calendarDay`.
+  test('the last paid day still counts at local noon', () async {
+    final cubit = await started(now: DateTime(2026, 12, 31, 12));
+
+    await emitProfile(profile(paidUntil: DateTime.utc(2026, 12, 31)));
+
+    expect(cubit.state.settings?.status, RemindersStatus.active);
+  });
+
   test('S236: a failed read before the first data fails the screen', () async {
     final cubit = await started();
     final errors = errorsOf(cubit);

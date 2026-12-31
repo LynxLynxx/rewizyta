@@ -409,15 +409,6 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
 
-The app cannot see `BILLING_ENABLED`: it goes by `profiles.paid_until`. With
-`false`, set it once to a far date and move `updated_at`; without that the app
-says that the sending period ended. A new account gets 30 days, so do this for
-each account you add:
-
-```sql
-update public.profiles set paid_until = '2099-12-31', updated_at = now();
-```
-
 With `FUNCTIONS_VERIFY_JWT=false` the gateway checks no function, so these three
 functions' own check is the only guard. Before exposing the stack, call one with
 the publishable key as the bearer; it must answer 401 `unauthorized`, never run:
@@ -425,6 +416,16 @@ the publishable key as the bearer; it must answer 401 `unauthorized`, never run:
 ```bash
 curl -si -X POST https://api.example.com/functions/v1/export-account \
   -H "Authorization: Bearer <SUPABASE_PUBLISHABLE_KEY>" | head -1
+```
+
+The app cannot see `BILLING_ENABLED`: it goes by `profiles.paid_until`. With
+`false`, set it once to a far date and move `updated_at`; without that the app
+says that the sending period ended. A new account gets 30 days, so do this for
+each account you add:
+
+```sql
+update public.profiles set paid_until = '2099-12-31', updated_at = now()
+ where paid_until is distinct from '2099-12-31';
 ```
 
 `EMAIL_PROVIDER=console` prints each mail to the functions log
