@@ -87,6 +87,7 @@ class const _ClientCard({
                     label: l10n.clientExport,
                     lead: l10n.clientExportLead,
                     onPressed: onExport,
+                    outlined: true,
                   ),
                 ),
               ),
