@@ -1512,8 +1512,8 @@ that the portal shows a card on the technician's instruction.
     no Supabase, no sync, no reporting. It answers once on the channel
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
-    `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
-    one client has the number), or null for no card. Kotlin ends the engine,
+    `lastVisitLabel` with `lastVisit`, `address`, `clientId` with `openLabel`;
+    everything but `name` only when one client has the number), or null for no card. Kotlin ends the engine,
     after the answer or after 10 seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
@@ -1544,6 +1544,32 @@ that the portal shows a card on the technician's instruction.
     screen height, upright and sideways apart. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
     long press on the app's name switches the two.
+  - On an unlocked phone the open card of one client ends with a button, outside
+    the part that scrolls, with the text of `callerCardOpen`; the strip has none.
+    Locking has no broadcast, so the half-second poll of the call also reads
+    `isKeyguardLocked` and draws the card again; the tap reads it once more.
+    A tap starts `MainActivity` by its class, with the client's id in the extra
+    `clientId`, and only then closes the card: Android 15 lets an app start a
+    screen from the background only while its overlay is visible. The intent has
+    the launcher's action and category and `CLEAR_TOP` with `SINGLE_TOP`, so the
+    running activity takes it and no second one (with a second engine) is made.
+    The call goes on.
+  - `MainActivity` is exported, so the extra is not trusted: nothing but a UUID
+    is taken, in Kotlin and again in Dart, and a request only shows a screen.
+    The embedding's own extras are not read either, as `MainActivity` overrides
+    their getters: `dart_entrypoint`, `dart_entrypoint_args`, `route`,
+    `cached_engine_id`, `cached_engine_group_id`,
+    `destroy_engine_with_activity`, `enable_state_restoration` and
+    `background_mode`; Flutter deep linking is off, and so is the `--route` of
+    `flutter run`. Debug and profile builds still read engine flags from extras,
+    which `flutter run` needs, and the app bundle path of an `ACTION_RUN` intent;
+    a release build ignores both. The activity keeps the id until Dart
+    calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
+    `open`; a restarted activity and a return from the recent apps repeat their
+    old intent, which is ignored. `OpenClientRequests` pushes the client card
+    only while the session gate is ready (there is none without a backend), drops
+    the request otherwise, and does nothing when that card is already on top.
+    The id is never logged.
   - Android hides overlays over Settings, permission dialogs and other screens
     that ask for it (the emulator's contact editor does); the heads-up call
     banner lies over a card dragged under it. In landscape the card starts at the

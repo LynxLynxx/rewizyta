@@ -78,6 +78,8 @@ void main() {
       'lastVisitLabel': l10n.clientFormLastVisit,
       'lastVisit': '01.11.2025',
       'address': 'ul. Leśna 12, 34-400 Nowy Targ',
+      'clientId': 'Jan',
+      'openLabel': l10n.callerCardOpen,
     });
   });
 
@@ -116,7 +118,11 @@ void main() {
   });
 
   test('S279: a client with nothing but a name gives the name alone', () {
-    expect(CallerViewModel.fromDomain([client()], today: today).toCard(l10n), {'name': 'Jan'});
+    expect(CallerViewModel.fromDomain([client()], today: today).toCard(l10n), {
+      'name': 'Jan',
+      'clientId': 'Jan',
+      'openLabel': l10n.callerCardOpen,
+    });
   });
 
   test('S279: equipment with neither a label nor a service type has no line', () {
@@ -127,7 +133,13 @@ void main() {
       today: today,
     ).toCard(l10n);
 
-    expect(card, {'name': 'Jan', 'status': l10n.dueNone, 'tag': 'later'});
+    expect(card, {
+      'name': 'Jan',
+      'status': l10n.dueNone,
+      'tag': 'later',
+      'clientId': 'Jan',
+      'openLabel': l10n.callerCardOpen,
+    });
   });
 
   test('S279: two clients give only their names, in the given order', () {

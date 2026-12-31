@@ -1,5 +1,6 @@
 package org.rsapps.rewizyta
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -26,6 +27,8 @@ import android.view.WindowManager
  * phone rings, when the screen turns off. The end comes from [PostCallActivity] and from the audio
  * mode, neither of which needs a permission. A silent ringer leaves the mode normal, so should
  * Telecom stay quiet too, [RINGING_LIMIT_MILLIS] closes a card whose call was never answered.
+ *
+ * On an unlocked phone the card of one client has a button that opens it in the app.
  */
 object CallerCard {
     private const val RINGING_LIMIT_MILLIS = 60_000L
@@ -46,6 +49,9 @@ object CallerCard {
         var caller: Caller? = null
         var phase = Phase.RINGING
         var view: DraggableFrame? = null
+
+        /** Whether the phone was locked when [view] was drawn. */
+        var locked = false
         var screenOff: BroadcastReceiver? = null
         var turned: ComponentCallbacks? = null
         val expire = Runnable { end(this) }
@@ -108,7 +114,11 @@ object CallerCard {
             CallWatch.Event.ENDED -> return end(call)
             null -> Unit
         }
-        // Answering redraws, and a redraw without the permission ends the call.
+        // Locking has no broadcast of its own, so it is watched with the call.
+        if (call.view != null && call.caller?.client != null && isLocked(call.context) != call.locked) {
+            render(call)
+        }
+        // Answering or locking redraws, and a redraw without the permission ends the call.
         if (!slots.holds(call)) return
         post(call, POLL_MILLIS) { follow(call) }
     }
@@ -171,6 +181,8 @@ object CallerCard {
             if (wide) "_wide" else ""
         val preferences = preferences(context)
 
+        shown.locked = isLocked(context)
+        val client = caller.client?.takeUnless { shown.locked }
         lateinit var view: DraggableFrame
         val content = callerCardContent(
             context,
@@ -178,6 +190,7 @@ object CallerCard {
             strip = shown.phase == Phase.STRIP,
             onClose = { end(shown) },
             onSwitch = if (CAN_SWITCH_BEHAVIOUR) ({ switchBehaviour(shown) }) else null,
+            onOpen = client?.let { (id, _) -> { openClient(shown, id) } },
         )
         fun moveTo(top: Int) {
             params.y = CardPlace.clamp(top, usableHeight, view.height)
@@ -192,7 +205,10 @@ object CallerCard {
                 preferences.edit().putFloat(place, CardPlace.share(params.y, usableHeight)).apply()
             },
             tap = { event ->
-                if (!isOn(content.close, event.rawX, event.rawY)) toggle(shown)
+                // A tap on a button is not also a tap on the card.
+                val onButton = listOfNotNull(content.close, content.open)
+                    .any { isOn(it, event.rawX, event.rawY) }
+                if (!onButton) toggle(shown)
             },
         )
         view.addView(content.view)
@@ -210,6 +226,18 @@ object CallerCard {
         windows.addView(view, params)
         shown.view = view
     }
+
+    private fun openClient(shown: Ringing, id: String) {
+        // The phone can have locked since the card was drawn.
+        if (slots.shown !== shown || isLocked(shown.context)) return
+        // In this order: Android 15 lets an app start a screen from the background only while its
+        // overlay is visible.
+        shown.context.startActivity(OpenClient.intent(shown.context, id))
+        end(shown)
+    }
+
+    private fun isLocked(context: Context) =
+        context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     /** A tap opens the strip and shrinks the card again. */
     private fun toggle(shown: Ringing) {
