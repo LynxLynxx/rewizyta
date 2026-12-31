@@ -28,6 +28,14 @@ void main() {
       findsOneComponent,
     );
     expect(find.text(passItOn), findsNothing);
+    // A screen reader hears the change, as for the other results.
+    expect(
+      find.ancestor(
+        of: find.text('Zapisy są zakończone'),
+        matching: find.byComponentPredicate((c) => c is DomComponent && c.attributes?['role'] == 'status'),
+      ),
+      findsOneComponent,
+    );
   });
 
   testComponents('the other results still ask to pass the page on', (tester) async {

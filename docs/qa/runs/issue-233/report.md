@@ -16,6 +16,6 @@
 
 Screenshots are the PNG files beside this report.
 
-Not checked: S340 and S341, on the local stack with a launch date. The table accepts no date
+Not checked: S340 (the closed form) and S341 (the mail links) on the local stack with a launch date. The table accepts no date
 before 2027-01-01, so they run on 1 January 2027 or later. Screen reader output was not listened to;
 the closed card sits in the same `role="status"` container as the other results.
