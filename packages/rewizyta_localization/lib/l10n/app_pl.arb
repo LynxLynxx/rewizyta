@@ -447,6 +447,30 @@
       }
     }
   },
+  "dueRemindersOn": "SMS-y idą same",
+  "@dueRemindersOn": {
+    "description": "Second part of the due list subtitle: automatic SMS reminders are on and can be sent."
+  },
+  "dueRemindersOff": "SMS-y wyłączone",
+  "@dueRemindersOff": {
+    "description": "Second part of the due list subtitle: automatic SMS reminders are switched off."
+  },
+  "smsStatusWaiting": "SMS czeka na wysłanie",
+  "@smsStatusWaiting": {
+    "description": "Status tag of an SMS reminder not sent yet."
+  },
+  "smsStatusSent": "SMS wysłany",
+  "@smsStatusSent": {
+    "description": "Status tag of an SMS reminder handed to the gateway."
+  },
+  "smsStatusDelivered": "SMS dostarczony",
+  "@smsStatusDelivered": {
+    "description": "Status tag of an SMS reminder delivered to the phone."
+  },
+  "smsStatusFailed": "SMS nie dotarł",
+  "@smsStatusFailed": {
+    "description": "Status tag of an SMS reminder that never went out or did not arrive."
+  },
   "dueOverdueSection": "Po terminie",
   "@dueOverdueSection": {
     "description": "Due list group of overdue clients; shown upper-case."

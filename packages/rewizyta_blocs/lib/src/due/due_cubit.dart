@@ -14,7 +14,9 @@ class DueCubit(
   final ClientsService _clientsService,
   final EquipmentService _equipmentService,
   final CatalogService _catalogService,
-  final AppointmentsService _appointmentsService, {
+  final AppointmentsService _appointmentsService,
+  final RemindersService _remindersService,
+  final ProfileService _profileService, {
   DateTime Function()? now,
 }) extends Cubit<DueState>
     with SubscriptionManagerMixin<DueState>, BlocErrorEmitterMixin<DueState> {
@@ -25,6 +27,10 @@ class DueCubit(
   List<Equipment>? _equipment;
   List<ServiceType>? _serviceTypes;
   Map<String, Appointment>? _bookings;
+  List<Reminder>? _reminders;
+
+  /// Wrapped, because no profile on the phone yet is an answer too.
+  ({Profile? profile})? _profile;
 
   void init() {
     subscribe(#clients, _clientsService.watchClients(), (clients) {
@@ -43,6 +49,14 @@ class DueCubit(
       _bookings = bookings;
       _emitItems();
     }, onError: _onError);
+    subscribe(#reminders, _remindersService.watchAll(), (reminders) {
+      _reminders = reminders;
+      _emitItems();
+    }, onError: _onError);
+    subscribe(#profile, _profileService.watch(), (profile) {
+      _profile = (profile: profile);
+      _emitItems();
+    }, onError: _onError);
   }
 
   /// The "Cofnij" after a client is deleted on its card.
@@ -54,25 +68,31 @@ class DueCubit(
     }
   }
 
-  /// Waits for all four streams, so a row never shows half filled.
+  /// Waits for all six streams, so a row never shows half filled.
   void _emitItems() {
     final clients = _clients;
     final equipment = _equipment;
     final serviceTypes = _serviceTypes;
     final bookings = _bookings;
+    final reminders = _reminders;
+    final profile = _profile;
     if (isClosed ||
         clients == null ||
         equipment == null ||
         serviceTypes == null ||
-        bookings == null) {
+        bookings == null ||
+        reminders == null ||
+        profile == null) {
       return;
     }
+    final today = calendarDay(_now());
     final items = DueListItemViewModel.listFrom(
       clients,
       equipment: equipment,
       serviceTypes: serviceTypes,
       bookings: bookings,
-      today: calendarDay(_now()),
+      reminders: reminders,
+      today: today,
     );
     // Most overdue first, soonest first; [DueStatusViewModel.count] is days
     // past the date in the first group and days to it in the second.
@@ -80,8 +100,31 @@ class DueCubit(
       ..sort((a, b) => _byName(b.status.count.compareTo(a.status.count), a, b));
     final upcoming = items.where((item) => item.status.kind != DueStatusKind.overdue).toList()
       ..sort((a, b) => _byName(a.status.count.compareTo(b.status.count), a, b));
-    emit(DueState(overdue: overdue, upcoming: upcoming, status: ListStatus.ready));
+    emit(
+      DueState(
+        overdue: overdue,
+        upcoming: upcoming,
+        status: ListStatus.ready,
+        autoReminders: _autoReminders(profile.profile, today),
+      ),
+    );
   }
+
+  /// On only with everything the server needs to send, so the subtitle never
+  /// promises an SMS that will not go out.
+  static AutoReminders _autoReminders(Profile? profile, DateTime today) {
+    if (profile == null) return AutoReminders.unknown;
+    if (!profile.remindersEnabled) return AutoReminders.off;
+    final paidUntil = profile.paidUntil;
+    final ready =
+        _isFilled(profile.businessName) &&
+        _isFilled(profile.phone) &&
+        paidUntil != null &&
+        !calendarDay(paidUntil).isBefore(today);
+    return ready ? AutoReminders.on : AutoReminders.unknown;
+  }
+
+  static bool _isFilled(String? text) => text != null && text.trim().isNotEmpty;
 
   /// Ties go by name, because `sort` is not stable.
   static int _byName(int byCount, DueListItemViewModel a, DueListItemViewModel b) =>
@@ -94,6 +137,7 @@ class DueCubit(
         overdue: state.overdue,
         upcoming: state.upcoming,
         status: state.status.afterError,
+        autoReminders: state.autoReminders,
       ),
     );
     emitError(LocalizedException.create(error));
