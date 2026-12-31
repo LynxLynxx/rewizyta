@@ -226,7 +226,8 @@ void main() {
         if (granted && auth.isHeld) held.add('restore');
         consent = granted ? AnalyticsConsent.granted : AnalyticsConsent.refused;
       });
-      when(sync.isDeletionSent).thenAnswer((_) async => marker);
+      // As the real service: no session, no marker to read.
+      when(sync.isDeletionSent).thenAnswer((_) async => session != null && marker);
       when(() => sync.sendDeletion(any())).thenAnswer((call) async {
         record('marker', held: true);
         marker = true;
@@ -343,7 +344,10 @@ void main() {
             newPassword: any(named: 'newPassword'),
           ),
         ).thenAnswer((_) async {});
-        when(auth.signOut).thenAnswer((_) async => session = null);
+        // Someone else is signed in by the time the queued call runs.
+        when(
+          auth.signOut,
+        ).thenAnswer((_) async => session = const UserSession(userId: 'user-2'));
       });
 
       test('a second deletion waits and keeps the marker', () async {
