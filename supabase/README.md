@@ -213,9 +213,6 @@ uses the same account, with its mails. Before the first call, check that the
 project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
 address as mailed.
 
-An address confirmed after the last run gets its mail only from another run, so
-call the function again a few weeks later.
-
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail
   without a proper answer (that address stays marked), or the run had taken 100
@@ -246,6 +243,9 @@ call the function again a few weeks later.
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
 
+An address confirmed after the last run gets its mail only from another run, so
+call the function again a few weeks later.
+
 ## The launch date
 
 The privacy notice promises that the waitlist is deleted 12 months after the
@@ -264,8 +264,8 @@ supabase db query --linked --project-ref <ref> \
 ```
 
 Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
-is set, the sign-up stays open and only unsubscribed rows are purged. From the day 12 months after it, the
-nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
+is set, the sign-up stays open and only unsubscribed rows are purged. From the
+day 12 months after it, the nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
 codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
 had unsubscribed stay as hashes. A deleted row does not come back, so read the
 date before you run the command. A date before 2027 is refused.
