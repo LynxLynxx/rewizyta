@@ -1397,14 +1397,14 @@ banner.
   carry the publishable key, which is public by design; see "Client portal".)
 - **The launch flag.** The launch home page is built early and published by a
   setting. `apps/website/lib/components/launch.dart` is the only place that
-  reads the two build settings; without `LAUNCHED=true` every page is the
+  reads the two build settings; without `LAUNCHED=true` the site is the
   waitlist one. The deployment passes them from the variables of the target's
   GitHub environment, and fails on a `LAUNCHED` other than empty, `true` or
   `false`; a changed variable needs a new run.
 
   | Variable | Effect |
   |---|---|
-  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up |
+  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the price and promo code ones; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
   | `PLAY_APP_ID` | The app's Google Play application id (an address cannot be passed: `jaspr build` refuses a value with `=`). Set: the hero has a button to the Play page. Empty, while the app has no public page: it says the app is coming to Google Play, with no link |
 
 - **From launch – the app's information and support site.** Not a web version

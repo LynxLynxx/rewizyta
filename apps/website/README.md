@@ -22,7 +22,7 @@ jaspr build --dart-define=FUNCTIONS_URL=https://<ref>.supabase.co/functions/v1 -
                              # pre-renders to build/jaspr
 ```
 
-- The launch page is built behind a flag. Without `LAUNCHED=true` every page is
+- The launch page is built behind a flag. Without `LAUNCHED=true` the site is
   the waitlist one. To see the launch page locally:
   `jaspr serve --dart-define=LAUNCHED=true`, and add
   `--dart-define=PLAY_APP_ID=com.example.app` for the Google Play button.
