@@ -71,7 +71,15 @@ approved text is kept as given.
 
 ## Commands
 
-See the pull request.
+`melos` ran with Dart 3.13.2 first on `PATH`, on the code of `b448fd6`.
+
+| Command | Result |
+|---|---|
+| `melos run sites:format` | exit 0 |
+| `melos run sites:analyze` | exit 0 |
+| `melos run sites:test` | exit 0, 65 tests (S394 to S398 included) |
+| `jaspr build`, what `sites:build` runs | exit 0 |
+| `jaspr build --dart-define=LAUNCHED=true` | exit 0 |
 
 ## Not checked
 
