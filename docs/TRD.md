@@ -571,6 +571,11 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+   - The server creates a row only on the day of sending, so the app works out
+     the later days (the next 30) with the same rule, in
+     `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
+     goes into both. Two differences: the phone uses its own time zone, and it
+     does not work out today.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
