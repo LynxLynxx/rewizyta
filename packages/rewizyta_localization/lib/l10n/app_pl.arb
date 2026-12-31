@@ -115,6 +115,10 @@
   "@clientSaved": {
     "description": "Snackbar after editing a client."
   },
+  "callerCardOpen": "Otwórz klienta",
+  "@callerCardOpen": {
+    "description": "Button on the incoming-call card that opens the client in the app."
+  },
   "clientFormNewTitle": "Nowy klient",
   "@clientFormNewTitle": {
     "description": "Title of the add-client form."
@@ -943,6 +947,10 @@
   "errorContactsPermissionDenied": "Brak dostępu do kontaktów. Wpisz dane ręcznie albo zezwól na dostęp w ustawieniach telefonu.",
   "@errorContactsPermissionDenied": {
     "description": "Snackbar when the phone refuses access to the contacts; the form stays to be typed."
+  },
+  "errorDeletionUnconfirmed": "Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.",
+  "@errorDeletionUnconfirmed": {
+    "description": "Snackbar: the account deletion was sent and no answer says whether it happened."
   },
   "errorEquipmentNotFound": "Nie znaleziono urządzenia.",
   "@errorEquipmentNotFound": {
