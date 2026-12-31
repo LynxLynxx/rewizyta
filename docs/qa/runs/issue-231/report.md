@@ -21,14 +21,13 @@ The model was `docs/qa/runs/issue-127/r1-locked-card.png`.
 
 ## Commands, with Dart 3.13.2
 
-The globally activated `melos` and `jaspr_cli` were compiled for another SDK and
-refuse to run under 3.13.2, so the bodies of the `sites:*` scripts ran directly.
-The jaspr CLI (0.23.5) was activated into a temporary pub cache, which leaves the
-global one as it was.
+The globally activated `melos` and `jaspr_cli` were compiled for another SDK, so
+`melos` was started on its own SDK with Dart 3.13.2 first on `PATH`, and the
+jaspr CLI (0.23.5) came from a temporary pub cache.
 
-| Script | Result |
+| Command | Result |
 |---|---|
-| `sites:format` | exit 0 |
-| `sites:analyze` | exit 0 |
-| `sites:test` | exit 0, 52 tests |
-| `sites:build` | exit 0 |
+| `melos run sites:format` | exit 0 |
+| `melos run sites:analyze` | exit 0 |
+| `melos run sites:test` | exit 0, 52 tests |
+| `melos run sites:build` | exit 0 |
