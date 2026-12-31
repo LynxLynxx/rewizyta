@@ -2,7 +2,7 @@
 -- `supabase test db`.
 begin;
 
-select plan(33);
+select plan(32);
 
 select ok(
   (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class
@@ -189,23 +189,14 @@ select is(
 -- S211: an address that had unsubscribed is typed into the form again.
 set local role service_role;
 insert into result values ('again', public.waitlist_signup(p_email => 'yesterday@example.com'));
-select is((select body ->> 'status' from result where step = 'again'), 'resubscribed', 'it comes back as a re-subscription');
+select is((select body ->> 'status' from result where step = 'again'), 'closed', 'after the launch the sign-up is closed');
+select is((select count(*)::int from public.waitlist_signups), 0, 'no row is created');
 select ok(
-  (select unsubscribed_at is not null from public.waitlist_signups where email = 'yesterday@example.com')
-    and exists (
-      select 1 from public.waitlist_opt_outs
-      where email_hash = public.waitlist_email_hash('yesterday@example.com')
-    ),
-  'the opt-out holds before the new link is used'
-);
-select ok(public.waitlist_confirm((select body ->> 'confirm_token' from result where step = 'again')), 'the new link confirms');
-select ok(
-  (select unsubscribed_at is null from public.waitlist_signups where email = 'yesterday@example.com')
-    and not exists (
-      select 1 from public.waitlist_opt_outs
-      where email_hash = public.waitlist_email_hash('yesterday@example.com')
-    ),
-  'and ends the opt-out'
+  exists (
+    select 1 from public.waitlist_opt_outs
+    where email_hash = public.waitlist_email_hash('yesterday@example.com')
+  ),
+  'the hash stays'
 );
 reset role;
 
