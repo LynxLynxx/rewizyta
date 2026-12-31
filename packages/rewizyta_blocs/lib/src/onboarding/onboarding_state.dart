@@ -82,7 +82,8 @@ final class const OnboardingState({
   /// The account had not answered about analytics on this phone when the screen
   /// opened. Read once: an answer must not take the step away or change the
   /// counts. An account restored on another phone has no first run, so it is
-  /// not asked by itself, only when the user opens this screen from More.
+  /// not asked by itself, only when the user opens this screen from More; the
+  /// switch on the Account screen is its other way to agree.
   final bool asksAnalytics = false,
 
   /// The question was opened by skipping the profile step: leaving it leaves
