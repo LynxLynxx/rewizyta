@@ -419,7 +419,12 @@ void main() {
       });
 
       test('a deletion queued after a new sign-in does not end as an earlier one did', () async {
-        release.complete();
+        // The first deletion ends on a 401, read as deleted.
+        final answers = [AccountFailure.offline, AccountFailure.unauthorized];
+        when(api.delete).thenAnswer(
+          (_) async => throw AccountFailedException(answers.removeAt(0)),
+        );
+        await expectLater(delete(), throwsA(unconfirmed));
         await delete();
         // The same user id has a session again.
         session = user;
@@ -430,6 +435,20 @@ void main() {
 
         await first;
         await second;
+        verify(api.delete).called(2);
+      });
+
+      test('a deletion asked for while the phone is being cleared ends as deleted', () async {
+        release.complete();
+        Future<void>? late;
+        when(auth.signOut).thenAnswer((_) async {
+          late = delete();
+          session = null;
+        });
+
+        await delete();
+        await late;
+
         verify(api.delete).called(1);
       });
 
