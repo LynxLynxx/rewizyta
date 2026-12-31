@@ -60,6 +60,8 @@ jobs:
       - run: melos run analyze
       - run: melos run layering
       - run: melos run test
+        env:
+          TZ: Europe/Warsaw # not UTC, so a test catches a missing toLocal()
 
   backend:
     name: Backend migrations
