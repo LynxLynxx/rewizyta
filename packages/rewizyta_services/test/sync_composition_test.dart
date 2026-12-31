@@ -24,14 +24,22 @@ final class FakeSyncApi() implements SyncApi {
   SyncPushResponse pushResponse = const SyncPushResponse();
   SyncPullResponse pullResponse = SyncPullResponse(serverNow: DateTime.utc(2026, 12, 4, 10));
 
+  /// Run while the call is out, before its answer.
+  Future<void> Function()? onPush;
+  Future<void> Function()? onPull;
+
   @override
   Future<SyncPushResponse> push(SyncChanges changes) async {
     pushed.add(changes);
+    await onPush?.call();
     return pushResponse;
   }
 
   @override
-  Future<SyncPullResponse> pull(DateTime? since) async => pullResponse;
+  Future<SyncPullResponse> pull(DateTime? since) async {
+    await onPull?.call();
+    return pullResponse;
+  }
 }
 
 /// The real repository; [onFindByTemplate] runs after each template lookup.
@@ -94,6 +102,7 @@ void main() {
   late CatalogServiceImpl catalog;
   late DevicesServiceImpl devices;
   late SyncServiceImpl sync;
+  late StreamController<bool> online;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
@@ -143,7 +152,7 @@ void main() {
       session,
       status,
       reporting,
-      online: const Stream.empty(),
+      online: (online = StreamController<bool>.broadcast()).stream,
       // Only the test's own sync() calls run.
       debounce: const Duration(hours: 1),
       firstRetry: const Duration(hours: 1),
@@ -152,6 +161,7 @@ void main() {
 
   tearDown(() async {
     await sync.dispose();
+    await online.close();
     await devices.dispose();
     await session.dispose();
     await status.dispose();
@@ -579,6 +589,175 @@ void main() {
       expect(pending['e2']!['service_type_id'], copyId);
       expect(await syncState.read(SyncStateKey.lastPulledAt), '2026-12-04T10:00:00.000Z');
       expect(sync.status.lastError, isNull);
+    });
+  });
+
+  group('after a deletion was sent', () {
+    Map<String, dynamic> clientRow(String id, String name) => {
+      'id': id,
+      'name': name,
+      'phone': null,
+      'sms_opt_out': false,
+      'created_at': cursor,
+      'updated_at': cursor,
+      'deleted_at': null,
+    };
+
+    SyncPullResponse pulled(String id) => SyncPullResponse(
+      serverNow: DateTime.utc(2026, 12, 4, 10),
+      changes: {
+        'clients': [clientRow(id, 'Anna Testowa')],
+      },
+    );
+
+    Future<Map<String, String>> syncStateRows() async => {
+      for (final row in await db.select(db.syncState).get()) row.key: row.value,
+    };
+
+    Future<void> addClient(String id) => ClientsRepositoryImpl(
+      db,
+    ).upsert(Client(id: id, name: 'Jan Kowalski', createdAt: t0, updatedAt: t0));
+
+    Future<void> expectWiped() async {
+      for (final table in SyncRepository.tables) {
+        expect(await db.customSelect('SELECT * FROM $table').get(), isEmpty, reason: table);
+      }
+      expect(await outbox(), isEmpty);
+    }
+
+    test('S299: the session ends: rows, unsent changes and sync_state but the device id '
+        'go, and stay gone', () async {
+      await syncState.write(SyncStateKey.deviceId, 'd1');
+      session.session = userA;
+      await sync.init();
+      await sync.sync();
+      await TradesRepositoryImpl(db).upsert(
+        Trade(id: 't1', name: 'Kotły', createdAt: t0, updatedAt: t0),
+      );
+      await serviceTypes.upsert(
+        ServiceType(id: typeId, name: 'Przegląd', cycleMonths: 12, createdAt: t0, updatedAt: t0),
+      );
+      await addClient('c1');
+      await equipment.upsert(
+        Equipment(id: 'e1', clientId: 'c1', serviceTypeId: typeId, createdAt: t0, updatedAt: t0),
+      );
+      expect(await outbox(), isNotEmpty);
+      await sync.sendDeletion(() async {});
+
+      session.session = null;
+      await pumpEventQueue();
+      await sync.wipeDeletedAccount();
+
+      await expectWiped();
+      expect(await syncStateRows(), {'device_id': 'd1'});
+
+      await sync.sync();
+      online
+        ..add(false)
+        ..add(true);
+      await pumpEventQueue();
+      await expectWiped();
+      expect(await syncStateRows(), {'device_id': 'd1'});
+    });
+
+    test('S302: the session ends during a pull with rows: the wipe comes after the run', () async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.deletionSentFor, userA.userId);
+      await db.customStatement('CREATE TEMP TABLE gone (id TEXT)');
+      await db.customStatement(
+        'CREATE TEMP TRIGGER log_gone AFTER DELETE ON clients '
+        'BEGIN INSERT INTO gone VALUES (OLD.id); END',
+      );
+      api
+        ..pullResponse = pulled('c1')
+        // Past the response's check: the rows are committed although the
+        // session has ended.
+        ..onPull = () async {
+          syncTransaction.onRun = () {
+            syncTransaction.onRun = null;
+            session.session = null;
+          };
+        };
+      session.session = userA;
+
+      await sync.init();
+      await pumpEventQueue();
+      await sync.wipeDeletedAccount();
+
+      expect(await ids('gone'), ['c1']);
+      await expectWiped();
+      expect(await syncStateRows(), isEmpty);
+    });
+
+    test('S306: a new account signs in while the wipe runs: its first pull stays', () async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.deletionSentFor, userA.userId);
+      await addClient('old');
+      api.pullResponse = pulled('c2');
+      // The first transaction is the wipe's.
+      syncTransaction.onRun = () {
+        syncTransaction.onRun = null;
+        session.session = userB;
+      };
+
+      await sync.init();
+      await pumpEventQueue();
+      await sync.sync();
+
+      expect(await ids('clients'), ['c2']);
+      expect(await syncState.read(SyncStateKey.userId), userB.userId);
+      expect(await syncState.read(SyncStateKey.deletionSentFor), isNull);
+      expect(sync.isRestored, isTrue);
+    });
+
+    test('S307: the owner goes while a pull waits: no row and no cursor are stored', () async {
+      api
+        ..pullResponse = pulled('c1')
+        ..onPull = () => syncState.write(SyncStateKey.userId, null);
+      session.session = userA;
+
+      await sync.sync();
+
+      expect(await ids('clients'), isEmpty);
+      expect(await syncState.read(SyncStateKey.lastPulledAt), isNull);
+      expect(sync.status.restoredUserId, isNull);
+      expect(sync.status.lastError, isNull);
+      expect(sync.status.isSyncing, isFalse);
+    });
+
+    test("S307: the owner goes while a push waits: the server's rows are not stored", () async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await addClient('c1');
+      api
+        ..pushResponse = SyncPushResponse(
+          stale: {
+            'clients': [
+              {...clientRow('c1', 'Anna Testowa'), 'updated_at': cursor},
+            ],
+          },
+        )
+        ..onPush = () => syncState.write(SyncStateKey.userId, null);
+      session.session = userA;
+
+      await sync.sync();
+
+      expect((await ClientsRepositoryImpl(db).find('c1'))!.name, 'Jan Kowalski');
+      expect((await outbox()).keys, ['c1']);
+      expect(await syncState.read(SyncStateKey.lastPulledAt), isNull);
+    });
+
+    test('S307: the owner goes after the pull is stored: the phone is not restored', () async {
+      api.onPull = () async {
+        syncTransaction.onCommit = () {
+          syncTransaction.onCommit = null;
+          unawaited(syncState.write(SyncStateKey.userId, null));
+        };
+      };
+      session.session = userA;
+
+      await sync.sync();
+
+      expect(sync.status.restoredUserId, isNull);
     });
   });
 

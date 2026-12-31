@@ -35,6 +35,7 @@ final class SyncServiceImpl(
   Duration debounce = const Duration(seconds: 2),
   Duration firstRetry = const Duration(seconds: 5),
   Duration maxRetry = const Duration(minutes: 5),
+  Duration wipeRetry = const Duration(seconds: 1),
   DateTime Function()? now,
 }) implements SyncService {
   final DueDateUpdater _due = DueDateUpdater(visits, equipment, serviceTypes);
@@ -43,11 +44,25 @@ final class SyncServiceImpl(
   final Duration _debounce = debounce;
   final Duration _firstRetry = firstRetry;
   final Duration _maxRetry = maxRetry;
+  final Duration _wipeRetry = wipeRetry;
   final DateTime Function() _now = now ?? DateTime.timestamp;
 
   final _subscriptions = <StreamSubscription<Object?>>[];
-  Future<void>? _running;
+
+  /// The gate: completes when every turn asked for so far has ended. Null when
+  /// no one holds or waits for it.
+  Future<void>? _tail;
+
+  /// The run that waits for its turn, so a [sync] call can join it. Null once
+  /// it starts, and once something else queues behind it.
+  Future<void>? _queuedRun;
   bool _runAgain = false;
+  Timer? _wipeTimer;
+  Completer<void>? _wipeWait;
+
+  /// Accounts that signed in while the app runs and whose deletion marker is
+  /// not removed yet. An id leaves only after the removal is committed.
+  final _returned = <String>{};
   bool _isDisposed = false;
   Timer? _writeTimer;
   Timer? _retryTimer;
@@ -76,9 +91,21 @@ final class SyncServiceImpl(
       // data, and the app still starts.
       unawaited(_reporting.recordError(error, st, reason: 'sync init'));
     }
+    // The first event is the session that was there already, not a sign-in.
+    var isStart = true;
+    String? previous;
     _subscriptions
       ..add(
         _session.watchSession().listen((session) {
+          final userId = session?.userId;
+          // A session ended, or the app started without one. Queued before the
+          // next session's run.
+          if (previous == null ? isStart && userId == null : previous != userId) {
+            unawaited(wipeDeletedAccount());
+          }
+          if (!isStart && userId != null && userId != previous) _returned.add(userId);
+          isStart = false;
+          previous = userId;
           // A new session never starts from the previous one's failure or
           // its backoff.
           _failures = 0;
@@ -130,25 +157,137 @@ final class SyncServiceImpl(
   @override
   Future<void> sync() {
     if (_isDisposed || _session.session == null) return Future.value();
-    final running = _running;
-    if (running != null) {
-      _runAgain = true;
-      return running;
+    final queued = _queuedRun;
+    if (queued != null) return queued;
+    late final Future<void> run;
+    run = _turn(() async {
+      if (identical(_queuedRun, run)) _queuedRun = null;
+      if (_isDisposed) return false;
+      _retryTimer?.cancel();
+      _runAgain = false;
+      await _run();
+      return _runAgain;
+      // A turn of its own, so a waiting wipe goes first.
+    }).then((again) => again ? sync() : null);
+    return _queuedRun = run;
+  }
+
+  @override
+  Future<bool> isDeletionSent() async {
+    final userId = _session.session?.userId;
+    if (userId == null || _returned.contains(userId)) return false;
+    return await _syncState.read(SyncStateKey.deletionSentFor) == userId;
+  }
+
+  @override
+  Future<void> sendDeletion(Future<void> Function() send) {
+    final userId = _session.session?.userId;
+    void ensureSameUser() {
+      if (userId == null || _isDisposed || _session.session?.userId != userId) {
+        throw const AccountFailedException(AccountFailure.unauthorized);
+      }
     }
-    _retryTimer?.cancel();
-    final run = _runUntilSettled();
-    _running = run;
-    return run.whenComplete(() => _running = null);
+
+    _queuedRun = null;
+    return _turn(() async {
+      ensureSameUser();
+      await _transaction.run(() async {
+        ensureSameUser();
+        await _syncState.write(SyncStateKey.deletionSentFor, userId);
+      });
+      // An earlier sign-in says nothing about this deletion.
+      _returned.remove(userId);
+      await send();
+    });
+  }
+
+  @override
+  Future<void> forgetDeletion() => _syncState.write(SyncStateKey.deletionSentFor, null);
+
+  @override
+  Future<void> wipeDeletedAccount() {
+    _queuedRun = null;
+    return _turn(_wipeDeleted);
   }
 
   @override
   Future<void> dispose() async {
     _isDisposed = true;
     _cancelTimers();
+    _wipeTimer?.cancel();
+    if (_wipeWait case final wait? when !wait.isCompleted) wait.complete();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
-    await _running;
+    await _tail;
+  }
+
+  /// Runs [action] once every earlier turn has ended: runs, deletion requests
+  /// and wipes never overlap.
+  Future<T> _turn<T>(Future<T> Function() action) {
+    final previous = _tail;
+    final result = previous == null ? Future.microtask(action) : previous.then((_) => action());
+    late final Future<void> done;
+    done = result.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_tail, done)) _tail = null;
+    });
+    _tail = done;
+    return result;
+  }
+
+  /// Three tries, because another engine can hold the database for a moment.
+  /// After the last one the marker stays for the next start.
+  Future<void> _wipeDeleted() async {
+    for (var attempt = 1; !_isDisposed; attempt++) {
+      try {
+        await _forgetReturned();
+        final wiped = await _transaction.run(() async {
+          final deleted = await _syncState.read(SyncStateKey.deletionSentFor);
+          if (deleted == null ||
+              deleted == _session.session?.userId ||
+              _returned.contains(deleted)) {
+            return false;
+          }
+          final owner = await _syncState.read(SyncStateKey.userId);
+          // Another account's data: the deletion was not of what is here.
+          if (owner != null && owner != deleted) return false;
+          await _repository.wipe();
+          return true;
+        });
+        if (wiped) _clearRestored();
+        return;
+      } on Object catch (error, st) {
+        if (attempt == 3) {
+          unawaited(_reporting.recordError(error, st, reason: 'sync wipe of a deleted account'));
+          return;
+        }
+        if (_isDisposed) return;
+        final wait = _wipeWait = Completer<void>();
+        _wipeTimer = Timer(_wipeRetry, wait.complete);
+        await wait.future;
+      }
+    }
+  }
+
+  /// Removes the marker of an account that signed in: it is still there.
+  Future<void> _forgetReturned() async {
+    if (_returned.isEmpty) return;
+    final returned = {..._returned};
+    await _transaction.run(() => _removeMarker(returned));
+    _returned.removeAll(returned);
+  }
+
+  Future<void> _removeMarker(Set<String> accounts) async {
+    if (accounts.contains(await _syncState.read(SyncStateKey.deletionSentFor))) {
+      await _syncState.write(SyncStateKey.deletionSentFor, null);
+    }
+  }
+
+  void _clearRestored() {
+    _status.status = _status.status.copyWith(
+      restoredUserId: const Optional.empty(),
+      needsOnboarding: false,
+    );
   }
 
   /// Every write adds an outbox entry with a new id, even one replacing a
@@ -164,18 +303,12 @@ final class SyncServiceImpl(
     _writeTimer = Timer(_debounce, () => unawaited(sync()));
   }
 
-  Future<void> _runUntilSettled() async {
-    do {
-      _runAgain = false;
-      await _run();
-    } while (_runAgain && !_isDisposed && _session.session != null);
-  }
-
   Future<void> _run() async {
     final userId = _session.session?.userId;
     if (userId == null) return;
     _status.status = _status.status.copyWith(isSyncing: true);
     try {
+      await _forgetReturned();
       await _checkAccount(userId);
       // A push the server fails as a whole must not keep the phone from
       // pulling; the run still counts as failed.
@@ -223,14 +356,19 @@ final class SyncServiceImpl(
   /// account's data is wiped first, in the same transaction as the new
   /// owner: at once when all of it reached the server, after the user agreed
   /// ([wipeOtherAccount]) when changes are unsent. A phone with no owner (a
-  /// fresh install) keeps its rows and pushes them.
+  /// fresh install) keeps its rows and pushes them. Data of an account whose
+  /// deletion was sent is wiped without the question.
   Future<void> _checkAccount(String userId) async {
     if (await _syncState.read(SyncStateKey.userId) == userId) return;
     final discard = _discardFor == userId;
     await _transaction.run(() async {
-      if (await _syncState.read(SyncStateKey.userId) != null) {
+      final owner = await _syncState.read(SyncStateKey.userId);
+      final deleted = await _syncState.read(SyncStateKey.deletionSentFor);
+      final isAbandoned =
+          deleted != null && deleted != userId && (owner == null || owner == deleted);
+      if (owner != null || isAbandoned) {
         // Checked in the transaction, so a late write is never wiped unseen.
-        if (!discard && (await _repository.pending(limit: 1)).isNotEmpty) {
+        if (!discard && !isAbandoned && (await _repository.pending(limit: 1)).isNotEmpty) {
           _reporting.log('sync refused: another account has unsent changes');
           throw const _OtherAccount();
         }
@@ -239,10 +377,7 @@ final class SyncServiceImpl(
       await _syncState.write(SyncStateKey.userId, userId);
     });
     if (discard) _discardFor = null;
-    _status.status = _status.status.copyWith(
-      restoredUserId: const Optional.empty(),
-      needsOnboarding: false,
-    );
+    _clearRestored();
   }
 
   Future<void> _push(String userId) async {
@@ -272,6 +407,19 @@ final class SyncServiceImpl(
           for (final row in rows) (table, row.id): '${row.code}: ${row.message}',
       };
       final skipped = await _transaction.run(() async {
+        await _ensureOwner(userId);
+        // A deleted account gets every row rejected, so one stored row shows
+        // that it is there.
+        final notStored = {
+          ...rejected.keys,
+          for (final MapEntry(key: table, value: rows) in response.stale.entries)
+            for (final row in rows) (table, row[table == 'profiles' ? 'user_id' : 'id']),
+          for (final MapEntry(key: table, value: ids) in response.purged.entries)
+            for (final id in ids) (table, id),
+        };
+        if (batch.any((entry) => !notStored.contains((entry.entity, entry.entityId)))) {
+          await _removeMarker({userId});
+        }
         final errors = {
           for (final entry in batch) entry.id: ?rejected[(entry.entity, entry.entityId)],
         };
@@ -304,6 +452,7 @@ final class SyncServiceImpl(
     final response = await _api.pull(since == null ? null : DateTime.parse(since));
     _ensureSignedIn(userId);
     final skipped = await _transaction.run(() async {
+      await _ensureOwner(userId);
       final skipped = await _stored(await _repository.applyPulled(response.changes));
       // After the changes and before the cursor, as the contract says.
       await _applyPurged(response.purged);
@@ -319,6 +468,7 @@ final class SyncServiceImpl(
     // One transaction with the status change: a copy made meanwhile commits
     // after it, so its cleared flag is never overwritten.
     await _transaction.run(() async {
+      await _ensureOwner(userId);
       final needsOnboarding = await _catalog.isUntouched();
       _ensureSignedIn(userId);
       // Committed: the phone holds this account's data, even when the push of
@@ -378,6 +528,12 @@ final class SyncServiceImpl(
     if (_isDisposed || _session.session?.userId != userId) throw const _SignedOut();
   }
 
+  /// Run first in every transaction that stores the server's answer: a run in
+  /// another engine does not see this engine's sign-out, only the wiped phone.
+  Future<void> _ensureOwner(String userId) async {
+    if (await _syncState.read(SyncStateKey.userId) != userId) throw const _SignedOut();
+  }
+
   /// One log line per skipped row (its table, id and the error's type, never
   /// its values or the error's text) and one error per batch, so a release that
   /// skips rows shows up. A profile's id is the account's, which no report may
@@ -412,7 +568,7 @@ final class SyncServiceImpl(
   }
 }
 
-/// The session ended or changed during the run.
+/// The session ended or changed during the run, or the phone's data did.
 final class const _SignedOut() implements Exception;
 
 /// The local rows belong to another account than the session's.

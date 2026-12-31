@@ -500,9 +500,11 @@ Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 syncs, stored by the first sync), `incomplete_equipment` (equipment whose
 history a pull skipped, whose cache the sync never recomputes),
 `purged_default_ids` (default-catalogue ids the server purged, so a default
-copied again takes a v4 id). A sign-in by
-another account wipes every key but `device_id` with the previous account's
-rows (`SyncRepository.wipe()`). The device id stays: the `devices` row id is
+copied again takes a v4 id), `deletion_sent_for` (the user id of an account
+whose deletion was sent; removed once the account proves to be there, see TRD,
+"Triggers"). A sign-in by another account, and the end of a session after a
+deletion was sent, wipe every key but `device_id` with the account's rows
+(`SyncRepository.wipe()`). The device id stays: the `devices` row id is
 its UUID v5 in the user's id, so it is per account anyway (see "devices").
 
 ### `profiles` on the phone

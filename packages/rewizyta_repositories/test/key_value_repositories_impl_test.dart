@@ -24,6 +24,7 @@ void main() {
 
     test('never touches the outbox', () async {
       await SyncStateRepositoryImpl(db).write(SyncStateKey.deviceId, 'd1');
+      await SyncStateRepositoryImpl(db).write(SyncStateKey.deletionSentFor, 'u1');
 
       expect(await db.select(db.outbox).get(), isEmpty);
     });

@@ -482,7 +482,8 @@ and the next takes a v4 id.
 ### Triggers
 
 `SyncService.sync()` is push, then pull, one run at a time; a trigger during
-a run asks for one more. It runs only while `UserSessionObserver` holds a
+a run asks for one more. Account deletion requests and the wipe that follows
+them take turns with the runs. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
 `sync_state.user_id`: the local tables are not keyed by user. When another
 account signs in, the run wipes the previous account's local data first
@@ -519,6 +520,22 @@ always true without a backend), the last error, the restored account and
 restore gate reads it, and the app-wide `ConnectionCubit` maps it for the
 offline banner and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
 behaviour").
+Before a deletion of the account is sent (`SyncService.sendDeletion`),
+`sync_state.deletion_sent_for` takes its user id, because the answer can be
+lost or the app killed. The marker is removed when the account proves to be
+there: a push in which the server stored at least one row (not rejected, stale
+or purged; a pull proves nothing, a deleted account's is empty), a sign-in to
+that account while the app runs (before its first sync; a session already there
+at start is not one), or `forgetDeletion()`. At every end of a session and at a
+start without one, `wipeDeletedAccount()` waits for the run in progress and, in
+one transaction, wipes the phone when the marker is set, its account is not
+signed in and `sync_state.user_id` is not another account's. A failed wipe is
+tried three times, a second apart, then reported once without the account id;
+the marker stays for the next start. Another account signing in while the
+marker is set wipes the old data without asking about unsent changes. A run in
+another engine does not see this engine's sign-out, so every transaction that
+stores the server's answer first checks that `sync_state.user_id` is still the
+run's account, and otherwise stores nothing.
 Not built yet: the periodic background run (`workmanager`, ~15 min,
 Android). Nothing is ever dropped from the outbox except an acknowledged
 entry.
