@@ -101,7 +101,9 @@ export function codeMail(promoCode: string, links: MailLinks): RenderedMail {
 export function launchMail(promoCode: string, links: MailLinks): RenderedMail {
   const subject = 'Rewizyta jest gotowa';
   const intro = 'jesteś na liście oczekujących Rewizyty, a aplikację można już pobrać.';
-  const reward = 'Załóż konto i wpisz kod w aplikacji, a dostaniesz 3 miesiące za darmo.';
+  // The waitlist, with the codes in it, is deleted 12 months after the launch (#129).
+  const reward = 'Załóż konto i wpisz kod w aplikacji, a dostaniesz 3 miesiące za darmo. ' +
+    'Kod działa przez 12 miesięcy od startu aplikacji.';
 
   return {
     subject,

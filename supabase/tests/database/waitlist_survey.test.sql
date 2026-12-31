@@ -4,6 +4,7 @@ begin;
 select plan(17);
 
 delete from public.waitlist_signups;
+delete from public.waitlist_launch;
 
 select ok(
   not has_function_privilege('authenticated', 'public.waitlist_signup(text, text, text, jsonb, text, boolean)', 'execute'),

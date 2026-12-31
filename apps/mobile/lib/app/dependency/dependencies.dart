@@ -323,6 +323,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsService>(),
         get<AppointmentsService>(),
         get<ProfileService>(),
+        get<RemindersService>(),
       ),
     );
     registerFactory<BookingCubit>(
@@ -348,6 +349,17 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentService>(),
         get<CatalogService>(),
         get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
       ),
     );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));

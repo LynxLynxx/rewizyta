@@ -301,11 +301,11 @@
   },
   "clientHistory": "Historia",
   "@clientHistory": {
-    "description": "Heading of the visit history on the client card."
+    "description": "Heading of the history (visits and SMS reminders) on the client card."
   },
   "clientHistoryEmpty": "Nie ma jeszcze wizyt. Pierwszą zapiszesz przyciskiem „Zapisz wizytę”.",
   "@clientHistoryEmpty": {
-    "description": "Empty history on the client card; names the sticky button below."
+    "description": "History with no visit and no SMS reminder on the client card; names the sticky button below."
   },
   "todayTitle": "Dziś",
   "@todayTitle": {
@@ -327,19 +327,76 @@
   "@todayOpenDue": {
     "description": "Button under the empty day on Dziś; switches to the Terminy tab."
   },
-  "todayVisits": "{count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}}",
-  "@todayVisits": {
-    "description": "Visits booked on a day of Dziś, in the subtitle ('25.11 · 4 wizyty') and in a strip day's screen-reader label.",
+  "todaySubtitle": "{date} · {count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}}",
+  "@todaySubtitle": {
+    "description": "Dziś subtitle: the day ('25.11') and the visits booked on it.",
     "placeholders": {
+      "date": {
+        "type": "String"
+      },
       "count": {
         "type": "int"
       }
     }
   },
-  "todayDone": "{count} zrobione",
-  "@todayDone": {
-    "description": "Visits done on the selected day, at the end of the Dziś subtitle ('25.11 · 4 wizyty · 1 zrobione'); left out at 0. 'zrobione' does not change with the count.",
+  "todaySubtitleDone": "{date} · {count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}} · {done} zrobione",
+  "@todaySubtitleDone": {
+    "description": "Dziś subtitle with visits done on that day. 'zrobione' does not change with {done}.",
     "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "done": {
+        "type": "int"
+      }
+    }
+  },
+  "todaySubtitleKm": "{date} · {count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}} · ok. {km} km",
+  "@todaySubtitleKm": {
+    "description": "Dziś subtitle with the day's estimated road km, one decimal with a comma; shown only when every stop has a location. 'ok.' is 'około', about.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "todaySubtitleKmDone": "{date} · {count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}} · ok. {km} km · {done} zrobione",
+  "@todaySubtitleKmDone": {
+    "description": "Dziś subtitle with the road km and the visits done.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "km": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      }
+    }
+  },
+  "todayStripDay": "{weekday} {date}, {count, plural, one{1 wizyta} few{{count} wizyty} many{{count} wizyt} other{{count} wizyty}}",
+  "@todayStripDay": {
+    "description": "What a screen reader says for a day of the Dziś strip ('wtorek 25.11, 3 wizyty'); {weekday} is weekdayLong, {date} like '25.11'.",
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
       "count": {
         "type": "int"
       }
@@ -391,19 +448,13 @@
       }
     }
   },
-  "todayRouteKm": "ok. {km} km",
-  "@todayRouteKm": {
-    "description": "In the Dziś subtitle ('25.11 · 4 wizyty · ok. 18,5 km'): the day's estimated road km, one decimal with a comma; shown only when every stop has a location. 'ok.' is 'około', about.",
+  "todayWeekCountKm": "{count} wiz. · {km} km",
+  "@todayWeekCountKm": {
+    "description": "A Tydzień card's header on Dziś with the day's estimated road km, one decimal with a comma. 'wiz.' does not change with the count.",
     "placeholders": {
-      "km": {
-        "type": "String"
-      }
-    }
-  },
-  "todayKm": "{km} km",
-  "@todayKm": {
-    "description": "Estimated road km on Dziś, one decimal with a comma ('3,2'): in a Tydzień card's header after the visit count ('2 wiz. · 7,4 km').",
-    "placeholders": {
+      "count": {
+        "type": "int"
+      },
       "km": {
         "type": "String"
       }
@@ -447,13 +498,73 @@
       }
     }
   },
-  "dueOverdueSection": "Po terminie",
-  "@dueOverdueSection": {
-    "description": "Due list group of overdue clients; shown upper-case."
+  "dueRemindersOn": "{count, plural, one{1 klient do obsłużenia · SMS-y idą same} other{{count} klientów do obsłużenia · SMS-y idą same}}",
+  "@dueRemindersOn": {
+    "description": "Due list subtitle: clients overdue or due within 60 days, automatic SMS reminders on and able to be sent.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "dueUpcomingSection": "Najbliższe 60 dni",
+  "dueRemindersOff": "{count, plural, one{1 klient do obsłużenia · SMS-y wyłączone} other{{count} klientów do obsłużenia · SMS-y wyłączone}}",
+  "@dueRemindersOff": {
+    "description": "Due list subtitle: clients overdue or due within 60 days, automatic SMS reminders switched off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smsStatusWaiting": "SMS czeka na wysłanie",
+  "@smsStatusWaiting": {
+    "description": "Status tag of an SMS reminder not sent yet."
+  },
+  "smsStatusSent": "SMS wysłany",
+  "@smsStatusSent": {
+    "description": "Status tag of an SMS reminder handed to the gateway."
+  },
+  "smsStatusDelivered": "SMS dostarczony",
+  "@smsStatusDelivered": {
+    "description": "Status tag of an SMS reminder delivered to the phone."
+  },
+  "smsStatusFailed": "SMS nie dotarł",
+  "@smsStatusFailed": {
+    "description": "Status tag of an SMS reminder that never went out or did not arrive."
+  },
+  "smsFailedForeign": "Numer spoza Polski.",
+  "@smsFailedForeign": {
+    "description": "Reason under a failed SMS in the client history: the number is not Polish."
+  },
+  "smsFailedTooLong": "Wiadomość była za długa.",
+  "@smsFailedTooLong": {
+    "description": "Reason under a failed SMS in the client history: the text was too long."
+  },
+  "smsFailedExpired": "Nie wyszedł na czas.",
+  "@smsFailedExpired": {
+    "description": "Reason under a failed SMS in the client history: it did not go out in time."
+  },
+  "smsFailedUndelivered": "Nie dotarł do klienta.",
+  "@smsFailedUndelivered": {
+    "description": "Reason under a failed SMS in the client history: sent, not delivered."
+  },
+  "dueOverdueSection": "Po terminie · {count}",
+  "@dueOverdueSection": {
+    "description": "Due list label of the overdue group, with how many it holds; shown upper-case.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dueUpcomingSection": "Najbliższe 60 dni · {count}",
   "@dueUpcomingSection": {
-    "description": "Due list group of clients due today or within 60 days; shown upper-case."
+    "description": "Due list label of the group due today or within 60 days, with how many it holds; shown upper-case.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "dueCall": "Dzwoń",
   "@dueCall": {
@@ -503,6 +614,15 @@
         "type": "int"
       },
       "segments": {
+        "type": "int"
+      }
+    }
+  },
+  "smsTooLong": "To więcej niż {max} SMS-y. Takiego przypomnienia nie wyślemy. Skróć szablon.",
+  "@smsTooLong": {
+    "description": "Settings: under the SMS count when the reminder needs more than {max} SMS, which the server will not send.",
+    "placeholders": {
+      "max": {
         "type": "int"
       }
     }
@@ -1063,6 +1183,33 @@
       }
     }
   },
+  "bookingWhen": "{weekday} {date}, {time}",
+  "@bookingWhen": {
+    "description": "A booking's day and hour ('pn 29.09, 09:30'); {weekday} is weekdayShort.",
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "weekdayDate": "{weekday} {date}",
+  "@weekdayDate": {
+    "description": "A day by weekday and date ('pn 29.09') in the booking sheet's picker, a Tydzień card's header and a row of the reminders screen; {weekday} is weekdayShort.",
+    "placeholders": {
+      "weekday": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "errorAppointmentInPast": "Ta godzina już minęła.",
   "@errorAppointmentInPast": {
     "description": "Snackbar when the chosen booking hour has passed."
@@ -1230,6 +1377,10 @@
   "@errorAuthResetIncomplete": {
     "description": "Snackbar: the reset code was used but the new password was not saved."
   },
+  "errorAuthPasswordUnconfirmed": "Nie wiemy, czy hasło się zmieniło. Spróbuj ponownie. Jeśli obecne hasło nie pasuje, działa już nowe.",
+  "@errorAuthPasswordUnconfirmed": {
+    "description": "Snackbar: the new password was sent and no answer came, so it may or may not be saved."
+  },
   "errorAuthRateLimited": "Za dużo prób. Spróbuj za kilka minut.",
   "@errorAuthRateLimited": {
     "description": "Snackbar: the auth server asks to wait."
@@ -1327,11 +1478,14 @@
   "@bookingProposals": {
     "description": "Section label (shown upper case) above the proposed days on the booking sheet: days in the next two weeks with a free hour and stops near the client."
   },
-  "bookingProposal": "{day} · {km} km",
+  "bookingProposal": "{weekday} {date} · {km} km",
   "@bookingProposal": {
-    "description": "A proposed day on the booking sheet; {day} is like 'śr 10.12', {km} the road km to that day's nearest stop, one decimal with a comma ('2,4').",
+    "description": "A proposed day on the booking sheet; {weekday} is weekdayShort, {date} like '10.12', {km} the road km to that day's nearest stop, one decimal with a comma ('2,4').",
     "placeholders": {
-      "day": {
+      "weekday": {
+        "type": "String"
+      },
+      "date": {
         "type": "String"
       },
       "km": {
@@ -1339,11 +1493,14 @@
       }
     }
   },
-  "bookingProposalSpoken": "{day}, {km} km",
+  "bookingProposalSpoken": "{weekday} {date}, {km} km",
   "@bookingProposalSpoken": {
-    "description": "What a screen reader says for a proposed day on the booking sheet; {day} is like 'środa 09.12', {km} like '2,4'.",
+    "description": "What a screen reader says for a proposed day on the booking sheet; {weekday} is weekdayLong, {date} like '09.12', {km} like '2,4'.",
     "placeholders": {
-      "day": {
+      "weekday": {
+        "type": "String"
+      },
+      "date": {
         "type": "String"
       },
       "km": {
@@ -1577,5 +1734,72 @@
   "contactsImportFailed": "Nie udało się dodać klientów. Spróbuj jeszcze raz.",
   "@contactsImportFailed": {
     "description": "Contact import: above the button, after adding the ticked contacts failed."
+  },
+  "remindersTitle": "Przypomnienia SMS",
+  "@remindersTitle": {
+    "description": "Row on the More tab and the heading of the reminders screen."
+  },
+  "remindersAuto": "Wysyłaj automatycznie",
+  "@remindersAuto": {
+    "description": "Reminders screen: label of the switch for automatic reminders."
+  },
+  "remindersOffsets": "{offsets} przed terminem przeglądu",
+  "@remindersOffsets": {
+    "description": "Reminders screen: caption under the switch, when the reminders go out. The offsets are a comma-separated list of settingsOffsetDays.",
+    "placeholders": {
+      "offsets": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersActiveUntil": "Wysyłamy do {date} włącznie.",
+  "@remindersActiveUntil": {
+    "description": "Reminders screen: reminders go out, up to and including the date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersOff": "Wyłączone. Klienci nie dostaną przypomnień.",
+  "@remindersOff": {
+    "description": "Reminders screen: the switch is off."
+  },
+  "remindersMissing": "Brakuje: {fields}. Bez tego przypomnienia nie wyjdą.",
+  "@remindersMissing": {
+    "description": "Reminders screen: the business details a reminder needs are not filled in.",
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersPeriodEnded": "Okres wysyłania się skończył. Przypomnienia nie wychodzą.",
+  "@remindersPeriodEnded": {
+    "description": "Reminders screen: the paid period is over."
+  },
+  "remindersOpenSettings": "Zmień w Ustawieniach",
+  "@remindersOpenSettings": {
+    "description": "Reminders screen: button that opens Settings."
+  },
+  "remindersUpcoming": "Najbliższe 30 dni",
+  "@remindersUpcoming": {
+    "description": "Reminders screen: label over the SMS of the next 30 days."
+  },
+  "remindersNoneUpcoming": "W najbliższych 30 dniach nikt nie dostanie SMS-a.",
+  "@remindersNoneUpcoming": {
+    "description": "Reminders screen: no SMS in the next 30 days."
+  },
+  "remindersRecent": "Ostatnie 30 dni",
+  "@remindersRecent": {
+    "description": "Reminders screen: label over the SMS of the last 30 days."
+  },
+  "remindersAfterPeriod": "Po końcu okresu wysyłania. SMS nie wyjdzie.",
+  "@remindersAfterPeriod": {
+    "description": "Reminders screen: a planned SMS falls after the paid period."
+  },
+  "remindersForeignNumber": "Numer spoza Polski. SMS nie wyjdzie.",
+  "@remindersForeignNumber": {
+    "description": "Reminders screen: a planned SMS to a number that is not Polish."
   }
 }

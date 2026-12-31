@@ -1,3 +1,4 @@
+import 'package:equatable/equatable.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 
@@ -33,4 +34,28 @@ String smsPreview(
       'telefon': phone.trim(),
     }),
   );
+}
+
+/// What the preview card shows: the rendered [text] and the length it costs.
+final class const SmsPreviewViewModel({
+  required final String text,
+  required final int characters,
+  required final int segments,
+  required final bool isTooLong,
+}) with Equatable {
+  factory of(String text) {
+    final length = SmsLength.of(text);
+    return SmsPreviewViewModel(
+      text: text,
+      characters: length.characters,
+      segments: length.segments,
+      isTooLong: length.isTooLong,
+    );
+  }
+
+  /// For widgets, which do not see `SmsLength`.
+  static const maxSegments = SmsLength.maxSegments;
+
+  @override
+  List<Object?> get props => [text, characters, segments, isTooLong];
 }

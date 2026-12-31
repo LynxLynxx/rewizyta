@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assertEquals, assertInstanceOf, assertRejects } from 'jsr:@std/assert@1';
 import { BrevoEmailGateway, brevoEndpoint } from './brevo_email_gateway.ts';
 import { EmailGatewayError, type EmailMessage } from './email_gateway.ts';
 import { type DeliveredEmail, emailGatewayContract } from './email_gateway_contract.ts';
@@ -25,7 +25,7 @@ emailGatewayContract('BrevoEmailGateway', () => {
       text: payload.textContent,
       html: payload.htmlContent,
       replyTo: payload.replyTo,
-      headers: payload.headers,
+      headers: payload.headers ?? {},
     });
     return brevo.fetchFn(input, init);
   });
@@ -49,6 +49,13 @@ Deno.test('BrevoEmailGateway posts JSON to the transactional endpoint with the a
   assertEquals(request.method, 'POST');
   assertEquals(request.headers.get('api-key'), 'secret-key');
   assertEquals(request.headers.get('content-type'), 'application/json');
+});
+
+Deno.test('BrevoEmailGateway sends no headers field for a mail without an unsubscribe URL', async () => {
+  const brevo = fakeBrevo();
+  await new BrevoEmailGateway('k', brevo.fetchFn).send(message);
+
+  assertEquals('headers' in await brevo.requests[0].json(), false);
 });
 
 Deno.test('BrevoEmailGateway: a 400 is a permanent failure', async () => {
@@ -89,4 +96,31 @@ Deno.test('BrevoEmailGateway: a 2xx without a messageId may have been sent', asy
     );
     assertEquals([error.retryable, error.maybeSent], [false, true]);
   }
+});
+
+Deno.test('BrevoEmailGateway sends with a timeout, and a timeout is final, since the mail may have gone out', async () => {
+  let signal: AbortSignal | null | undefined;
+  const timedOut: typeof fetch = (_input, init) => {
+    signal = init?.signal;
+    return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
+  };
+  const timeout = AbortSignal.timeout;
+  const asked: number[] = [];
+  AbortSignal.timeout = (ms) => {
+    asked.push(ms);
+    return new AbortController().signal;
+  };
+  let error: EmailGatewayError;
+  try {
+    error = await assertRejects(
+      () => new BrevoEmailGateway('k', timedOut).send(message),
+      EmailGatewayError,
+      'may have been sent',
+    );
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
+  assertEquals(asked, [10_000]);
+  assertInstanceOf(signal, AbortSignal);
+  assertEquals([error.retryable, error.maybeSent], [false, true]);
 });

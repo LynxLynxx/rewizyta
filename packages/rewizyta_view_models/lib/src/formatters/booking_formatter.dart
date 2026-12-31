@@ -23,7 +23,10 @@ String formatWeekdayLong(AppLocalizations l10n, DateTime instant) =>
     l10n.weekdayLong(_weekdayKeys[instant.toLocal().weekday - 1]);
 
 /// `pn 29.09, 09:30`: how a booking reads on the card and in the sheet.
-String formatBooking(AppLocalizations l10n, DateTime instant) =>
-    '${formatWeekday(l10n, instant)} ${formatDayMonth(instant)}, ${formatTime(instant)}';
+String formatBooking(AppLocalizations l10n, DateTime instant) => l10n.bookingWhen(
+  formatWeekday(l10n, instant),
+  formatDayMonth(instant),
+  formatTime(instant),
+);
 
 String _two(int value) => value.toString().padLeft(2, '0');

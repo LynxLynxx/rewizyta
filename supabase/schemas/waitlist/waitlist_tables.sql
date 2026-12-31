@@ -4,6 +4,7 @@
 --
 -- Nobody but the service role touches these tables: RLS is enabled and forced
 -- with no policy, and the API roles lose every grant (waitlist_security.sql).
+-- The launch date is the exception: the service role only reads it.
 -- The waitlist-* edge functions call the service-role-only functions in
 -- waitlist_functions.sql, which keep each step (sign-up, confirmation,
 -- unsubscribe) to one atomic statement.
@@ -85,8 +86,25 @@ comment on table public.rate_limits is
   'Hit counters keyed by a keyed hash of the caller, or its account id. Rows older than a day are deleted on the next hit.';
 
 -- ---------------------------------------------------------------------------
+-- waitlist_launch
+-- ---------------------------------------------------------------------------
+
+-- At most one row: the day the app was launched, a date in Europe/Warsaw. No
+-- row: not launched yet. The owner sets it by hand (supabase/README.md, "The
+-- launch date"). The check is there because a mistyped year would delete the
+-- whole list the next night.
+create table public.waitlist_launch (
+  id boolean primary key default true check (id),
+  launched_on date not null constraint waitlist_launch_not_too_early check (launched_on >= date '2027-01-01')
+);
+
+comment on table public.waitlist_launch is
+  'At most one row: the launch date. The list is deleted 12 months after it. RLS forced, no policy; the service role reads.';
+
+-- ---------------------------------------------------------------------------
 -- The opt-out record (retention: an unsubscribed row is deleted 30 days after
--- the opt-out, and only a keyed hash of its address stays)
+-- the opt-out, and every row 12 months after the launch; only a keyed hash of
+-- an unsubscribed address stays)
 -- ---------------------------------------------------------------------------
 
 -- One row: the HMAC key, drawn once per project. Without it a hash of a known
