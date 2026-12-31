@@ -18,6 +18,7 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
+import '../../helpers/idle_account_cubit.dart';
 import '../../helpers/pump_app.dart';
 
 class MockTodayCubit() extends MockCubit<TodayState> implements TodayCubit;
@@ -85,6 +86,7 @@ void main() {
       ..factory<RestoreCubit>(() => restore)
       ..factory<OnboardingCubit>(() => onboarding)
       ..factory<ClientFormCubit>(() => form)
+      ..factory<AccountCubit>(idleAccountCubit)
       ..factory<ClientDetailCubit>(() {
         final detail = MockClientDetailCubit();
         when(() => detail.state).thenReturn(const ClientDetailState());
