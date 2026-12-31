@@ -3,7 +3,7 @@ import 'package:jaspr/jaspr.dart';
 
 import '../waitlist_client.dart';
 
-/// What came back: the promo code, or that the address is already on the list.
+/// What came back: the promo code, that the address is already on the list, or that the list is closed.
 ///
 /// [copied] is null until "Skopiuj kod" is pressed; false when the browser refused the clipboard.
 Component signupResultStep({
@@ -60,9 +60,17 @@ Component signupResultStep({
             }),
           ]),
         ]),
+        SignupClosed() => div(classes: 'signup-step', [
+          h3(classes: 'signup-done-title', [.text('Zapisy są zakończone')]),
+          p(classes: 'signup-note', [
+            .text('Rewizyta już działa. Jesteś na liście? Kod z naszego e-maila wpiszesz w aplikacji.'),
+          ]),
+          // A plain link, so the browser fetches the home page as it is now.
+          a(href: '/', [.text('Przejdź na stronę główną')]),
+        ]),
         _ => div([]),
       },
-      p(classes: 'signup-note', [.text('Znasz kogoś z branży? Prześlij mu tę stronę.')]),
+      if (outcome is! SignupClosed) p(classes: 'signup-note', [.text('Znasz kogoś z branży? Prześlij mu tę stronę.')]),
     ],
   );
 }

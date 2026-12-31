@@ -11,6 +11,7 @@ import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta/app/integrations/supabase_account_api.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
+import 'package:rewizyta/common/share_export.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -213,7 +214,14 @@ final class Dependencies._() extends DependencyProvider {
       () => SyncOwnerServiceImpl(get<SyncStateRepository>()),
     );
     registerLazySingleton<AccountService>(
-      () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
+      () => AccountServiceImpl(
+        get<AccountApi>(),
+        get<SyncService>(),
+        get<SyncRepository>(),
+        get<AuthService>(),
+        get<AnalyticsConsentService>(),
+        clearExports: clearExports,
+      ),
     );
     registerLazySingleton<RemindersService>(
       () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),
@@ -295,7 +303,7 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>()),
+      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>(), get<AccountService>()),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
@@ -340,7 +348,15 @@ final class Dependencies._() extends DependencyProvider {
         get<ProfileService>(),
       ),
     );
-    registerFactory<RemindersCubit>(() => RemindersCubit(get<ProfileService>()));
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
     registerFactory<AccountCubit>(
       () => AccountCubit(

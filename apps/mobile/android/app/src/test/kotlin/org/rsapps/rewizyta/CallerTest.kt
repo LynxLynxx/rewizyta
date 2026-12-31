@@ -42,4 +42,17 @@ class CallerTest {
         Caller("Jan Kowalski", null, null, null, null, null),
         callerFrom(mapOf("name" to "Jan Kowalski", "status" to "someday", "tag" to "never")),
     )
+
+    @Test
+    fun `S369 both keys give the button`() = assertEquals(
+        "c1" to "Open",
+        callerFrom(mapOf("name" to "Jan Kowalski", "clientId" to "c1", "openLabel" to "Open"))?.client,
+    )
+
+    @Test
+    fun `S369 one key without the other, or none, gives no button`() {
+        for (extra in listOf(mapOf("clientId" to "c1"), mapOf("openLabel" to "Open"), emptyMap())) {
+            assertNull(callerFrom(mapOf("name" to "Jan Kowalski") + extra)?.client)
+        }
+    }
 }

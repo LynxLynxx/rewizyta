@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_profile_step.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_promo_step.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_source_step.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -20,6 +21,7 @@ class const OnboardingStepBody({super.key}) extends StatelessWidget {
       ),
       child: switch (step) {
         OnboardingStep.profile => const OnboardingProfileStep(),
+        OnboardingStep.promo => const OnboardingPromoStep(),
         OnboardingStep.source => const OnboardingSourceStep(),
       },
     );

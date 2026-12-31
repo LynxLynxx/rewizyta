@@ -24,6 +24,9 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   /// session waits for it, or its answer would swallow or end that session.
   Future<void>? _reauthentication;
 
+  /// Ends when the latest [holdSession] does; null when nothing is held.
+  Future<void>? _hold;
+
   @override
   void init() {
     _observer.session = _api.currentSession;
@@ -46,7 +49,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   Future<void> signIn({required String email, required String password}) async {
     final address = _email(email);
     if (password.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
-    await _afterReauthentication();
+    await _afterPending();
     try {
       await _api.signIn(email: address, password: password);
     } on AuthFailedException catch (error) {
@@ -73,7 +76,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   Future<void> confirmSignUp({required String email, required String code}) async {
     final address = _email(email);
     final digits = _code(code);
-    await _afterReauthentication();
+    await _afterPending();
     await _api.confirmSignUp(email: address, code: digits);
   }
 
@@ -96,7 +99,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     final address = _email(email);
     final digits = _code(code);
     _checkNewPassword(newPassword);
-    await _afterReauthentication();
+    await _afterPending();
     _isResetting = true;
     try {
       await _api.resetPassword(email: address, code: digits, newPassword: newPassword);
@@ -112,16 +115,43 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     required String newPassword,
   }) async {
     _checkNewPassword(newPassword);
-    final user = _api.currentSession;
-    final address = _api.email;
-    if (user == null || address == null) throw const AuthFailedException(AuthFailure.unknown);
-    if (currentPassword.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
-    await (_reauthentication = _reauthenticate(user, address, currentPassword));
+    await reauthenticate(currentPassword);
     await _api.updatePassword(newPassword);
   }
 
   @override
+  Future<void> reauthenticate(String password) async {
+    // Only when held: without one the flags below are set at once, so a
+    // sign-out right after this call is seen.
+    while (_hold != null) {
+      await _hold;
+    }
+    final user = _api.currentSession;
+    final address = _api.email;
+    if (user == null || address == null) throw const AuthFailedException(AuthFailure.unknown);
+    if (password.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
+    await (_reauthentication = _reauthenticate(user, address, password));
+  }
+
+  @override
+  Future<T> holdSession<T>(Future<T> Function() action) {
+    final previous = _hold;
+    final result = previous == null ? action() : previous.then((_) => action());
+    late final Future<void> done;
+    done = result.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_hold, done)) _hold = null;
+    });
+    _hold = done;
+    return result;
+  }
+
+  @override
   Future<void> signOut() async {
+    if (_reauthenticating != null) _signedOutMeanwhile = true;
+    while (_hold != null) {
+      await _hold;
+    }
+    // Again: a re-authentication queued behind the same hold has started by now.
     if (_reauthenticating != null) _signedOutMeanwhile = true;
     await _api.signOut();
     // Not null: a sign-in while the server call waited has a session.
@@ -133,9 +163,19 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     await _subscription?.cancel();
   }
 
-  /// Its failure belongs to changePassword, not to the caller waiting here.
-  Future<void> _afterReauthentication() async {
-    await _reauthentication?.then((_) {}, onError: (Object _) {});
+  /// Waits for the re-authentication and the hold in progress; their failures
+  /// belong to their callers, not to the one waiting here.
+  Future<void> _afterPending() async {
+    // Again after each wait: a re-authentication queued behind the same hold
+    // has started by then.
+    Future<void>? waited;
+    do {
+      waited = _reauthentication;
+      await waited?.then((_) {}, onError: (Object _) {});
+      while (_hold != null) {
+        await _hold;
+      }
+    } while (!identical(waited, _reauthentication));
   }
 
   /// Signs [user] in again. Throws if the phone signed out while that waited,

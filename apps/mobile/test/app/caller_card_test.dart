@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/foundation.dart';
@@ -11,8 +12,10 @@ import 'package:rewizyta/app/caller_card.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -93,14 +96,24 @@ void main() {
     return answers.single;
   }
 
-  test('S121: a client with the number gives the name', () async {
-    await book(['Jan Kowalski']);
+  /// What the card of the only client, [name], answers.
+  Future<Map<String, String>> only(String name) async {
+    await Dependencies.instance.init(config: local);
+    final id = (await GetIt.instance<ClientsService>().findByPhone('601234567')).single.id;
+    await Dependencies.instance.reset;
+    final l10n = lookupAppLocalizations(const Locale('pl'));
+    return {'name': name, 'clientId': id, 'openLabel': l10n.callerCardOpen};
+  }
 
-    expect(await lookUp(), {'name': 'Jan Kowalski'});
-    expect(await lookUp(number: '+48601234567'), {'name': 'Jan Kowalski'});
+  test('S121, S370: one client with the number gives the name and what opens it', () async {
+    await book(['Jan Kowalski']);
+    final card = await only('Jan Kowalski');
+
+    expect(await lookUp(), card);
+    expect(await lookUp(number: '+48601234567'), card);
   });
 
-  test('S121: two clients with the number give both names, sorted', () async {
+  test('S121, S370: two clients with the number give both names, sorted, and no id', () async {
     await book(['Jan Kowalski', 'Adam']);
 
     expect(await lookUp(), {'name': 'Adam, Jan Kowalski'});
@@ -144,11 +157,78 @@ void main() {
     expect(log, ['Caller card answer failed: PlatformException']);
   });
 
+  test('a read of the details that fails gives no card', () async {
+    await book(['Jan Kowalski']);
+    await Dependencies.instance.init(config: local);
+    await GetIt.instance<AppDatabase>().customStatement('DROP TABLE visits');
+    await Dependencies.instance.reset;
+
+    expect(await lookUp(), isNull);
+  });
+
+  test('S280: one client gives the full card without deleted rows, two only names', () async {
+    final l10n = lookupAppLocalizations(const Locale('pl'));
+    final today = calendarDay(DateTime.now());
+    final lastVisit = today.subtract(const Duration(days: 400));
+    await Dependencies.instance.init(config: local);
+    final client = await GetIt.instance<ClientsService>().saveClient(
+      name: 'Jan Kowalski',
+      phone: '+48 601 234 567',
+      addressLine: 'ul. Testowa 1',
+      postalCode: '00-001',
+      town: 'Testowo',
+    );
+    final catalog = GetIt.instance<CatalogService>();
+    await catalog.addTrade('Trade');
+    final trade = (await catalog.watchTrades().first).single;
+    await catalog.saveServiceType(tradeId: trade.id, name: 'Service', cycleMonths: 12);
+    final type = (await catalog.watchServiceTypes().first).single;
+    final equipment = GetIt.instance<EquipmentService>();
+    Future<String> add([String? label]) async => (await equipment.saveEquipment(
+      clientId: client.id,
+      serviceTypeId: type.id,
+      label: label,
+    )).id;
+    final unvisited = await add();
+    final visited = await add('Kitchen');
+    final deleted = await add('Deleted');
+    final visits = GetIt.instance<VisitsService>();
+    Future<String> visit(DateTime doneAt, String equipmentId) async => (await visits.saveVisit(
+      clientId: client.id,
+      doneAt: doneAt,
+      equipmentIds: {equipmentId},
+    )).id;
+    await visit(lastVisit, visited);
+    await visits.deleteVisit(await visit(today, unvisited));
+    await equipment.deleteEquipment(deleted);
+    final due = (await equipment.findByClient(client.id))
+        .singleWhere((item) => item.id == visited)
+        .nextDueAt!;
+    await Dependencies.instance.reset;
+
+    expect(await lookUp(), {
+      'name': 'Jan Kowalski',
+      'status': l10n.dueOverdue(today.difference(due).inDays),
+      'tag': 'overdue',
+      'equipment': 'Kitchen, Service',
+      'lastVisitLabel': l10n.clientFormLastVisit,
+      'lastVisit': formatDate(lastVisit),
+      'address': 'ul. Testowa 1, 00-001 Testowo',
+      'clientId': client.id,
+      'openLabel': l10n.callerCardOpen,
+    });
+
+    await book(['Adam']);
+
+    expect(await lookUp(), {'name': 'Adam, Jan Kowalski'});
+  });
+
   test('S121: with a backend, the session of the synced account gives the name', () async {
     await book(['Jan Kowalski'], owner: 'u1');
+    final card = await only('Jan Kowalski');
     signIn('u1');
 
-    expect(await lookUp(config: backend), {'name': 'Jan Kowalski'});
+    expect(await lookUp(config: backend), card);
   });
 
   test('S121: with a backend and no session, the database is not opened', () async {
@@ -184,6 +264,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(posthog, null));
     await book(['Jan Kowalski']);
+    final card = await only('Jan Kowalski');
     const config = AppConfig(
       supabaseUrl: '',
       supabaseKey: '',
@@ -191,7 +272,7 @@ void main() {
       posthogHost: 'https://reports.invalid',
     );
 
-    expect(await lookUp(config: config), {'name': 'Jan Kowalski'});
+    expect(await lookUp(config: config), card);
     await pumpEventQueue();
 
     expect(calls, isEmpty);
@@ -202,6 +283,9 @@ void main() {
 
     GetIt.instance<ClientsService>();
     GetIt.instance<SyncOwnerService>();
+    GetIt.instance<EquipmentService>();
+    GetIt.instance<CatalogService>();
+    GetIt.instance<VisitsService>();
 
     expect(GetIt.instance.checkLazySingletonInstanceExists<ReportingService>(), isFalse);
     expect(GetIt.instance.checkLazySingletonInstanceExists<AnalyticsService>(), isFalse);

@@ -110,6 +110,13 @@ void main() {
     expect(await reason(200, {'status': 'created'}), SignupFailureReason.other);
   });
 
+  test('410 with signup_closed means the list is closed', () async {
+    expect(await signup(clientAnswering(410, {'error': 'signup_closed'})), isA<SignupClosed>());
+
+    final other = await signup(clientAnswering(410, {'error': 'gone'}));
+    expect(other, isA<SignupFailed>().having((o) => o.reason, 'reason', SignupFailureReason.other));
+  });
+
   test('a network error does not throw', () async {
     final client = WaitlistClient(
       baseUrl: 'https://api.example.com/functions/v1',

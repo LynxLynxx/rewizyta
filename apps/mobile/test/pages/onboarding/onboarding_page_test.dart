@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -478,4 +479,193 @@ void main() {
       if (toast != null) expect(find.text(toast), findsOneWidget);
     });
   }
+
+  const promo = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    ownedTrades: {TradeTemplate.gas},
+    step: OnboardingStep.promo,
+  );
+  const code = 'REWI-2222-2222';
+
+  FilledButton useButton(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Użyj kodu'));
+
+  TextButton skipButton(WidgetTester tester) =>
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Pomiń'));
+
+  testWidgets('S262: the promo step asks for the code', (tester) async {
+    await pumpView(tester, promo);
+
+    for (final text in [
+      'Masz kod z listy oczekujących?',
+      'Z kodem przypomnienia SMS są darmowe przez 90 dni od dziś. Możesz go też wpisać później: Więcej, Pierwsze uruchomienie.',
+      'Kod',
+      'np. REWI-7K3M-9QZT',
+      'Użyj kodu',
+      'Pomiń',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(useButton(tester).onPressed, isNull);
+    await expectFieldWiring(tester, {'': (value) => cubit.update(promoCode: value)});
+
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.next).called(1);
+    verifyNever(cubit.skip);
+  });
+
+  testWidgets('S262: a typed code is sent, and a running call blocks the step', (tester) async {
+    final semantics = tester.ensureSemantics();
+    when(cubit.redeem).thenAnswer((_) async {});
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+
+    await tester.tap(find.text('Użyj kodu'));
+    verify(cubit.redeem).called(1);
+
+    states.add(promo.copyWith(promoCode: code, isSaving: true));
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.bySemanticsLabel('Użyj kodu'), findsOneWidget);
+    expect(skipButton(tester).onPressed, isNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    expect(find.text(code), findsOneWidget);
+    semantics.dispose();
+  });
+
+  for (final (refusal, text) in [
+    (PromoRefusal.unknownCode, 'Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
+    (PromoRefusal.codeUsed, 'Ten kod został już wykorzystany.'),
+    (PromoRefusal.accountRedeemed, 'Na tym koncie użyto już kodu. Drugi nie zadziała.'),
+    (PromoRefusal.rateLimited, 'Za dużo prób. Spróbuj za godzinę.'),
+  ]) {
+    testWidgets('S262: ${refusal.name} stands under the field', (tester) async {
+      final states = emitStates(cubit, promo);
+      await tester.pumpApp(view());
+
+      states.add(promo.copyWith(promo: PromoRefused(refusal)));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: find.byType(TextFormField), matching: find.text(text)),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('S262: the result replaces the field with its date and buttons', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+
+    states.add(promo.copyWith(promo: PromoRedeemed(DateTime.utc(2027, 3, 31))));
+    await tester.pumpAndSettle();
+
+    const done = 'Kod działa. Przypomnienia masz do 31.03.2027.';
+    expect(tester.getSemantics(find.text(done)), isSemantics(label: done, isLiveRegion: true));
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Użyj kodu'), findsNothing);
+    expect(find.text('Pomiń'), findsNothing);
+    // The buttons changed places: past the tap guard.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Dalej'));
+    verify(cubit.next).called(1);
+    await tester.tap(find.text('Wstecz'));
+    verify(cubit.back).called(1);
+    semantics.dispose();
+  });
+
+  testWidgets('a tap meant for the old button does not leave as the result arrives', (
+    tester,
+  ) async {
+    when(cubit.redeem).thenAnswer((_) async {});
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+    final use = tester.getCenter(find.text('Użyj kodu'));
+    final skip = tester.getCenter(find.text('Pomiń'));
+
+    states.add(promo.copyWith(promo: PromoRedeemed(DateTime.utc(2027, 3, 31))));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('Dalej')), use);
+    expect(tester.getCenter(find.text('Wstecz')), skip);
+    await tester.tapAt(use);
+    await tester.tapAt(skip);
+
+    verifyNever(cubit.next);
+    verifyNever(cubit.back);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(use);
+    verify(cubit.next).called(1);
+  });
+
+  testWidgets('a long refusal wraps on a narrow phone instead of being cut off', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpView(tester, promo.copyWith(promo: const PromoRefused(PromoRefusal.unknownCode)));
+    await tester.pumpAndSettle();
+
+    final error = tester.renderObject<RenderParagraph>(
+      find.text('Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
+    );
+    expect(error.didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('the keyboard neither corrects nor learns the code', (tester) async {
+    await pumpView(tester, promo);
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.autocorrect, isFalse);
+    expect(field.enableSuggestions, isFalse);
+  });
+
+  testWidgets('S262: with a profile the steps are counted to three', (tester) async {
+    final states = emitStates(cubit, withProfile);
+    await tester.pumpApp(view());
+
+    expect(find.text('KROK 1 Z 3'), findsOneWidget);
+    expect(bars(tester), hasLength(3));
+    states.add(promo);
+    await tester.pump();
+    expect(find.text('KROK 2 Z 3'), findsOneWidget);
+    states.add(promo.copyWith(step: OnboardingStep.source));
+    await tester.pump();
+    expect(find.text('KROK 3 Z 3'), findsOneWidget);
+  });
+
+  testWidgets('S262: system back leaves the promo step for the one before', (tester) async {
+    await pumpView(tester, promo);
+
+    await tester.binding.handlePopRoute();
+
+    verify(cubit.back).called(1);
+  });
+
+  testWidgets('S263: offline the code cannot be sent but the step can be left', (tester) async {
+    when(cubit.redeem).thenAnswer((_) async {});
+    final connection = connectionCubit();
+    final connections = emitStates(connection, const AppConnectionState(isOffline: true));
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    when(cubit.next).thenAnswer((_) => states.add(promo.copyWith(step: OnboardingStep.source)));
+    await tester.pumpApp(view(), connection: connection);
+
+    expect(useButton(tester).onPressed, isNull);
+    expect(find.text('Wymaga internetu.'), findsOneWidget);
+
+    connections.add(const AppConnectionState());
+    await tester.pump();
+    expect(find.text('Wymaga internetu.'), findsNothing);
+    await tester.tap(find.text('Użyj kodu'));
+    verify(cubit.redeem).called(1);
+
+    connections.add(const AppConnectionState(isOffline: true));
+    await tester.pump();
+    await tester.tap(find.text('Pomiń'));
+    await tester.pump();
+    expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+  });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
@@ -34,9 +35,13 @@ void main() {
     String phone = '601 234 567',
     String template = 'Przeglad: {firma}, tel. {telefon}',
     bool isSaving = false,
+    List<ReminderListItemViewModel> upcoming = const [],
+    List<ReminderListItemViewModel> recent = const [],
   }) => RemindersState(
     screen: RemindersScreen.ready,
     isSaving: isSaving,
+    upcoming: upcoming,
+    recent: recent,
     settings: RemindersSettingsViewModel(
       status: status,
       offsetsDays: const [14, 1],
@@ -233,5 +238,118 @@ void main() {
 
     expect(find.byType(RemindersView), findsOneWidget);
     expect(find.byType(SettingsView), findsNothing);
+  });
+
+  ReminderListItemViewModel row(
+    String id,
+    String name, {
+    SmsStatus? status,
+    ReminderProblem? problem,
+  }) => ReminderListItemViewModel(
+    id: id,
+    clientId: 'client-$id',
+    clientName: name,
+    // A Monday.
+    day: DateTime(2026, 11, 9),
+    status: status,
+    problem: problem,
+  );
+
+  /// Tall enough for every row, so the lazy lists build them all.
+  void useTallScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  const noneUpcoming = 'W najbliższych 30 dniach nikt nie dostanie SMS-a.';
+
+  testWidgets('S247: rows with and without a tag, and both problem texts', (tester) async {
+    useTallScreen(tester);
+    await pump(
+      tester,
+      ready(
+        upcoming: [
+          row('1', 'Anna'),
+          row('2', 'Jan', status: SmsStatus.waiting),
+          row('3', 'Ola', problem: ReminderProblem.afterPeriod),
+          row('4', 'Ewa', problem: ReminderProblem.foreignNumber),
+        ],
+        recent: [row('5', 'Piotr', status: SmsStatus.delivered)],
+      ),
+    );
+
+    expect(find.text('NAJBLIŻSZE 30 DNI'), findsOneWidget);
+    expect(find.text('OSTATNIE 30 DNI'), findsOneWidget);
+    expect(find.text('pn 09.11'), findsNWidgets(5));
+    expect(find.byType(SmsStatusTag), findsNWidgets(2));
+    expect(find.text('SMS czeka na wysłanie'), findsOneWidget);
+    expect(find.text('SMS dostarczony'), findsOneWidget);
+    expect(find.text('Po końcu okresu wysyłania. SMS nie wyjdzie.'), findsOneWidget);
+    expect(find.text('Numer spoza Polski. SMS nie wyjdzie.'), findsOneWidget);
+    expect(find.text(noneUpcoming), findsNothing);
+    expect(find.byKey(const ValueKey('1')), findsOneWidget);
+  });
+
+  testWidgets('S247: nothing to show says so, without the recent label', (tester) async {
+    useTallScreen(tester);
+    await pump(tester, ready());
+
+    expect(find.text('NAJBLIŻSZE 30 DNI'), findsOneWidget);
+    expect(find.text(noneUpcoming), findsOneWidget);
+    expect(find.text('OSTATNIE 30 DNI'), findsNothing);
+  });
+
+  testWidgets('S247: a failed read never says there is nothing to send', (tester) async {
+    for (final state in const [RemindersState(), RemindersState(screen: RemindersScreen.failed)]) {
+      await pump(tester, state);
+
+      expect(find.text(noneUpcoming), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
+    await pump(tester, const RemindersState(screen: RemindersScreen.failed));
+    expect(
+      find.text('Nie udało się wczytać danych. Uruchom aplikację ponownie.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('S247: a tap opens the card, and `undo` restores a deleted client', (tester) async {
+    useTallScreen(tester);
+    when(() => cubit.state).thenReturn(ready(upcoming: [row('1', 'Anna')]));
+    when(() => cubit.restoreClient(any())).thenAnswer((_) async {});
+    String? opened;
+    final router = GoRouter(
+      initialLocation: const RemindersRoute().location,
+      routes: [
+        GoRoute(
+          path: const RemindersRoute().location,
+          builder: (context, state) =>
+              BlocProvider<RemindersCubit>.value(value: cubit, child: const RemindersView()),
+        ),
+        GoRoute(
+          path: '/clients/:id',
+          builder: (context, state) {
+            opened = state.pathParameters['id'];
+            return TextButton(
+              onPressed: () => context.pop(true),
+              child: const Text('delete'),
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anna'));
+    await tester.pumpAndSettle();
+    expect(opened, 'client-1');
+    await tester.tap(find.text('delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cofnij'));
+
+    verify(() => cubit.restoreClient('client-1')).called(1);
   });
 }
