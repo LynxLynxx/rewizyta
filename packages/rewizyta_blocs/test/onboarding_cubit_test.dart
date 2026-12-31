@@ -1170,6 +1170,22 @@ void main() {
     expect(cubit.state.isSaving, isFalse);
   });
 
+  test('S379: back does nothing while the answer after a skip is stored', () async {
+    await skippedToQuestion();
+    final write = Completer<void>();
+    when(stores(granted: true)).thenAnswer((_) => write.future);
+
+    final answer = cubit.answerAnalytics(granted: true);
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.askedAfterSkip, isTrue);
+    write.complete();
+    await answer;
+    await flush();
+
+    expect(signals, [OnboardingSignal.finished]);
+  });
+
   test('S379: a failed trades read after storing still opens the question', () async {
     consentIs(AnalyticsConsent.undecided);
     await cubit.init();
@@ -1212,12 +1228,19 @@ void main() {
   });
 
   test('S381: back after a skip returns to the profile and the steps run as usual', () async {
+    // With steps between the two, one step back would not be the profile.
+    has(profile);
+    phone(CallerCardAccess.off);
     await skippedToQuestion();
 
     cubit.back();
     expect(cubit.state.step, OnboardingStep.profile);
     expect(cubit.state.askedAfterSkip, isFalse);
     await cubit.submit();
+    expect(cubit.state.step, OnboardingStep.promo);
+    cubit.next();
+    expect(cubit.state.step, OnboardingStep.callerCard);
+    cubit.next();
     expect(cubit.state.step, OnboardingStep.analytics);
     await cubit.answerAnalytics(granted: true);
     await flush();
