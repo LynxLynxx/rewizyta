@@ -736,7 +736,11 @@ session does not change. A new password equal to the current one counts as
 saved. A timeout, no response or a 5xx on `updateUser` is
 `passwordUnconfirmed`: the password may or may not be saved, and the user is
 told to try again.
-TODO (from S312): what happens to other signed-in phones.
+The server
+ends the account's other sessions (seen on the local stack, S312): a phone
+signed in before the change has its next refresh refused
+(`refresh_token_not_found`) and returns to the sign-in screen. The phone that
+changed the password keeps its session.
 
 We keep the mailing list ourselves so no vendor owns it:
 

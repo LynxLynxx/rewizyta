@@ -228,7 +228,7 @@ void main() {
   });
 
   test('S312 a password change replaces the password; another phone refreshes', () async {
-    final (client: _, :auth) = _phone();
+    final (:client, :auth) = _phone();
     final other = _phone();
     final email = _address('s312');
     await _confirmedAccount(auth, email);
@@ -247,6 +247,9 @@ void main() {
       onError: (Object error) => error is AuthException ? '${error.code}' : '${error.runtimeType}',
     );
     expect(refresh, _otherPhoneRefresh);
+    // The phone that changed the password keeps its session past a refresh.
+    await client.auth.refreshSession();
+    expect(auth.session?.userId, userId);
 
     await auth.signOut();
     await expectLater(
