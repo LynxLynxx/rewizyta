@@ -40,7 +40,7 @@ void main() {
           ('og:image', '$siteUrl/og-image.png'),
           ('og:image:width', '1200'),
           ('og:image:height', '630'),
-          ('og:image:alt', 'Rewizyta: karta klienta z terminem przeglądu i historią wizyt.'),
+          ('og:image:alt', 'Rewizyta: karta klienta z terminem przeglądu i datą ostatniej wizyty.'),
         ])
           meta(attributes: {'property': property, 'content': content}),
       ],

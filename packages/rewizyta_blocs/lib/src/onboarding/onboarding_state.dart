@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 /// The first run's steps, in order.
@@ -8,6 +9,12 @@ enum OnboardingStep() {
 
   /// The promo code from the waitlist; only with a profile.
   promo,
+
+  /// The caller card; only on a phone that can show it.
+  callerCard,
+
+  /// The question about usage statistics; only while it is unanswered.
+  analytics,
 
   /// Last: it leaves the screen.
   source,
@@ -67,6 +74,21 @@ final class const OnboardingState({
   final PromoOutcome promo = const PromoTyping(),
   final OnboardingStep step = OnboardingStep.profile,
   final OnboardingSource source = OnboardingSource.contacts,
+  final CallerCardAccess callerCardAccess = CallerCardAccess.unsupported,
+
+  /// The last request for the role was turned down.
+  final bool callerCardRefused = false,
+
+  /// The account had not answered about analytics on this phone when the screen
+  /// opened. Read once: an answer must not take the step away or change the
+  /// counts. An account restored on another phone has no first run, so it is
+  /// not asked by itself, only when the user opens this screen from More; the
+  /// switch on the Account screen is its other way to agree.
+  final bool asksAnalytics = false,
+
+  /// The question was opened by skipping the profile step: leaving it leaves
+  /// the screen, and back returns to the profile.
+  final bool askedAfterSkip = false,
 }) with Equatable {
   bool get canSubmit =>
       !isLoading &&
@@ -79,6 +101,8 @@ final class const OnboardingState({
   List<OnboardingStep> get steps => [
     OnboardingStep.profile,
     if (hasProfile) OnboardingStep.promo,
+    if (callerCardAccess != CallerCardAccess.unsupported) OnboardingStep.callerCard,
+    if (asksAnalytics) OnboardingStep.analytics,
     OnboardingStep.source,
   ];
 
@@ -99,6 +123,10 @@ final class const OnboardingState({
     PromoOutcome? promo,
     OnboardingStep? step,
     OnboardingSource? source,
+    CallerCardAccess? callerCardAccess,
+    bool? callerCardRefused,
+    bool? asksAnalytics,
+    bool? askedAfterSkip,
   }) => OnboardingState(
     isLoading: isLoading ?? this.isLoading,
     isSaving: isSaving ?? this.isSaving,
@@ -114,6 +142,13 @@ final class const OnboardingState({
     promo: promo ?? this.promo,
     step: step ?? this.step,
     source: source ?? this.source,
+    callerCardAccess: callerCardAccess ?? this.callerCardAccess,
+    // Only a role that is still missing stays refused.
+    callerCardRefused:
+        (callerCardAccess ?? this.callerCardAccess) == CallerCardAccess.off &&
+        (callerCardRefused ?? this.callerCardRefused),
+    asksAnalytics: asksAnalytics ?? this.asksAnalytics,
+    askedAfterSkip: askedAfterSkip ?? this.askedAfterSkip,
   );
 
   @override
@@ -132,6 +167,10 @@ final class const OnboardingState({
     promo,
     step,
     source,
+    callerCardAccess,
+    callerCardRefused,
+    asksAnalytics,
+    askedAfterSkip,
   ];
 
   /// Without the code and the typed details: AppBlocObserver logs every state.
@@ -141,6 +180,7 @@ final class const OnboardingState({
 }
 
 enum OnboardingSignal() {
-  /// Skipped, with the catalogue in place; the page opens the Today tab.
+  /// Skipped, with the catalogue in place and the question, if asked, left; the
+  /// page opens the Today tab.
   finished,
 }

@@ -9,14 +9,18 @@ import 'package:rewizyta/pages/contacts_import/contacts_import_sheet.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_actions.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_pop_scope.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_progress.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_resume_refresh.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_step_body.dart';
 import 'package:rewizyta/router/routes/routing/clients_route.dart';
 import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
-/// First run (`/onboarding`): business details and trades, the promo code, then
-/// where the clients come from. Skipping takes all of the trades and opens the Today tab.
+/// First run (`/onboarding`): business details and trades, the promo code, the
+/// caller card, the question about analytics, then where the clients come from.
+/// Skipping the first step takes all of the trades, asks that question if it is
+/// still open and opens the Today tab.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -42,6 +46,13 @@ class _OnboardingViewState()
     with
         ErrorHandlerStateMixin<OnboardingCubit, OnboardingView>,
         SignalHandlerStateMixin<OnboardingCubit, OnboardingSignal, OnboardingView> {
+  /// Shows unknown errors too: a failed database write is one, and a question
+  /// that stays says nothing by itself.
+  @override
+  void handleError(Object error) {
+    if (error is LocalizedException) handleLocalizedException(error);
+  }
+
   @override
   void handleSignal(OnboardingSignal signal) {
     switch (signal) {
@@ -69,16 +80,18 @@ class _OnboardingViewState()
 
   @override
   Widget build(BuildContext context) {
-    return OnboardingPopScope(
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const OnboardingProgress(),
-              const Expanded(child: OnboardingStepBody()),
-              OnboardingActions(onStart: _start),
-            ],
+    return OnboardingResumeRefresh(
+      child: OnboardingPopScope(
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const OnboardingProgress(),
+                const Expanded(child: OnboardingStepBody()),
+                OnboardingActions(onStart: _start),
+              ],
+            ),
           ),
         ),
       ),

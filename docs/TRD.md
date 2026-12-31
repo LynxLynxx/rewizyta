@@ -285,6 +285,7 @@ self-hoster can build without any account:
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
+| `CallerCardRoleService` | Android's call-screening role (platform API, no key) | none (`NoopCallerCardRoleService`: the first run has no caller card step) | `…/android_caller_card_role_service.dart` |
 
 `AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
 also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
@@ -328,6 +329,14 @@ same before consent, with it and after a withdrawal.
 The user changes the answer with the switch on the Account screen
 (`/more/account`), which a build without a PostHog key does not show. Error
 reports have no switch.
+
+The user is asked once, on the first-run screen (`/onboarding`, the step before
+the client source), while the answer of the signed-in account on this phone is
+missing; skipping the first step opens the question too. The step's skip stores
+nothing, so the question shows again the next time the screen opens. A build
+without a PostHog key does not ask. An account restored on another phone is not
+asked by itself, since it has no first run; it is asked if the user opens the
+first run from the More tab, and the switch is its other way to agree.
 
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
@@ -1535,6 +1544,16 @@ that the portal shows a card on the technician's instruction.
   Android 11, to an app that declares it), and no call-log or phone-state
   permission. A call from a number in the phone's contacts is screened only
   while the app holds `READ_CONTACTS`.
+  - The first run's caller card step asks for both, and only on a tap, on
+    Android 11 or later. `CallerCardRole.kt` behind the channel
+    `org.rsapps.rewizyta/caller_card_role` (`access`, `request`,
+    `openSettings`; `AndroidCallerCardRoleService` in Dart) opens
+    `RoleManager.createRequestRoleIntent`; once the role is given the contacts
+    are asked through `ContactsService.requestPermission`. After two refusals
+    Android may open no dialog. For the role, the phone's default apps are then
+    the way; for the contacts, `onboardingCallerContacts`
+    (`requestPermissionAgain`) opens the app's own page in the settings. The
+    app cannot give the role back: the card is switched off in the default apps too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as
     its only argument, so it works with the app closed. It runs no `bootstrap`:
@@ -1644,8 +1663,8 @@ that the portal shows a card on the technician's instruction.
   - iOS runs nothing in the background.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
-  the first tap of "Wybierz z kontaktów", never at start; iOS hands them over
-  without a permission. The contact import reads the whole contact book on the
+  the first tap of `clientFormPickContact` or on the first run's caller card
+  step, never at start; iOS hands them over without a permission. The contact import reads the whole contact book on the
   phone and stores only the ticked contacts; for it iOS asks for permission
   too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
