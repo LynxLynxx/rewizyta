@@ -289,4 +289,85 @@ void main() {
       });
     }
   }
+
+  testWidgets('S366: a failure while the sheet is dragged down is a snackbar once it closes', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+
+    final drag = await tester.startGesture(tester.getCenter(find.text(title)));
+    await drag.moveBy(const Offset(0, 50));
+    await drag.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(find.byType(ChangePasswordSheetView), findsOneWidget);
+    outcome.complete((isChanged: false, error: unconfirmed));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 500));
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ChangePasswordSheetView), findsNothing);
+    expect(snackBar(message(tester, unconfirmed)), findsOneWidget);
+  });
+
+  testWidgets('S366: the failure snackbar leaves after 25 s and lets the next one in', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+    await swipe(tester);
+    await tester.pumpAndSettle();
+    outcome.complete((isChanged: false, error: unconfirmed));
+    await tester.pumpAndSettle();
+    final text = message(tester, unconfirmed);
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+        .showSnackBar(const SnackBar(content: Text('other')));
+
+    await tester.pump(const Duration(seconds: 24));
+    await tester.pumpAndSettle();
+    expect(snackBar(text), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(snackBar(text), findsNothing);
+    expect(snackBar('other'), findsOneWidget);
+  });
+
+  testWidgets('S366: a retry takes the earlier failure snackbar down', (tester) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+
+    final drag = await tester.startGesture(tester.getCenter(find.text(title)));
+    await drag.moveBy(const Offset(0, 50));
+    await drag.moveBy(const Offset(0, 50));
+    await tester.pump();
+    outcome.complete((isChanged: false, error: unconfirmed));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -100));
+    await drag.up();
+    await tester.pumpAndSettle();
+    final text = message(tester, unconfirmed);
+    expect(find.byType(ChangePasswordSheetView), findsOneWidget);
+    expect(snackBar(text), findsOneWidget);
+
+    await tester.tap(find.text(submit));
+    await tester.pumpAndSettle();
+
+    expect(snackBar(text), findsNothing);
+  });
+
+  testWidgets('a second tap that may not run leaves the snackbars alone', (tester) async {
+    await open(tester);
+    final tap = submitAction(tester)!;
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+        .showSnackBar(const SnackBar(content: Text('other')));
+    await tester.pumpAndSettle();
+    when(() => cubit.state).thenReturn(saving);
+
+    tap();
+    await tester.pumpAndSettle();
+
+    expect(snackBar('other'), findsOneWidget);
+  });
 }

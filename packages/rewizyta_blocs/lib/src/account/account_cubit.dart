@@ -10,10 +10,10 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
-/// Account screen: holds the account's e-mail, signs out, knows whether changes are still unsent, so the
-/// screen can warn first, changes the answer about analytics, and exports the
-/// account's data. The client card provides it too, to export one client. Not
-/// `final`: widget tests mock cubits.
+/// Account screen: holds the account's e-mail, signs out, knows whether changes
+/// are still unsent, so the screen can warn first, changes the answer about
+/// analytics, and exports the account's data. The client card provides it too,
+/// to export one client. Not `final`: widget tests mock cubits.
 class AccountCubit(
   final AuthService _authService,
   final SyncService _syncService,
