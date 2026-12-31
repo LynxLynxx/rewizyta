@@ -26,6 +26,8 @@ export 'src/connection/connection_state.dart';
 export 'src/contacts_import/contacts_import_cubit.dart';
 export 'src/contacts_import/contacts_import_signal.dart';
 export 'src/contacts_import/contacts_import_state.dart';
+export 'src/delete_account/delete_account_cubit.dart';
+export 'src/delete_account/delete_account_state.dart';
 export 'src/due/due_cubit.dart';
 export 'src/due/due_state.dart';
 export 'src/month/month_summary_cubit.dart';
