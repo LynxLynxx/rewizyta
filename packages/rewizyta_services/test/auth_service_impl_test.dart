@@ -654,6 +654,38 @@ void main() {
       });
     }
 
+    test('a sign-out queued behind a queued re-authentication still ends the session', () async {
+      var current = user as UserSession?;
+      final answer = Completer<void>();
+      when(() => api.currentSession).thenAnswer((_) => current);
+      when(api.signOut).thenAnswer((_) async => current = null);
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {
+        await answer.future;
+        current = user;
+      });
+      final release = Completer<void>();
+      final held = service.holdSession(() => release.future);
+      final reauthenticated = expectLater(
+        service.reauthenticate(password),
+        failsWith(AuthFailure.unknown),
+      );
+      final signedOut = service.signOut();
+
+      release.complete();
+      await held;
+      await signedOut;
+      answer.complete();
+      await reauthenticated;
+
+      expect(current, isNull);
+      expect(service.session, isNull);
+    });
+
     test('confirmSignUp and resetPassword wait too', () async {
       when(
         () => api.confirmSignUp(

@@ -169,7 +169,12 @@ void main() {
       await sync.sync();
       expect(sync.status.lastError, isNull);
       expect(await count('profiles'), 1);
-      final token = supabase.auth.currentSession!.accessToken;
+      final firstToken = supabase.auth.currentSession!.accessToken;
+      var token = firstToken;
+      final tokens = supabase.auth.onAuthStateChange.listen(
+        (state) => token = state.session?.accessToken ?? token,
+      );
+      addTearDown(tokens.cancel);
 
       // 1. A wrong password leaves the session and the account.
       await expectLater(
@@ -196,6 +201,9 @@ void main() {
       }
       expect(await syncState.read(SyncStateKey.userId), isNull);
       expect(await syncState.read(SyncStateKey.deletionSentFor), isNull);
+
+      // The deletion went out on a new sign-in.
+      expect(token, isNot(firstToken));
 
       // 3. The password is refused, and a repeat with the old token succeeds.
       await expectLater(

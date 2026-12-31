@@ -151,6 +151,8 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     while (_hold != null) {
       await _hold;
     }
+    // Again: a re-authentication queued behind the same hold has started by now.
+    if (_reauthenticating != null) _signedOutMeanwhile = true;
     await _api.signOut();
     // Not null: a sign-in while the server call waited has a session.
     _observer.session = _api.currentSession;

@@ -165,6 +165,9 @@ void main() {
     const refusedPassword = AuthFailedException(AuthFailure.invalidCredentials);
     const unconfirmed = TypeMatcher<DeletionUnconfirmedException>();
     late List<String> calls;
+
+    /// The marker removals and analytics restores made inside the hold.
+    late List<String> held;
     late UserSession? session;
     late AnalyticsConsent consent;
     late bool marker;
@@ -206,6 +209,7 @@ void main() {
 
     setUp(() {
       calls = [];
+      held = [];
       session = user;
       consent = AnalyticsConsent.granted;
       marker = false;
@@ -219,6 +223,7 @@ void main() {
       when(() => analytics.setGranted(granted: any(named: 'granted'))).thenAnswer((call) async {
         final granted = call.namedArguments[#granted] as bool;
         calls.add('analytics $granted');
+        if (granted && auth.isHeld) held.add('restore');
         consent = granted ? AnalyticsConsent.granted : AnalyticsConsent.refused;
       });
       when(sync.isDeletionSent).thenAnswer((_) async => marker);
@@ -229,6 +234,7 @@ void main() {
       });
       when(sync.forgetDeletion).thenAnswer((_) async {
         calls.add('forget');
+        if (auth.isHeld) held.add('forget');
         marker = false;
       });
       when(sync.wipeDeletedAccount).thenAnswer((_) async => record('wipe', held: false));
@@ -324,6 +330,15 @@ void main() {
         });
       }
     }
+
+    test('S315: an unexpected error from the sent request is unconfirmed', () async {
+      when(api.delete).thenAnswer((_) => Future.error(StateError('parse')));
+
+      await expectLater(delete(), throwsA(unconfirmed));
+
+      expect(marker, isTrue);
+      verifyNotWiped();
+    });
 
     group('S316: after an unconfirmed attempt', () {
       setUp(() async {
@@ -439,6 +454,7 @@ void main() {
 
           expect(marker, isFalse);
           expect(consent, before);
+          expect(held, ['forget', if (before == AnalyticsConsent.granted) 'restore']);
           verifyNotWiped();
         });
       }
