@@ -14,7 +14,8 @@ jaspr CLI 0.23.5 (from a temporary pub cache).
 
 ## The waitlist build is unchanged: pass
 
-The base commit `5f60766` (built in this worktree before any edit) and the
+The base commit `5f60766` (the #231 branch head, later squash-merged as
+`4feca01`; built in this worktree before any edit) and the
 branch were built with the same defines, and every HTML file was compared byte
 for byte.
 
