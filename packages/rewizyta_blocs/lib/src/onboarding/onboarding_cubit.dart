@@ -9,14 +9,15 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Pierwsze uruchomienie: the trades whose default services the catalogue
 /// gets. It only adds; removing belongs to Usługi i cykle. It also saves the
-/// business details, when the phone has a profile, redeems a promo code and
-/// asks for what the caller card needs.
+/// business details, when the phone has a profile, redeems a promo code, asks
+/// for what the caller card needs and whether usage statistics may be sent.
 class OnboardingCubit(
   final CatalogService _catalogService,
   final ProfileService _profileService,
   final AccountService _accountService,
   final CallerCardRoleService _callerCardRoleService,
   final ContactsService _contactsService,
+  final AnalyticsConsentService _consentService,
 ) extends Cubit<OnboardingState>
     with
         BlocErrorEmitterMixin<OnboardingState>,
@@ -29,14 +30,13 @@ class OnboardingCubit(
   (String, String, String) get _typedDetails => (state.businessName, state.ownerName, state.phone);
 
   /// Reads the trades the user already has, what the phone allows the caller
-  /// card and the profile, once. The access is in before loading ends, so the
-  /// number of steps stays.
+  /// card, the profile and whether analytics is unanswered, once. All of it is
+  /// in before loading ends, so the number of steps stays.
   Future<void> init() async {
     Set<TradeTemplate>? owned;
     Exception? tradesError;
     try {
-      final trades = await _catalogService.watchTrades().first;
-      owned = {for (final trade in trades) ?trade.template};
+      owned = await _readOwnedTrades();
     } on Exception catch (error) {
       tradesError = error;
     }
@@ -50,6 +50,7 @@ class OnboardingCubit(
           pickedTrades: const {},
           tradesFailed: true,
           callerCardAccess: access,
+          asksAnalytics: _isUnanswered,
         ),
       );
       emitError(LocalizedException.create(tradesError));
@@ -74,9 +75,17 @@ class OnboardingCubit(
         ownerName: profile?.ownerName ?? '',
         phone: phone == null ? '' : formatPhone(phone),
         callerCardAccess: access,
+        asksAnalytics: _isUnanswered,
       ),
     );
     _savedDetails = _typedDetails;
+  }
+
+  bool get _isUnanswered => _consentService.consent == AnalyticsConsent.undecided;
+
+  Future<Set<TradeTemplate>> _readOwnedTrades() async {
+    final trades = await _catalogService.watchTrades().first;
+    return {for (final trade in trades) ?trade.template};
   }
 
   void update({String? businessName, String? ownerName, String? phone, String? promoCode}) {
@@ -125,11 +134,46 @@ class OnboardingCubit(
     );
   }
 
-  /// `CatalogService.ensureDefaults()`, then [OnboardingSignal.finished].
-  /// [state] stays saving after success: the page is leaving.
+  /// `CatalogService.ensureDefaults()`, then the question about analytics or,
+  /// when it is not asked, [OnboardingSignal.finished]. [state] stays saving
+  /// after that signal: the page is leaving.
   Future<void> skip() async {
     if (state.isSaving) return;
-    if (await _save(_catalogService.ensureDefaults)) emitSignal(OnboardingSignal.finished);
+    if (!await _save(_catalogService.ensureDefaults)) return;
+    if (!state.asksAnalytics) {
+      emitSignal(OnboardingSignal.finished);
+      return;
+    }
+    // Back returns to the profile, which shows what was just stored as owned.
+    // A failed read must not keep the user from the question.
+    Set<TradeTemplate>? owned;
+    try {
+      owned = await _readOwnedTrades();
+    } on Exception catch (error) {
+      if (isClosed) return;
+      emitError(LocalizedException.create(error));
+    }
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        isSaving: false,
+        ownedTrades: owned,
+        tradesFailed: owned == null ? null : false,
+        step: OnboardingStep.analytics,
+        askedAfterSkip: true,
+      ),
+    );
+  }
+
+  /// Stores the answer, then leaves the question. Ignored while a call runs.
+  Future<void> answerAnalytics({required bool granted}) async {
+    if (state.step != OnboardingStep.analytics || state.isSaving) return;
+    if (!await _save(() => _consentService.setGranted(granted: granted))) return;
+    if (state.askedAfterSkip) {
+      emitSignal(OnboardingSignal.finished);
+      return;
+    }
+    emit(state.copyWith(isSaving: false, step: _stepBy(1)));
   }
 
   void selectSource(OnboardingSource source) => emit(state.copyWith(source: source));
@@ -202,11 +246,28 @@ class OnboardingCubit(
     );
   }
 
-  /// Leaves the step as it is. Ignored while a call runs.
-  void next() => _move(1);
+  /// Leaves the step as it is; after a skip, the question leaves the screen.
+  /// Ignored while a call runs.
+  void next() {
+    if (state.askedAfterSkip) {
+      if (state.isSaving) return;
+      // Saving, so that a second tap does not finish twice.
+      emit(state.copyWith(isSaving: true));
+      emitSignal(OnboardingSignal.finished);
+      return;
+    }
+    _move(1);
+  }
 
   /// Ignored while a call runs.
-  void back() => _move(-1);
+  void back() {
+    if (state.askedAfterSkip) {
+      if (state.isSaving) return;
+      emit(state.copyWith(step: OnboardingStep.profile, askedAfterSkip: false));
+      return;
+    }
+    _move(-1);
+  }
 
   void _move(int offset) {
     if (state.isSaving) return;
