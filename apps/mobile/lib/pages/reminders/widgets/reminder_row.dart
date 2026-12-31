@@ -19,7 +19,7 @@ class const ReminderRow({
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: AppSpacing.xs,
           children: [
-            Text('${formatWeekday(l10n, item.day)} ${formatDayMonth(item.day)}'),
+            Text(l10n.weekdayDate(formatWeekday(l10n, item.day), formatDayMonth(item.day))),
             if (item.status case final status?) SmsStatusTag(status: status),
             if (item.problem case final problem?)
               Text(

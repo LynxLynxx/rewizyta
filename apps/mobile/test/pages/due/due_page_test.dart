@@ -190,6 +190,23 @@ void main() {
 
       expect(find.text(subtitle), findsOneWidget, reason: '$autoReminders');
     }
+
+    for (final (autoReminders, subtitle) in [
+      (AutoReminders.on, '2 klientów do obsłużenia · SMS-y idą same'),
+      (AutoReminders.off, '2 klientów do obsłużenia · SMS-y wyłączone'),
+    ]) {
+      states.add(
+        DueState(
+          status: ListStatus.ready,
+          overdue: const [jan],
+          upcoming: const [anna],
+          autoReminders: autoReminders,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(subtitle), findsOneWidget, reason: '$autoReminders');
+    }
   });
 
   testWidgets('S168: a row shows the SMS status only without a booking', (tester) async {

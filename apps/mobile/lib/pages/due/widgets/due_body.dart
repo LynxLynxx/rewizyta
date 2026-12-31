@@ -45,7 +45,7 @@ class const _DueGroups({
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final count = l10n.dueCount(overdue.length + upcoming.length);
+    final count = overdue.length + upcoming.length;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -53,9 +53,9 @@ class const _DueGroups({
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             child: Text(
               switch (autoReminders) {
-                AutoReminders.on => '$count · ${l10n.dueRemindersOn}',
-                AutoReminders.off => '$count · ${l10n.dueRemindersOff}',
-                AutoReminders.unknown => count,
+                AutoReminders.on => l10n.dueRemindersOn(count),
+                AutoReminders.off => l10n.dueRemindersOff(count),
+                AutoReminders.unknown => l10n.dueCount(count),
               },
               style: context.textTheme.bodyMedium?.copyWith(
                 color: context.colorScheme.onSurfaceVariant,
@@ -65,7 +65,7 @@ class const _DueGroups({
         ),
         for (final (label, color, items, none, noneBackground, noneForeground) in [
           (
-            l10n.dueOverdueSection,
+            l10n.dueOverdueSection(overdue.length),
             context.appColors.overdueForeground,
             overdue,
             l10n.dueNoneOverdue,
@@ -73,7 +73,7 @@ class const _DueGroups({
             context.appColors.doneForeground,
           ),
           (
-            l10n.dueUpcomingSection,
+            l10n.dueUpcomingSection(upcoming.length),
             context.appColors.accentText,
             upcoming,
             l10n.dueNoneUpcoming,
@@ -83,7 +83,7 @@ class const _DueGroups({
         ]) ...[
           SliverToBoxAdapter(
             child: SectionLabel(
-              text: '$label · ${items.length}',
+              text: label,
               color: color,
               padding: _sectionPadding,
             ),

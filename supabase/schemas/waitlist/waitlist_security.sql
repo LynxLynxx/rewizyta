@@ -20,6 +20,13 @@ alter table public.waitlist_opt_outs enable row level security;
 alter table public.waitlist_opt_outs force row level security;
 revoke all on table public.waitlist_opt_outs from anon, authenticated;
 
+-- Only the owner writes the launch date, so the service role loses its default
+-- grants too and gets read back.
+alter table public.waitlist_launch enable row level security;
+alter table public.waitlist_launch force row level security;
+revoke all on table public.waitlist_launch from anon, authenticated, service_role;
+grant select on table public.waitlist_launch to service_role;
+
 -- Postgres grants EXECUTE to PUBLIC by default and Supabase adds anon and
 -- authenticated, so take all three away and give it to the service role.
 revoke all on function public.waitlist_random_token() from public, anon, authenticated;
