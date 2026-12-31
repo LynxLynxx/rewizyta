@@ -6,6 +6,7 @@ export interface DeleteDeps {
   /** The account's address when this call deleted it, otherwise null. */
   deleteAccount: (userId: string, reason: string | null) => Promise<Answer<string>>;
   sendConfirmation: ((email: string) => Promise<void>) | null;
+  deleteAnalytics: ((userId: string) => Promise<void>) | null;
   /** Work that goes on after the answer: EdgeRuntime.waitUntil. */
   background: (work: Promise<void>) => void;
   now?: () => Date;
@@ -34,7 +35,10 @@ export const deletionReasons: readonly string[] = [
  * minutes, and optionally `{"reason": "<one of deletionReasons>"}` (docs/TRD.md,
  * "Account export and deletion"). Deletes the account, the auth user included,
  * in the one transaction of `delete_account` (supabase/schemas/account/),
- * then mails the confirmation in the background (mail.ts), one try.
+ * then, in the background and independently of each other, mails the
+ * confirmation (mail.ts) and deletes the account's analytics (posthog.ts), one
+ * try each. The mail needs an address from the deletion; the analytics delete
+ * runs after every successful call, so a repeated call tries it again.
  * Answers `{status: 'deleted'}` only after it commits. It is safe to repeat,
  * so after a failure or a lost answer the app calls again.
  */
@@ -50,6 +54,18 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
     const failed = () => log('delete-account: confirmation mail not sent');
     try {
       deps.background((async () => await send(email))().catch(failed));
+    } catch {
+      failed();
+    }
+  };
+
+  // Like [confirm]; the line names the account, so the operator can repeat it by hand.
+  const eraseAnalytics = (userId: string) => {
+    const erase = deps.deleteAnalytics;
+    if (erase === null) return;
+    const failed = () => log(`delete-account: PostHog did not delete ${userId}`);
+    try {
+      deps.background((async () => await erase(userId))().catch(failed));
     } catch {
       failed();
     }
@@ -71,6 +87,7 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
       const { data: email, error } = await deps.deleteAccount(user.id, reason);
       if (error) throw new Error(`delete_account: ${error.message}`);
       if (typeof email === 'string' && email !== '') confirm(email);
+      eraseAnalytics(user.id);
 
       return json({ status: 'deleted' }, 200);
     } catch (error) {

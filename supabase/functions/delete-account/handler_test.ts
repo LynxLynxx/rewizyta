@@ -21,6 +21,7 @@ function setUp(
     claims?: Answer<never>;
     deletion?: Answer<string>;
     send?: DeleteDeps['sendConfirmation'];
+    erase?: DeleteDeps['deleteAnalytics'];
     background?: DeleteDeps['background'];
   } = {},
 ) {
@@ -42,6 +43,7 @@ function setUp(
       calls.push(`mail ${email}`);
       return Promise.resolve();
     },
+    deleteAnalytics: answers.erase ?? null,
     background: answers.background ?? ((promise) => void work.push(promise)),
     now: () => now,
     log: (line) => logs.push(line),
@@ -263,4 +265,113 @@ Deno.test('a missing or malformed amr fails closed', () => {
   ) {
     assertEquals(isRecentPasswordSignIn(claims, now), false, JSON.stringify(claims));
   }
+});
+
+/** Records the ids it is asked to delete. */
+function fakeEraser(result: () => Promise<void> = () => Promise.resolve()) {
+  const ids: string[] = [];
+  const erase = (id: string) => {
+    ids.push(id);
+    return result();
+  };
+  return { ids, erase };
+}
+
+const notErased = `delete-account: PostHog did not delete ${userId}`;
+
+Deno.test('every successful deletion deletes the analytics once, with or without an address', async () => {
+  for (const data of [address, null, '']) {
+    const { ids, erase } = fakeEraser();
+    const { handler, work, logs } = setUp({ deletion: { data, error: null }, erase });
+
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    await Promise.all(work);
+    assertEquals(ids, [userId]);
+    assertEquals(logs, []);
+  }
+});
+
+Deno.test('the answer does not wait for an analytics delete that never ends', async () => {
+  const { handler, work } = setUp({ erase: () => new Promise(() => {}) });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(work.length, 1);
+});
+
+Deno.test('a failed analytics delete is one log line with the id, and the mail still goes out', async () => {
+  const error = new Error('posthog down');
+  const failures = [
+    () => Promise.reject(error),
+    () => {
+      throw error;
+    },
+  ];
+
+  for (const failure of failures) {
+    const { handler, calls, work, logs } = setUp({ deletion: deleted, erase: failure });
+
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    await Promise.all(work);
+    assertEquals(calls, [`${userId} null`, `mail ${address}`]);
+    assertEquals(logs, [notErased]);
+  }
+});
+
+Deno.test('a failed mail does not stop the analytics delete', async () => {
+  const sends: NonNullable<DeleteDeps['sendConfirmation']>[] = [
+    () => Promise.reject(new Error('mail down')),
+    () => {
+      throw new Error('mail down');
+    },
+  ];
+
+  for (const send of sends) {
+    const { ids, erase } = fakeEraser();
+    const { handler, work, logs } = setUp({ deletion: deleted, send, erase });
+
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    await Promise.all(work);
+    assertEquals(ids, [userId]);
+    assertEquals(logs, [notSent]);
+  }
+});
+
+Deno.test('background work refused for the mail is still asked for the analytics delete', async () => {
+  const work: Promise<void>[] = [];
+  let asked = 0;
+  const { ids, erase } = fakeEraser();
+  const { handler, logs } = setUp({
+    deletion: deleted,
+    erase,
+    background: (promise) => {
+      if (++asked === 1) throw new Error('refused');
+      work.push(promise);
+    },
+  });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  await Promise.all(work);
+  assertEquals(ids, [userId]);
+  assertEquals(work.length, 1);
+  assertEquals(logs, [notSent]);
+});
+
+Deno.test('a failed deletion, a 401 and a 403 keep the analytics', async () => {
+  const { ids, erase } = fakeEraser();
+  const failed = setUp({ deletion: { data: null, error: { message: 'deadlock detected' } }, erase });
+  const refused = setUp({ erase });
+
+  assertEquals((await failed.handler(post(url, 'fresh'))).status, 500);
+  assertEquals((await refused.handler(post(url, 'forged'))).status, 401);
+  assertEquals((await refused.handler(post(url, 'stale'))).status, 403);
+
+  assertEquals(ids, []);
+});
+
+Deno.test('without PostHog set up the account is deleted and nothing is started', async () => {
+  const { handler, work, logs } = setUp({ erase: null });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(work, []);
+  assertEquals(logs, []);
 });
