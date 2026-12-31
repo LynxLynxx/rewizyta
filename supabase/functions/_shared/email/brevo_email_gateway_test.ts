@@ -25,7 +25,7 @@ emailGatewayContract('BrevoEmailGateway', () => {
       text: payload.textContent,
       html: payload.htmlContent,
       replyTo: payload.replyTo,
-      headers: payload.headers,
+      headers: payload.headers ?? {},
     });
     return brevo.fetchFn(input, init);
   });
@@ -49,6 +49,13 @@ Deno.test('BrevoEmailGateway posts JSON to the transactional endpoint with the a
   assertEquals(request.method, 'POST');
   assertEquals(request.headers.get('api-key'), 'secret-key');
   assertEquals(request.headers.get('content-type'), 'application/json');
+});
+
+Deno.test('BrevoEmailGateway sends no headers field for a mail without an unsubscribe URL', async () => {
+  const brevo = fakeBrevo();
+  await new BrevoEmailGateway('k', brevo.fetchFn).send(message);
+
+  assertEquals('headers' in await brevo.requests[0].json(), false);
 });
 
 Deno.test('BrevoEmailGateway: a 400 is a permanent failure', async () => {

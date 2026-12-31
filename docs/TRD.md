@@ -325,6 +325,10 @@ locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
 or stop them. Error reports therefore do not depend on the answer: they are the
 same before consent, with it and after a withdrawal.
 
+The user changes the answer with the switch on the Account screen
+(`/more/account`), which a build without a PostHog key does not show. Error
+reports have no switch.
+
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
 counts as none, and the wipe of the account's data removes it. A withdrawal
@@ -546,7 +550,13 @@ whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
 pg_net's answers and fails, with the reason in `cron.job_run_details`, when
 `send-due-reminders` gave no answer in the last 5 hours or an account failed, or
 nothing answered for sending in 15 minutes or the run stopped early. It looks at that
-moment only, and nobody is mailed. A reminder that expires because its account
+moment only. At 08:47 UTC `.github/workflows/check-reminder-night.yml` reads the
+stored result of that run on staging and production
+(`tool/check_reminder_night.sh`, which calls `reminder_jobs_status()` with the
+publishable key). Its run fails when the check failed, did not run or has not
+finished, or when the project does not answer, and GitHub mails whoever created
+the workflow, or last changed its cron line or switched it on again, if mail for
+failed runs is on in their notification settings. A reminder that expires because its account
 has no valid period, or has used up its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
@@ -726,6 +736,21 @@ subject and body; Auth → Providers → Email: confirm e-mail on, secure passwo
 change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
 length 8, no extra character rules), because `config.toml` is not pushed to
 hosted projects.
+
+**Changing the password in the app.** `AuthService.changePassword` checks the
+length of the new password, signs in with the current one (a wrong one is
+refused and the session stays), checks that the session is still the same
+user's, then calls `updateUser`. After a sign-out while that sign-in waits (up
+to its 20 s timeout), the session it saved is ended and nothing is changed; a
+new sign-in waits for it first. The sign-in also gives the session from the
+last 24 hours that secure password change asks for. For the rest of the app
+the session does not change. A new password equal to the current one counts as
+saved. A timeout, no response, a 5xx or an answer without a user on
+`updateUser` is `passwordUnconfirmed`: the password may or may not be saved,
+and the user is told to try again. The server ends the account's other
+sessions (seen on the local stack, S312): a phone signed in before the change
+has its next refresh refused (`refresh_token_not_found`) and returns to the
+sign-in screen. The phone that changed the password keeps its session.
 
 We keep the mailing list ourselves so no vendor owns it:
 
@@ -959,8 +984,20 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
 
-   None of this is built yet. The e-mail needs the address captured before
-   the delete, a sender of its own and Polish copy.
+   The PostHog delete is not built yet. The e-mail is
+   (`delete-account/mail.ts`):
+   - `delete_account` returns the address only to the call that deleted the
+     account, so a repeated call mails nothing.
+   - The function sends it through the e-mail adapter after the commit, in the
+     background (`EdgeRuntime.waitUntil`), so the answer does not wait.
+   - The sender is `ACCOUNT_FROM_EMAIL` with the name `Rewizyta`; replies go to
+     `ACCOUNT_REPLY_TO` when set. Without a sender or a working
+     `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
+     the deletion works as before.
+   - One try, no queue. A failure is logged without the address or the
+     provider's text.
+   - A deletion the operator runs by hand sends none; the runbook ends with a
+     written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
    user by id and by address. The owner decided on 2026-12-03 to purge it.
    - The user's own events (sign-up, login, token refresh and revoke, password
@@ -1036,7 +1073,7 @@ why the mailing list lives in our own table.
 
 | Channel | Adapter and switch | Start (free or near-free) | At volume | Migration cost |
 |---|---|---|---|---|
-| E-mail (auth mail + waitlist) | `functions/_shared/email/EmailGateway`, `EMAIL_PROVIDER=brevo\|scaleway\|console`; Supabase Auth custom SMTP settings | **Brevo** free plan, 300 mails/day, EU (Paris), SMTP + API, covers auth mail and the waitlist for the first thousands of sign-ups | **Scaleway Transactional Email** (Paris): 300/month included, then about €0.25 per 1,000; or Brevo paid | one class (~60 lines) + two env vars; auth SMTP host/user/password in the Supabase dashboard |
+| E-mail (auth mail, waitlist, deletion confirmation) | `functions/_shared/email/EmailGateway`, `EMAIL_PROVIDER=brevo\|scaleway\|console`; Supabase Auth custom SMTP settings | **Brevo** free plan, 300 mails/day, EU (Paris), SMTP + API, covers auth mail and the waitlist for the first thousands of sign-ups | **Scaleway Transactional Email** (Paris): 300/month included, then about €0.25 per 1,000; or Brevo paid | one class (~60 lines) + two env vars; auth SMTP host/user/password in the Supabase dashboard |
 | SMS (reminders) | `functions/_shared/sms/SmsGateway`, `SMS_PROVIDER=smsapi\|serwersms\|console` | **SMSAPI** (Poland) pay-as-you-go, no subscription; "Eco" messages without a sender name for testing, "Pro" with the registered `KOMINIARZ` sender. New accounts get a few test messages free; there is no real free tier for SMS anywhere (rates in `docs/private/BUSINESS.md`) | **SerwerSMS** or **SMSPLANET** volume tiers – prices are close, so the deciding factor is the sender-name paperwork already done; migrate only if the difference pays for re-registering the sender | one class + `SMS_PROVIDER`; the delivery webhook is per vendor, so a second `sms-webhook-<vendor>` route |
 | Push | app: `PushNotificationsService`; server: `functions/_shared/push/PushSender`, `PUSH_PROVIDER=fcm\|ntfy\|console` | **FCM**: free, unlimited, the only reliable path on stock Android | stays free; self-hosters can run **ntfy** (free, EU-hostable) via UnifiedPush | one class each side |
 | Backend | – | Supabase free (EU) for staging and, until there are paying users, production; kept awake by the keepalive job | Pro $25/month, or self-hosted on a Hetzner VPS (~€5/month) | none: same migrations and functions |
@@ -1103,9 +1140,22 @@ linear history, no force-push. Every merge is deployable and lands on staging by
 itself. A release starts by hand from `main`: backend, website, app. The app is released
 through Codemagic and fastlane (Android first, see "Releasing the app");
 `check-android-release.yml` only builds the release bundle on pull requests, with
-a throwaway key and no secrets. There is no `develop` branch and no release
+a throwaway key and no secrets, and checks that the licence list of the native
+Android libraries, `apps/mobile/licenses/android.txt`, is current. There is no `develop` branch and no release
 branch: one person does not need a release train, and the app-store review is
 already a gate. A hotfix is a normal PR plus a new release.
+
+**The licence list of the native libraries** is generated by the Gradle task
+`androidLicenses` from the release classpath and each library's POM. The texts
+are in `apps/mobile/licenses/android/`: `Apache-2.0.txt`, and one file per
+library (`<group>.<artifact>.txt` or `<group>.txt`) for any other licence. The
+task fails and names the file to add when a text is missing. After a plugin or
+library change, run it and commit the result:
+
+```bash
+(cd apps/mobile && flutter build apk --config-only)
+(cd apps/mobile/android && ./gradlew -q :app:androidLicenses)
+```
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -1116,7 +1166,7 @@ reaches `main`, and so never reaches `supabase db push`.
 its target, never at repository level, so staging and production can never be
 mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD` (the ref is kept as a secret
-so the hosted project never appears in the public repo); the keepalive job reads
+so the hosted project never appears in the public repo); the keepalive and `check-reminder-night` jobs read
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
 unprotected `production-keepalive` environment (a scheduled run from `main`
 meets the `production` branch rule but can't pass its reviewer; both values ship in the
