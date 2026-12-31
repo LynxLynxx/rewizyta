@@ -1463,9 +1463,8 @@ that the portal shows a card on the technician's instruction.
   (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
-  the first tap of "Wybierz z kontaktów" or on the first run's caller card
-  step, never at start; iOS hands them over
-  without a permission. The contact import reads the whole contact book on the
+  the first tap of `clientFormPickContact` or on the first run's caller card
+  step, never at start; iOS hands them over without a permission. The contact import reads the whole contact book on the
   phone and stores only the ticked contacts; for it iOS asks for permission
   too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
