@@ -214,7 +214,8 @@ The gateway also passes the legacy anon and service-role JWTs and a bare
 
 ## Sending the launch mail
 
-Once the app can be downloaded, run this once a day until it answers
+Set the launch date first (see "The launch date" below). Once the app can be
+downloaded, run this once a day until it answers
 `"done": true`:
 
 ```bash
@@ -262,12 +263,19 @@ address as mailed.
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
 
+An address confirmed after the last run gets its mail only from another run, so
+call the function again a few weeks later.
+
 ## The launch date
 
 The privacy notice promises that the waitlist is deleted 12 months after the
-launch. On the day the app is launched, set that date (a date in Europe/Warsaw),
-once on each project, as its `postgres` (`supabase login` first); the same
-command corrects a wrong date:
+launch, and from the launch day on the list takes nobody new: `waitlist_signup()`
+answers `closed` and writes nothing, while confirming, unsubscribing, the launch
+mail and the promo codes work as before. Set that date (a date in Europe/Warsaw)
+once the launch page is live and before the first launch mail, once on each
+project, as its `postgres` (`supabase login` first). A date in the future closes
+the sign-up on that day by itself. The same command corrects a wrong date, and
+moving a date to the future opens the sign-up again:
 
 ```bash
 supabase db query --linked --project-ref <ref> \
@@ -276,11 +284,12 @@ supabase db query --linked --project-ref <ref> \
 ```
 
 Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
-is set, only unsubscribed rows are purged. From the day 12 months after it, the
-nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
-codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
-had unsubscribed stay as hashes. A deleted row does not come back, so read the
-date before you run the command. A date before 2027 is refused.
+is set, the sign-up stays open and only unsubscribed rows are purged. From the
+day 12 months after it, the nightly `waitlist_purge()` deletes every
+`waitlist_signups` row, unused promo codes included (`redeem_promo()` then
+answers `unknown_code`); the addresses that had unsubscribed stay as hashes. A
+deleted row does not come back, so read the date before you run the command. A
+date before 2027 is refused.
 
 ## Self-hosting (Docker Compose on Hetzner)
 

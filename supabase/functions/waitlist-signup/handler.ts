@@ -99,6 +99,7 @@ export function createSignupHandler(deps: SignupDeps): (request: Request) => Pro
       if (!allowed) return json({ error: 'rate_limited' }, 429, { ...cors, 'retry-after': '600' });
 
       const result = await store.signup({ email, trade: trade as Trade | null, source, answers, phone, consent });
+      if (result === null) return json({ error: 'signup_closed' }, 410, cors);
       const mail: MailOutcome = result.mail === null
         ? 'throttled'
         : (await sendMail(deps, email, result, log))

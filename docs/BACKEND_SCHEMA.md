@@ -582,7 +582,7 @@ executable by `service_role` alone:
 
 | Function | Does |
 |---|---|
-| `waitlist_signup(email, trade, source, answers, phone, consent)` | Inserts or finds the address and says which mail to send: `confirm` (new, pending or re-subscribing), `code` (already confirmed) or none (throttled). Anyone can type any address, so a repeat changes none of the stored data (answers, phone, consent, trade, source); it only issues a confirmation link when needed. A re-subscription stays opted out until that link is used; an address in `waitlist_opt_outs` comes back as a new row that is already unsubscribed (`status = resubscribed`). The phone is stored only with consent. The last three arguments default to null/false, so the three-argument call still works. |
+| `waitlist_signup(email, trade, source, answers, phone, consent)` | From the day in `waitlist_launch` on (today being the date in Europe/Warsaw) it returns `status = closed` with the other four fields null and writes nothing, the same for every address. Before that it inserts or finds the address and says which mail to send: `confirm` (new, pending or re-subscribing), `code` (already confirmed) or none (throttled). Anyone can type any address, so a repeat changes none of the stored data (answers, phone, consent, trade, source); it only issues a confirmation link when needed. A re-subscription stays opted out until that link is used; an address in `waitlist_opt_outs` comes back as a new row that is already unsubscribed (`status = resubscribed`). The phone is stored only with consent. The last three arguments default to null/false, so the three-argument call still works. |
 | `waitlist_confirm(token)` | Sets `confirmed_at`, clears the token and any opt-out (a token on an unsubscribed row came from a re-subscription), including the address's `waitlist_opt_outs` hash; false for a used or unknown token. |
 | `waitlist_unsubscribe(token)` | Sets `unsubscribed_at` (idempotent), clears any pending confirm token and the phone number (its consent is withdrawn). |
 | `waitlist_claim_launch_mail()` | Takes the next confirmed, subscribed address that has not had the launch mail (oldest `created_at`, then `id`), stamps `last_mailed_at` and returns `id`, `email`, `promo_code`, `unsubscribe_token`; no row when none is left. At most one row per call, and two runs at the same time never get the same address (`for update skip locked`). |
@@ -614,7 +614,10 @@ export.
 | `launched_on` | `date` not null | The day the app was launched, in Europe/Warsaw. A check refuses a date before 2027-01-01, because a mistyped year would delete the whole list the next night. |
 
 No row means not launched yet; no migration inserts one. The owner sets it by
-hand on each project (`supabase/README.md`, "The launch date"). RLS enabled and
+hand on each project (`supabase/README.md`, "The launch date"). From that day on
+`waitlist_signup()` answers `closed` and writes nothing; confirming,
+unsubscribing, the launch mail and `redeem_promo()` do not look at it. A date
+moved to the future opens the sign-up again. RLS enabled and
 forced with no policy, every grant to `anon` and `authenticated` revoked, and
 `service_role` may only read it.
 

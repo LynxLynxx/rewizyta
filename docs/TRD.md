@@ -784,7 +784,11 @@ We keep the mailing list ourselves so no vendor owns it:
    code right away so the visitor has a reason to keep it. An address that is
    already on the list never gets its code in the response, only by mail, so
    typing someone else's address reveals nothing but the fact that it is
-   known.
+   known. From the launch day on (the date in `waitlist_launch`, in
+   Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
+   writes nothing, and the function answers 410 `{"error": "signup_closed"}`
+   with no mail; the decoy field, the input checks and both rate limits still
+   answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
    `confirmed_at`. Only confirmed rows ever receive a second mail (GDPR

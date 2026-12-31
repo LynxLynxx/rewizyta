@@ -66,6 +66,9 @@ $$;
 --           confirmed     known and confirmed
 --           resubscribed  had unsubscribed (its row may be purged since);
 --                         needs a fresh confirmation
+--           closed        the sign-up closed: the date in waitlist_launch has
+--                         come. The same for every address; nothing is
+--                         written and the other four are null
 --   mail    confirm       send the double-opt-in mail (confirm_token is set)
 --           code          send a reminder with the promo code
 --           null          throttled: a mail went out less than 15 minutes ago
@@ -100,13 +103,29 @@ as $$
 declare
   v_email constant text := lower(trim(p_email));
   v_consented_at constant timestamptz := case when p_consent then now() end;
-  v_opted_out constant boolean := exists (
-    select 1 from public.waitlist_opt_outs where email_hash = public.waitlist_email_hash(v_email)
-  );
+  v_opted_out boolean;
   v_row public.waitlist_signups;
   v_status text;
   v_mail text;
 begin
+  -- Today is the date in Europe/Warsaw, as in waitlist_purge().
+  if exists (
+    select 1 from public.waitlist_launch
+    where (now() at time zone 'Europe/Warsaw')::date >= launched_on
+  ) then
+    return jsonb_build_object(
+      'status', 'closed',
+      'mail', null,
+      'promo_code', null,
+      'confirm_token', null,
+      'unsubscribe_token', null
+    );
+  end if;
+
+  v_opted_out := exists (
+    select 1 from public.waitlist_opt_outs where email_hash = public.waitlist_email_hash(v_email)
+  );
+
   for attempt in 1..5 loop
     begin
       insert into public.waitlist_signups (
