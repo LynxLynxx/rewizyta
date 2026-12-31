@@ -9,11 +9,14 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Pierwsze uruchomienie: the trades whose default services the catalogue
 /// gets. It only adds; removing belongs to Usługi i cykle. It also saves the
-/// business details, when the phone has a profile, and redeems a promo code.
+/// business details, when the phone has a profile, redeems a promo code and
+/// asks for what the caller card needs.
 class OnboardingCubit(
   final CatalogService _catalogService,
   final ProfileService _profileService,
   final AccountService _accountService,
+  final CallerCardRoleService _callerCardRoleService,
+  final ContactsService _contactsService,
 ) extends Cubit<OnboardingState>
     with
         BlocErrorEmitterMixin<OnboardingState>,
@@ -25,19 +28,33 @@ class OnboardingCubit(
 
   (String, String, String) get _typedDetails => (state.businessName, state.ownerName, state.phone);
 
-  /// Reads the trades the user already has and the profile, once.
+  /// Reads the trades the user already has, what the phone allows the caller
+  /// card and the profile, once. The access is in before loading ends, so the
+  /// number of steps stays.
   Future<void> init() async {
-    final Set<TradeTemplate> owned;
+    Set<TradeTemplate>? owned;
+    Exception? tradesError;
     try {
       final trades = await _catalogService.watchTrades().first;
       owned = {for (final trade in trades) ?trade.template};
     } on Exception catch (error) {
-      if (isClosed) return;
-      emit(state.copyWith(isLoading: false, pickedTrades: const {}, tradesFailed: true));
-      emitError(LocalizedException.create(error));
-      return;
+      tradesError = error;
     }
     if (isClosed) return;
+    final access = await _callerCardRoleService.access();
+    if (isClosed) return;
+    if (tradesError != null) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          pickedTrades: const {},
+          tradesFailed: true,
+          callerCardAccess: access,
+        ),
+      );
+      emitError(LocalizedException.create(tradesError));
+      return;
+    }
     Profile? profile;
     try {
       profile = await _profileService.watch().first;
@@ -56,6 +73,7 @@ class OnboardingCubit(
         businessName: profile?.businessName ?? '',
         ownerName: profile?.ownerName ?? '',
         phone: phone == null ? '' : formatPhone(phone),
+        callerCardAccess: access,
       ),
     );
     _savedDetails = _typedDetails;
@@ -126,6 +144,52 @@ class OnboardingCubit(
     });
     if (!redeemed) return;
     emit(state.copyWith(isSaving: false, promo: PromoRedeemed(paidUntil)));
+  }
+
+  /// Asks for the call-screening role and, once it is given, for the contacts.
+  /// Ignored while a call or a dialog is open.
+  Future<void> requestCallerCard() async {
+    if (state.isSaving) return;
+    emit(state.copyWith(isSaving: true));
+    CallerCardAccess? access;
+    try {
+      access = await _callerCardRoleService.request();
+      if (isClosed) return;
+      if (access == CallerCardAccess.withoutContacts) {
+        await _contactsService.requestPermission();
+        if (isClosed) return;
+        final after = await _callerCardRoleService.access();
+        if (after != CallerCardAccess.unsupported) access = after;
+      }
+    } on Exception catch (error) {
+      if (isClosed) return;
+      emitError(LocalizedException.create(error));
+    }
+    if (isClosed) return;
+    emit(_withCallerCard(access, isRequest: true).copyWith(isSaving: false));
+  }
+
+  /// Reads the access again, after the phone's settings. Ignored while a dialog
+  /// is open, which resumes the app as it closes, and on a phone without the step.
+  Future<void> refreshCallerCard() async {
+    if (state.isSaving || state.callerCardAccess == CallerCardAccess.unsupported) return;
+    final access = await _callerCardRoleService.access();
+    if (isClosed || state.isSaving) return;
+    emit(_withCallerCard(access));
+  }
+
+  Future<void> openCallerCardSettings() => _callerCardRoleService.openSettings();
+
+  /// [state] after reading [read]. `unsupported` after loading is a failed read:
+  /// the access stays, so the current step is never dropped. A request that
+  /// leaves the role missing is a refusal.
+  OnboardingState _withCallerCard(CallerCardAccess? read, {bool isRequest = false}) {
+    if (read == null) return state;
+    final access = read == CallerCardAccess.unsupported ? state.callerCardAccess : read;
+    return state.copyWith(
+      callerCardAccess: access,
+      callerCardRefused: isRequest && access == CallerCardAccess.off ? true : null,
+    );
   }
 
   /// Leaves the step as it is. Ignored while a call runs.

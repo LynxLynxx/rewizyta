@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:rewizyta/app/config/app_config.dart';
+import 'package:rewizyta/app/integrations/android_caller_card_role_service.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
@@ -132,7 +133,8 @@ final class Dependencies._() extends DependencyProvider {
   /// itself, and it reports skipped rows through ReportingService (tier 6).
   void _registerSyncManagers() {}
 
-  /// Tier 6 - analytics, crash reporting, push, contacts, geocoding. Vendor
+  /// Tier 6 - analytics, crash reporting, push, contacts, geocoding, the
+  /// call-screening role. Vendor
   /// adapters are chosen here and nowhere else; an empty key in AppConfig
   /// means the no-op. Contacts and the platform geocoder need no key, so their
   /// plugins are always on.
@@ -157,6 +159,11 @@ final class Dependencies._() extends DependencyProvider {
     registerLazySingleton<PushNotificationsService>(NoopPushNotificationsService.new);
     registerLazySingleton<ContactsService>(FlutterContactsService.new);
     registerLazySingleton<GeocodingService>(PlatformGeocodingService.new);
+    registerLazySingleton<CallerCardRoleService>(
+      () => defaultTargetPlatform == TargetPlatform.android
+          ? const AndroidCallerCardRoleService()
+          : const NoopCallerCardRoleService(),
+    );
   }
 
   /// Tier 7 - domain services, the only tier cubits may inject.
@@ -295,7 +302,13 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>(), get<AccountService>()),
+      () => OnboardingCubit(
+        get<CatalogService>(),
+        get<ProfileService>(),
+        get<AccountService>(),
+        get<CallerCardRoleService>(),
+        get<ContactsService>(),
+      ),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));

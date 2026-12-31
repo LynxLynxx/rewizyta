@@ -48,6 +48,9 @@ void main() {
     when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
     when(cubit.submit).thenAnswer((_) async {});
     when(cubit.skip).thenAnswer((_) async {});
+    when(cubit.requestCallerCard).thenAnswer((_) async {});
+    when(cubit.refreshCallerCard).thenAnswer((_) async {});
+    when(cubit.openCallerCardSettings).thenAnswer((_) async {});
   });
 
   tearDown(() async {
@@ -667,5 +670,178 @@ void main() {
     await tester.tap(find.text('Pomiń'));
     await tester.pump();
     expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+  });
+
+  const caller = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    callerCardAccess: CallerCardAccess.off,
+    step: OnboardingStep.callerCard,
+  );
+  const enable = 'Włącz kartę';
+  const settings = 'Otwórz ustawienia telefonu';
+  const contactsButton = 'Zezwól na kontakty';
+  const refusedText =
+      'Karta jest wyłączona. Możesz ją włączyć też w ustawieniach telefonu, w aplikacjach domyślnych.';
+  const noContactsText =
+      'Karta jest włączona, ale nie pokaże klientów zapisanych w kontaktach telefonu.';
+  const onText = 'Karta jest włączona.';
+
+  testWidgets('S286: the step explains the card; off asks for it or skips', (tester) async {
+    await pumpView(tester, caller);
+
+    for (final text in [
+      'Zobacz, kto dzwoni',
+      'Gdy zadzwoni klient, pokażemy jego nazwisko, termin, urządzenia, ostatnią wizytę i adres. Także na zablokowanym telefonie.',
+      'Android zapyta o rozpoznawanie połączeń i o kontakty. Bez kontaktów karta nie pokaże klientów zapisanych w telefonie. Wrócisz tu później: Więcej, Pierwsze uruchomienie.',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    for (final text in [refusedText, noContactsText, onText, settings, contactsButton]) {
+      expect(find.text(text), findsNothing);
+    }
+    await tester.tap(find.text(enable));
+    verify(cubit.requestCallerCard).called(1);
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.next).called(1);
+    verifyNever(cubit.skip);
+  });
+
+  for (final (name, state, text, button, primary, second) in [
+    (
+      'refused',
+      caller.copyWith(callerCardRefused: true),
+      refusedText,
+      settings,
+      enable,
+      'Pomiń',
+    ),
+    (
+      'without contacts',
+      caller.copyWith(callerCardAccess: CallerCardAccess.withoutContacts),
+      noContactsText,
+      contactsButton,
+      'Dalej',
+      'Wstecz',
+    ),
+    (
+      'on',
+      caller.copyWith(callerCardAccess: CallerCardAccess.on),
+      onText,
+      settings,
+      'Dalej',
+      'Wstecz',
+    ),
+  ]) {
+    testWidgets('S286: $name shows its text and buttons and is read out', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpView(tester, state);
+
+      expect(tester.getSemantics(find.text(text)), isSemantics(label: text, isLiveRegion: true));
+      expect(find.text(primary), findsOneWidget);
+      await tester.tap(find.text(button));
+      if (button == contactsButton) {
+        verify(cubit.requestCallerCard).called(1);
+        verifyNever(cubit.openCallerCardSettings);
+      } else {
+        verify(cubit.openCallerCardSettings).called(1);
+        verifyNever(cubit.requestCallerCard);
+      }
+      await tester.tap(find.text(primary));
+      await tester.tap(find.text(second));
+      if (primary == enable) {
+        verify(cubit.requestCallerCard).called(1);
+        verify(cubit.next).called(1);
+      } else {
+        verify(cubit.next).called(1);
+        verify(cubit.back).called(1);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('S286: $name, an open dialog disables every button', (tester) async {
+      await pumpView(tester, state.copyWith(isSaving: true));
+
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed, isNull);
+      expect(tester.widget<TextButton>(find.byType(TextButton)).onPressed, isNull);
+    });
+  }
+
+  testWidgets('S286: a tap meant for the old button is swallowed as the access changes', (
+    tester,
+  ) async {
+    final states = emitStates(cubit, caller);
+    await tester.pumpApp(view());
+    final primary = tester.getCenter(find.text(enable));
+
+    states.add(caller.copyWith(callerCardAccess: CallerCardAccess.withoutContacts));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(primary);
+    await tester.tap(find.text(contactsButton), warnIfMissed: false);
+    verifyNever(cubit.next);
+    verifyNever(cubit.requestCallerCard);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    states.add(caller.copyWith(callerCardAccess: CallerCardAccess.on));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text(settings), warnIfMissed: false);
+    verifyNever(cubit.openCallerCardSettings);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(settings));
+    verify(cubit.openCallerCardSettings).called(1);
+  });
+
+  testWidgets('S286: skip opens the source step', (tester) async {
+    final states = emitStates(cubit, caller);
+    when(cubit.next).thenAnswer((_) => states.add(caller.copyWith(step: OnboardingStep.source)));
+    await tester.pumpApp(view());
+
+    await tester.tap(find.text('Pomiń'));
+    await tester.pump();
+
+    expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+  });
+
+  testWidgets('S286: a resume reads the access again', (tester) async {
+    await pumpView(tester, caller);
+
+    // The listener asserts each step, so go through every state, out and back.
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+
+    verify(cubit.refreshCallerCard).called(1);
+  });
+
+  testWidgets('S286: the card step is counted, with and without the promo code', (tester) async {
+    final states = emitStates(cubit, caller);
+    await tester.pumpApp(view());
+
+    expect(find.text('KROK 3 Z 4'), findsOneWidget);
+    expect(bars(tester), hasLength(4));
+    states.add(caller.copyWith(hasProfile: false));
+    await tester.pump();
+    expect(find.text('KROK 2 Z 3'), findsOneWidget);
+  });
+
+  testWidgets('no step count while loading, with its space kept', (tester) async {
+    final states = emitStates(cubit, const OnboardingState());
+    await tester.pumpApp(view());
+
+    // Laid out, but neither painted nor hit.
+    expect(find.text('KROK 1 Z 2').hitTestable(), findsNothing);
+    final top = tester.getTopLeft(find.byType(SingleChildScrollView)).dy;
+    states.add(loaded);
+    await tester.pump();
+
+    expect(find.text('KROK 1 Z 2').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(SingleChildScrollView)).dy, top);
   });
 }
