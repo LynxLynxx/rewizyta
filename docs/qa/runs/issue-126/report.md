@@ -13,8 +13,10 @@ An overlay window has no such layer.
 
 2026-12-30 and 31, headless emulators, debug build without `.env`, role given with
 `cmd role add-role-holder`, calls made with `adb emu gsm call 601234567`. API 33, 35 and 36 were
-run on the final code. Most of API 37 ran before the last two small fixes (a sideways swipe is no
-tap; the landscape default place), after which drag, landscape and the pictures were run again.
+run in full or in part after the fixes for a sideways swipe (no tap) and the landscape default
+place. Most of API 37 ran before those two, after which drag, landscape and the pictures were run
+again. The last fix, a remembered place kept upright and sideways apart, was run on API 33; the
+answered and dark pictures of API 33 and 37 and the last two states of API 35 and 36 are from it.
 
 ### The four states
 
@@ -25,8 +27,8 @@ while the card is open. `Background activity launch blocked` was counted 0 in ev
 |---|---|---|---|---|
 | Unlocked, another app in front | pass | pass | pass | pass |
 | Locked, screen off | pass | pass | pass | pass |
-| Rewizyta in front | pass | not run | not run | pass |
-| Rewizyta not running | pass | not run | not run | pass |
+| Rewizyta in front | pass | pass | pass | pass |
+| Rewizyta not running | pass | pass | pass | pass |
 
 ### The rest, on API 33 and 37
 
@@ -43,6 +45,7 @@ while the card is open. `Background activity launch blocked` was counted 0 in ev
 | A small finger movement on the close button | pass: it closes |
 | Tap beside the card; back key | pass: the app below gets the tap; no "not responding" |
 | Turning the phone | pass: the card stays |
+| A place dragged to upright or sideways (API 33) | pass: each is remembered on its own |
 | Dark theme, font scale 2.0 | pass |
 | Screen off while ringing (power key) | pass: the card closes |
 | Screen off after the answer (power key) | pass: the card is there when the screen returns |
@@ -93,6 +96,8 @@ network's internet-call mode. Android 11 was not run.
 |---|---|---|
 | Another app in front | ![](overlay-api35-front.png) | ![](overlay-api36-front.png) |
 | Locked | ![](overlay-api35-locked.png) | ![](overlay-api36-locked.png) |
+| Rewizyta in front | ![](overlay-api35-self.png) | ![](overlay-api36-self.png) |
+| Rewizyta not running | ![](overlay-api35-dead.png) | ![](overlay-api36-dead.png) |
 
 | Call waiting, API 37 | Landscape, API 37 |
 |---|---|
