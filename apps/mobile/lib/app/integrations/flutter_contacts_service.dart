@@ -17,6 +17,24 @@ final class const FlutterContactsService() implements ContactsService {
         PermissionStatus.granted;
   }
 
+  /// The plugin says `permanentlyDenied` for the last refusal made in a dialog
+  /// too, but Android was still going to show that one: `check` said `denied`.
+  /// A first dialog closed without an answer reads as [ContactsPermission.blocked].
+  @override
+  Future<ContactsPermission> requestPermissionAgain() async {
+    final before = await FlutterContacts.permissions.check(PermissionType.read);
+    final after = await FlutterContacts.permissions.request(PermissionType.read);
+    return switch (after) {
+      PermissionStatus.granted || PermissionStatus.limited => ContactsPermission.granted,
+      PermissionStatus.permanentlyDenied when before != PermissionStatus.denied =>
+        ContactsPermission.blocked,
+      _ => ContactsPermission.refused,
+    };
+  }
+
+  @override
+  Future<void> openPermissionSettings() => FlutterContacts.permissions.openSettings();
+
   @override
   Future<PickedContact?> pickContact() async {
     final contact = await FlutterContacts.native.showPicker(

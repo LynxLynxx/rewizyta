@@ -290,7 +290,13 @@ void main() {
       final profiles = MockProfileService();
       when(profiles.watch).thenAnswer((_) => Stream.value(null));
       _TestDependencies().factory<OnboardingCubit>(
-        () => OnboardingCubit(catalog, profiles, MockAccountService()),
+        () => OnboardingCubit(
+          catalog,
+          profiles,
+          MockAccountService(),
+          const NoopCallerCardRoleService(),
+          const NoopContactsService(),
+        ),
       );
       final router = await pumpRouter(tester, session: sessionCubit(persisted: user));
       await tester.pump();

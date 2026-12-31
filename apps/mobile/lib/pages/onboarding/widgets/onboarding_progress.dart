@@ -7,11 +7,18 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const OnboardingProgress({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (step, total) = context.select<OnboardingCubit, (int, int)>((cubit) {
-      final OnboardingState(:steps, :step) = cubit.state;
-      return (steps.indexOf(step) + 1, steps.length);
+    final (step, total, isLoading) = context.select<OnboardingCubit, (int, int, bool)>((cubit) {
+      final OnboardingState(:steps, :step, :isLoading) = cubit.state;
+      return (steps.indexOf(step) + 1, steps.length, isLoading);
     });
-    return _Progress(step: step, total: total);
+    // How many steps there are is known only once loaded; the space is kept.
+    return Visibility(
+      visible: !isLoading,
+      maintainSize: true,
+      maintainAnimation: true,
+      maintainState: true,
+      child: _Progress(step: step, total: total),
+    );
   }
 }
 

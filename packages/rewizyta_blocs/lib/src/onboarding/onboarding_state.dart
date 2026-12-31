@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 /// The first run's steps, in order.
@@ -8,6 +9,9 @@ enum OnboardingStep() {
 
   /// The promo code from the waitlist; only with a profile.
   promo,
+
+  /// The caller card; only on a phone that can show it.
+  callerCard,
 
   /// Last: it leaves the screen.
   source,
@@ -67,6 +71,10 @@ final class const OnboardingState({
   final PromoOutcome promo = const PromoTyping(),
   final OnboardingStep step = OnboardingStep.profile,
   final OnboardingSource source = OnboardingSource.contacts,
+  final CallerCardAccess callerCardAccess = CallerCardAccess.unsupported,
+
+  /// The last request for the role was turned down.
+  final bool callerCardRefused = false,
 }) with Equatable {
   bool get canSubmit =>
       !isLoading &&
@@ -79,6 +87,7 @@ final class const OnboardingState({
   List<OnboardingStep> get steps => [
     OnboardingStep.profile,
     if (hasProfile) OnboardingStep.promo,
+    if (callerCardAccess != CallerCardAccess.unsupported) OnboardingStep.callerCard,
     OnboardingStep.source,
   ];
 
@@ -99,6 +108,8 @@ final class const OnboardingState({
     PromoOutcome? promo,
     OnboardingStep? step,
     OnboardingSource? source,
+    CallerCardAccess? callerCardAccess,
+    bool? callerCardRefused,
   }) => OnboardingState(
     isLoading: isLoading ?? this.isLoading,
     isSaving: isSaving ?? this.isSaving,
@@ -114,6 +125,11 @@ final class const OnboardingState({
     promo: promo ?? this.promo,
     step: step ?? this.step,
     source: source ?? this.source,
+    callerCardAccess: callerCardAccess ?? this.callerCardAccess,
+    // Only a role that is still missing stays refused.
+    callerCardRefused:
+        (callerCardAccess ?? this.callerCardAccess) == CallerCardAccess.off &&
+        (callerCardRefused ?? this.callerCardRefused),
   );
 
   @override
@@ -132,6 +148,8 @@ final class const OnboardingState({
     promo,
     step,
     source,
+    callerCardAccess,
+    callerCardRefused,
   ];
 
   /// Without the code and the typed details: AppBlocObserver logs every state.

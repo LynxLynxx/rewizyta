@@ -6,6 +6,12 @@ final class const NoopContactsService() implements ContactsService {
   Future<bool> requestPermission() async => false;
 
   @override
+  Future<ContactsPermission> requestPermissionAgain() async => ContactsPermission.refused;
+
+  @override
+  Future<void> openPermissionSettings() async {}
+
+  @override
   Future<PickedContact?> pickContact() async => null;
 
   @override
