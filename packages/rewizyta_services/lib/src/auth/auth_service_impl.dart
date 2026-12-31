@@ -140,8 +140,8 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
 
   /// Signs [user] in again. Throws if the phone signed out while that waited,
   /// ending the session the sign-in brought back.
-  // shortcut: a sign-in that times out and is answered later can still restore
-  // the session, as in signIn; closing that needs a cancellable request.
+  // shortcut: as in signIn, an answer after the timeout is not covered; that
+  // needs a cancellable request.
   Future<void> _reauthenticate(UserSession user, String address, String password) async {
     _reauthenticating = user;
     try {

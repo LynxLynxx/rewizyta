@@ -730,13 +730,12 @@ hosted projects.
 **Changing the password in the app.** `AuthService.changePassword` checks the
 length of the new password, signs in with the current one (a wrong one is
 refused and the session stays), checks that the session is still the same
-user's, then calls `updateUser`. After a sign-out while that sign-in waits,
-the session it saved is ended and nothing is changed; a new sign-in waits for
-it first. The limit: an answer that comes after the 20 s timeout can still
-restore the session, as with any sign-in. The sign-in also gives the session
-from the last 24 hours that secure password change asks for. For the rest of
-the app the session does not change. A new password equal to the current one
-counts as saved. A timeout, no response, a 5xx or an answer without a user on
+user's, then calls `updateUser`. After a sign-out while that sign-in waits (up
+to its 20 s timeout), the session it saved is ended and nothing is changed; a
+new sign-in waits for it first. The sign-in also gives the session from the
+last 24 hours that secure password change asks for. For the rest of the app
+the session does not change. A new password equal to the current one counts as
+saved. A timeout, no response, a 5xx or an answer without a user on
 `updateUser` is `passwordUnconfirmed`: the password may or may not be saved,
 and the user is told to try again. The server ends the account's other
 sessions (seen on the local stack, S312): a phone signed in before the change
