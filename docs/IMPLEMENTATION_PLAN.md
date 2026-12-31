@@ -148,7 +148,7 @@ Not needed to go public, only for the app launch:
 
 - [ ] Supabase Auth custom SMTP pointed at the same Brevo account.
 - [x] Launch-mail function with batching and `last_mailed_at`: `waitlist-launch-mail`, which the owner calls with `WAITLIST_LAUNCH_SECRET`, one batch a day (`supabase/README.md`, "Sending the launch mail"; 2026-12-30).
-- [ ] Once the launch date is set: `waitlist_purge()` deletes every remaining row 12 months after it, hashing the unsubscribed ones, as `/prywatnosc/` promises.
+- [x] `waitlist_purge()` deletes every remaining row 12 months after the launch date in `waitlist_launch`, hashing the unsubscribed ones, as `/prywatnosc/` promises (`*_waitlist_launch.sql`, pgTAP) (2026-12-31). The owner still sets the date on the day of the launch, once per project (`supabase/README.md`, "The launch date").
 - [ ] `redeem-promo` function and the onboarding step that calls it. The function and `redeem_promo()` are done (2026-12-30, `TRD.md`, "Promo code"); the step in the app is not.
 
 ## M9 – Product website
