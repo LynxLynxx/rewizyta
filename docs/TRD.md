@@ -1549,16 +1549,20 @@ that the portal shows a card on the technician's instruction.
     session runs one `sync()`: no `SyncService.init`, no PostHog. It always
     reports success; the next period is the retry.
   - A starting app asks a running task to stop before it touches Supabase or
-    the database, and waits at most 3 seconds. The task starts nothing more,
-    drops what the server answers from then on, closes the database and then
-    answers. A request already on the wire keeps the task's engine until it
-    returns or times out (60 seconds), so the app can go on first. The same
-    path runs when Android stops the task.
+    the database, and waits at most 3 seconds; without an answer it goes on and
+    forgets the task's port. The task starts nothing more, drops what the
+    server answers from then on, closes its Supabase client at once, which
+    does not wait for a request on the wire (the server may still carry it
+    out), then closes the database and answers. The same path runs when Android
+    stops the task.
   - So a late push answer never removes the mark of an account deletion the app
     sends meanwhile. A request that was already on the wire is the server's to
     handle: its rows go with the account, or are rejected once it is gone.
-  - A stop can land while the session's refresh token is being exchanged: the
-    server has a new one, the phone still the old one. Supabase answers a retry
+  - A stop can land while the session's refresh token is being exchanged.
+    Because the client is closed before the run is waited for, the late answer
+    is not stored, so it cannot bring back a session the app signed out of or
+    write over the next one. The server then has a new token and the phone
+    still the old one. Supabase answers a retry
     with the parent of the active token by returning the active one, so the
     next refresh recovers
     ([sessions](https://supabase.com/docs/guides/auth/sessions), "refresh token
