@@ -151,4 +151,14 @@ void main() {
       ReminderProblem.afterPeriod,
     );
   });
+
+  test('a message sent just after local midnight stands under that local day', () {
+    final sentAt = DateTime(2026, 11, 4, 0, 30).toUtc();
+    final result = lists(
+      clients: [client('a')],
+      reminders: [reminder('r', 'a', ReminderStatus.sent, sendAt: sentAt, sentAt: sentAt)],
+    );
+
+    expect(result.recent.single.day, DateTime(2026, 11, 4));
+  });
 }

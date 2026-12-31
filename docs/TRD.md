@@ -575,7 +575,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
      the later days (the next 30) with the same rule, in
      `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
      goes into both. Two differences: the phone uses its own time zone, and it
-     does not work out today.
+     does not work out today. It also sees only a client's earliest open booking,
+     so a client left with two may be listed although the server skips them.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.

@@ -179,4 +179,18 @@ void main() {
       }
     });
   });
+
+  test('days and a booking count the same across the spring clock change', () {
+    List<PlannedReminder> planned(DateTime booking) => plannedReminders(
+      profile: _profile(offsets: const [3]),
+      clients: [_client('c')],
+      equipment: [_equipment('c', DateTime.utc(2027, 4))],
+      bookings: {'c': _booking(0).copyWith(startsAt: booking.toUtc())},
+      reminders: const [],
+      today: DateTime.utc(2027, 3, 27),
+    );
+
+    expect(planned(DateTime(2027, 3, 28, 23, 30)).single.day, DateTime.utc(2027, 3, 29));
+    expect(planned(DateTime(2027, 3, 29, 0, 30)), isEmpty);
+  });
 }
