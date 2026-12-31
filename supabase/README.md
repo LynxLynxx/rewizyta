@@ -458,6 +458,16 @@ curl -si -X POST https://api.example.com/functions/v1/export-account \
   -H "Authorization: Bearer <SUPABASE_PUBLISHABLE_KEY>" | head -1
 ```
 
+The app cannot see `BILLING_ENABLED`: it goes by `profiles.paid_until`. With
+`false`, set it once to a far date and move `updated_at`; without that the app
+says that the sending period ended. A new account gets 30 days, so do this for
+each account you add:
+
+```sql
+update public.profiles set paid_until = '2099-12-31', updated_at = now()
+ where paid_until is distinct from '2099-12-31';
+```
+
 `EMAIL_PROVIDER=console` prints each mail to the functions log
 (`docker compose logs -f functions`), so you can start without a mail vendor.
 `SMS_PROVIDER=console` prints each SMS, number and text included, to the same
