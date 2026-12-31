@@ -38,15 +38,14 @@
     border-radius: 22px; background: #FFFFFF; box-shadow: 0 30px 60px -30px rgba(29, 28, 26, 0.45);
   }
   .top { display: flex; justify-content: space-between; align-items: center; }
-  .title { font-size: 15px; font-weight: 600; letter-spacing: 0.04em; color: #5E5A53; }
-  .due { padding: 4px 10px; border-radius: 6px; font-size: 15px; font-weight: 600; color: #8A3F0C; background: #FBE3CF; }
-  .name { font-size: 26px; font-weight: 600; }
-  .address { font-size: 19px; margin-top: -10px; color: #5E5A53; }
-  .tags { display: flex; gap: 8px; }
-  .tag { padding: 5px 10px; border: 1px solid #DAD5CB; border-radius: 6px; font-size: 16px; }
-  .visits { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid #ECE8E0; }
-  .visit { display: grid; grid-template-columns: 100px 1fr; gap: 10px; font-size: 17px; line-height: 1.35; }
-  .date { padding-top: 2px; font-family: 'Plex Mono', monospace; font-size: 15px; color: #5E5A53; }
+  .app { font-size: 16px; font-weight: 600; color: #5E5A53; }
+  .close { font-size: 30px; line-height: 1; }
+  .name { font-size: 28px; font-weight: 700; }
+  .due { align-self: flex-start; padding: 4px 10px; border-radius: 6px; font-size: 16px; font-weight: 600; color: #8A3F0C; background: #FBE3CF; }
+  .equipment { font-size: 20px; font-weight: 600; }
+  .visit { padding-top: 14px; border-top: 1px solid #DAD5CB; font-size: 18px; color: #5E5A53; }
+  .date { font-family: 'Plex Mono', monospace; color: #1D1C1A; }
+  .address { font-size: 19px; margin-top: -6px; color: #3E3B36; }
 </style>
 </head>
 <body>
@@ -56,14 +55,12 @@
     <p class="lead">Terminy przeglądów i przypomnienia SMS dla kominiarzy i&nbsp;serwisantów.</p>
   </div>
   <div class="card">
-    <div class="top"><span class="title">KARTA KLIENTA</span><span class="due">przegląd za 12 dni</span></div>
+    <div class="top"><span class="app">Rewizyta</span><span class="close">×</span></div>
     <div class="name">Henryk Wiśniewski</div>
+    <span class="due">za 12 dni</span>
+    <div class="equipment">Komin w kuchni, kocioł gazowy</div>
+    <div class="visit">Ostatnia wizyta <span class="date">14.10.2025</span></div>
     <div class="address">ul. Leśna 12, Nowy Targ</div>
-    <div class="tags"><span class="tag">2 × komin</span><span class="tag">kocioł gazowy</span></div>
-    <div class="visits">
-      <div class="visit"><span class="date">14.10.2025</span><span>Czyszczenie przewodów, protokół.</span></div>
-      <div class="visit"><span class="date">09.10.2024</span><span>Czyszczenie, wymiana wkładu.</span></div>
-    </div>
   </div>
 </body>
 </html>

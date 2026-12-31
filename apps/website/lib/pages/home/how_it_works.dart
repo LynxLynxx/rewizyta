@@ -14,7 +14,7 @@ class HowItWorks extends StatelessComponent {
     ),
     (
       'Ustawiasz cykl',
-      '12 miesięcy komin i gaz, 60 miesięcy pomiary. Terminy liczą się same, widzisz, kto wypada w tym miesiącu.',
+      '12 miesięcy komin i gaz, 60 miesięcy pomiary. Terminy liczą się same, a lista pokazuje, kto jest po terminie i kto wypada w ciągu 60 dni.',
     ),
     (
       'Klient sam dzwoni',
