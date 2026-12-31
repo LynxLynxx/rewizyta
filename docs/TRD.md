@@ -1400,8 +1400,8 @@ that the portal shows a card on the technician's instruction.
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
     `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
-    one client has the number), or null for no card. Kotlin ends the engine, after the answer or after 10
-    seconds without one.
+    one client has the number), or null for no card. Kotlin ends the engine,
+    after the answer or after 10 seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
     card, so after an app update that changes the schema there is none until the

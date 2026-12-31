@@ -24,13 +24,14 @@ void main() {
     String? label,
     DateTime? nextDueAt,
     DateTime? deletedAt,
+    DateTime? createdAt,
   }) => Equipment(
     id: id,
     clientId: 'Jan',
     serviceTypeId: serviceTypeId,
     label: label,
     nextDueAt: nextDueAt,
-    createdAt: today,
+    createdAt: createdAt ?? today,
     updatedAt: today,
     deletedAt: deletedAt,
   );
@@ -86,11 +87,13 @@ void main() {
       item('d', label: 'D'),
       item('a', label: 'A', nextDueAt: today),
       item('c', label: 'C'),
+      // Added earlier than the others, so it goes before them whatever its id.
+      item('e', label: 'E', createdAt: DateTime.utc(2025)),
     ];
 
     for (final equipment in [rows, rows.reversed.toList()]) {
       final card = CallerViewModel.fromDomain([client()], equipment: equipment, today: today);
-      expect(card.toCard(l10n)['equipment'], 'A, B, C, D');
+      expect(card.toCard(l10n)['equipment'], 'A, B, E, C, D');
     }
   });
 
