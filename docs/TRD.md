@@ -1010,8 +1010,30 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      auth server instead, and the retry gets 401, because the user is gone. So
      a 401 after a sent delete also means "deleted".
    - A retry after the 5-minute window fails at the sign-in instead, because
-     the password no longer works. The app should read a refused sign-in after
-     a sent delete as "deleted".
+     the password no longer works. The app reads that refusal as "deleted" only
+     for the password of the unconfirmed attempt, before a restart (table
+     below).
+   - What the app (`AccountService.deleteAccount`) makes of each answer. A
+     marker in `sync_state` says that a deletion was sent.
+
+     | Answer | First attempt | A deletion was already sent |
+     |---|---|---|
+     | Sign-in: `invalidCredentials` | wrong password | deleted, if it is the password of the unconfirmed attempt and no sync has shown the account since |
+     | Sign-in: any other failure | shown | shown |
+     | Delete: success | deleted | deleted |
+     | Delete: `unauthorized` | refused | deleted |
+     | Delete: `reauthenticationRequired`, `notFound` | refused | refused |
+     | Delete: `offline`, `server` | unconfirmed | unconfirmed |
+
+     `server` is unconfirmed because a gateway error after the commit and an
+     unreadable success look the same. Refused removes the marker and switches
+     analytics back on if this attempt switched it off. Unconfirmed keeps the
+     marker, the session and the data, leaves analytics off, and keeps the
+     password in memory only; after a restart a refused password is a wrong
+     password, and the phone is wiped when the server ends the session.
+   - Deletions and password changes of `AccountService` run one at a time.
+   - While the request is out, no sign-in and no sign-out runs
+     (`AuthService.holdSession`), so it stays with the account it started for.
 5. A concurrent push from another phone cannot leave a row behind. Its foreign
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
@@ -1090,10 +1112,15 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      - A much larger account, or a much longer audit table on a slower hosted
        CPU, would reach the limit. Those indexes and the nightly 30-day audit
        purge came with `purge_deleted()` (2026-12-03).
-8. The phone wipes SQLite and secure storage, deletes the push token and
-   returns to the login screen.
-   - Other devices logged into the account are signed out by the auth
-     deletion, and wipe on their next start.
+8. The phone signs out, wipes the account's data and returns to the sign-in
+   screen.
+   - The rows of the database go; the encrypted file and its key stay and are
+     used again.
+   - The session leaves the keystore with the sign-out.
+   - There is no push token to delete until a push vendor exists.
+   - Other phones are signed out by the auth deletion but keep their data
+     behind the sign-in screen until another account signs in. They do not wipe
+     on their next start.
    - Their access tokens stay valid until they expire (1 hour), but nothing is
      left to reach: `sync_push` fails per row, and `sync_pull` and the export
      return empty tables.

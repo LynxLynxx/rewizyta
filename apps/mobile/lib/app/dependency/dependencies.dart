@@ -11,6 +11,7 @@ import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta/app/integrations/supabase_account_api.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
+import 'package:rewizyta/common/share_export.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -213,7 +214,14 @@ final class Dependencies._() extends DependencyProvider {
       () => SyncOwnerServiceImpl(get<SyncStateRepository>()),
     );
     registerLazySingleton<AccountService>(
-      () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
+      () => AccountServiceImpl(
+        get<AccountApi>(),
+        get<SyncService>(),
+        get<SyncRepository>(),
+        get<AuthService>(),
+        get<AnalyticsConsentService>(),
+        clearExports: clearExports,
+      ),
     );
     registerLazySingleton<RemindersService>(
       () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),

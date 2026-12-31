@@ -948,6 +948,10 @@
   "@errorContactsPermissionDenied": {
     "description": "Snackbar when the phone refuses access to the contacts; the form stays to be typed."
   },
+  "errorDeletionUnconfirmed": "Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.",
+  "@errorDeletionUnconfirmed": {
+    "description": "Snackbar: the account deletion was sent and no answer says whether it happened."
+  },
   "errorEquipmentNotFound": "Nie znaleziono urządzenia.",
   "@errorEquipmentNotFound": {
     "description": "Snackbar message when an equipment id is unknown."

@@ -24,6 +24,9 @@ abstract base class const LocalizedException() with Equatable implements Excepti
     if (error is AuthFailedException) return LocalizedAuthFailedException(error.failure);
     if (error is CatalogNotSyncedException) return const LocalizedCatalogNotSyncedException();
     if (error is ClientNotFoundException) return const LocalizedClientNotFoundException();
+    if (error is DeletionUnconfirmedException) {
+      return const LocalizedDeletionUnconfirmedException();
+    }
     if (error is EquipmentNotFoundException) return const LocalizedEquipmentNotFoundException();
     if (error is GeocoderUnavailableException) {
       return const LocalizedGeocoderUnavailableException();
@@ -112,6 +115,11 @@ final class const LocalizedCatalogNotSyncedException() extends LocalizedExceptio
 final class const LocalizedClientNotFoundException() extends LocalizedException {
   @override
   String message(BuildContext context) => context.l10n.errorClientNotFound;
+}
+
+final class const LocalizedDeletionUnconfirmedException() extends LocalizedException {
+  @override
+  String message(BuildContext context) => context.l10n.errorDeletionUnconfirmed;
 }
 
 final class const LocalizedGeocoderUnavailableException() extends LocalizedException {
