@@ -84,7 +84,7 @@ List<PlannedReminder> _plan({
   profile: profile ?? _profile(),
   clients: clients ?? [_client('c')],
   equipment: equipment ?? [_equipment('c', _inDays(20))],
-  bookings: {if (booking != null) 'c': booking},
+  bookings: {'c': ?booking},
   reminders: reminders,
   today: _today,
 );

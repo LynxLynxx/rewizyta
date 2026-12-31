@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta/pages/reminders/widgets/reminders_section.dart';
+import 'package:rewizyta/pages/reminders/widgets/sliver_reminders_section.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';

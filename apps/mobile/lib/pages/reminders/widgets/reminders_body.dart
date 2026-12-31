@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/reminders/widgets/reminders_preview.dart';
-import 'package:rewizyta/pages/reminders/widgets/reminders_recent.dart';
 import 'package:rewizyta/pages/reminders/widgets/reminders_status_line.dart';
 import 'package:rewizyta/pages/reminders/widgets/reminders_switch.dart';
-import 'package:rewizyta/pages/reminders/widgets/reminders_upcoming.dart';
+import 'package:rewizyta/pages/reminders/widgets/sliver_reminders_recent.dart';
+import 'package:rewizyta/pages/reminders/widgets/sliver_reminders_upcoming.dart';
 import 'package:rewizyta/router/routes/routing/more_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
