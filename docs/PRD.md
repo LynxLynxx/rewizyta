@@ -62,7 +62,7 @@ Everything else is measured against that sentence.
 | Appointments | Book a day and hour. Day plan and week view. |
 | SMS reminders | Sent automatically 30 and 7 days before the due date (offsets configurable), from a template with placeholders such as `{imie}`, `{usluga}`, `{termin}`, `{firma}`, `{telefon}`. |
 | Offline-first | Everything works with no signal and syncs later. The phone is the source of truth. |
-| Caller card | Android: a call from a number in the book shows the client's card over the call (name, equipment, last visit, next due); answering opens the client. In the MVP since 2026-11-24. |
+| Caller card | Android: a call from a number in the book shows the client's card over the call (name, due status, equipment, last visit, address). In the MVP since 2026-11-24. |
 | Onboarding | First run: profile and sender name, the trades to start from, where the clients come from (import from contacts), the waitlist promo code, notification permission, and on Android the call-screening role and contacts for the caller card. In the MVP since 2026-12-02. |
 
 ### V1

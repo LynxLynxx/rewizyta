@@ -1399,8 +1399,8 @@ that the portal shows a card on the technician's instruction.
     no Supabase, no sync, no reporting. It answers once on the channel
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
-    `lastVisitLabel` with `lastVisit`, `address`; only `name` is sent so far),
-    or null for no card. Kotlin ends the engine, after the answer or after 10
+    `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
+    one client has the number), or null for no card. Kotlin ends the engine, after the answer or after 10
     seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no

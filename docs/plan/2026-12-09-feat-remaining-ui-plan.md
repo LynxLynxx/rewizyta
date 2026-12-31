@@ -45,7 +45,7 @@ banner and confirmations (C1 and C2, 2026-12-16:
 | B2 | Reminder statuses in client history | `/clients/:id` | B1 and the webhook | S |
 | B3 | Pierwsze uruchomienie (onboarding) | `/onboarding` | Four steps: profile and trades (this replaces `CatalogService.ensureDefaults` in `ClientFormCubit`), where the clients come from, promo code (`redeem-promo`, M8), notification permission (FCM adapter, M7). Reuses `SettingsCubit` for the profile step and the catalogue restore for trades. Gate change: the router sends a first-run account here | L |
 | B4 | ~~Import z kontaktów~~ Done 2026-12-28 (from Klienci; onboarding calls it with B3) | sheet | `ContactsService` exists; a multi-select list over the phone's contacts, greyed "już w bazie" (match on E.164), "Dodaj {n} kontaktów" as one transaction. Called from onboarding and from Klienci | M |
-| B5 | Połączenie przychodzące (Android caller card) | system | Kotlin `CallScreeningService`, the call-screening role and `READ_CONTACTS`, an overlay card that reads the local database (the overlay is built, #126, and the client lookup by number is done, #189; the content, #127, and the role, #128, are open), Play's permissions declaration (M9) | L |
+| B5 | Połączenie przychodzące (Android caller card) | system | Kotlin `CallScreeningService`, the call-screening role and `READ_CONTACTS`, an overlay card that reads the local database (the overlay is built, #126, and the client lookup by number is done, #189, and the content, #127; the role, #128, is open), Play's permissions declaration (M9) | L |
 | B6 | Połączenie wychodzące | `/call/:clientId` | V1; the design shows a fake dialer. Not planned until a real use appears | – |
 
 ### C. Cross-cutting UI
