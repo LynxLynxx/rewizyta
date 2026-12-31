@@ -164,6 +164,12 @@ format → analyze matters; `melos run check` does it right.
   `await` or on a late signal does it with `context.popIfCurrent(result)`
   (`apps/mobile/lib/common/pop_if_current.dart`), which pops only while its
   route is current, or it pops the page under it.
+- **A translated sentence is one ARB message.** Code never joins a translated
+  text with other words, a number or a date (interpolation, `+`, `join`): each
+  language orders its parts and picks its plural forms itself. Pass the values
+  as placeholders, keep the plural inside the message, and write one message
+  per variant. A symbol next to one whole text (the back arrow) and a list of
+  independent items (town and services) may be joined in code.
 - **Every error a service or repository throws is typed**: an
   `XNotFoundException(id)` or `XValidationException(XValidationError.…)` in
   `rewizyta_models` (see `client_exceptions.dart`), never a bare `StateError`,

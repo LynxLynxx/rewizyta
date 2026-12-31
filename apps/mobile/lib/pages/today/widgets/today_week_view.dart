@@ -73,7 +73,7 @@ class const _CardContent({
                   children: [
                     Expanded(
                       child: Text(
-                        '${day.weekday(l10n)} ${day.dayMonth}',
+                        l10n.weekdayDate(day.weekday(l10n), day.dayMonth),
                         style: context.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),

@@ -19,6 +19,7 @@ export 'src/sheets/keyboard_inset.dart';
 export 'src/sheets/show_app_sheet.dart';
 export 'src/tags/booking_tag.dart';
 export 'src/tags/due_status_tag.dart';
+export 'src/tags/sms_status_tag.dart';
 export 'src/tags/status_tag.dart';
 export 'src/theme/app_colors.dart';
 export 'src/theme/app_theme.dart';
