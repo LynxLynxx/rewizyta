@@ -3,8 +3,11 @@ import { json, readOptionalJsonObject } from '../_shared/http.ts';
 
 export interface DeleteDeps {
   getClaims: GetClaims;
-  /** `delete_account(p_user_id, p_reason)` with the service role: one transaction. */
-  deleteAccount: (userId: string, reason: string | null) => Promise<Answer<unknown>>;
+  /** The account's address when this call deleted it, otherwise null. */
+  deleteAccount: (userId: string, reason: string | null) => Promise<Answer<string>>;
+  sendConfirmation: ((email: string) => Promise<void>) | null;
+  /** Work that goes on after the answer: EdgeRuntime.waitUntil. */
+  background: (work: Promise<void>) => void;
   now?: () => Date;
   log?: (message: string) => void;
 }
@@ -30,13 +33,27 @@ export const deletionReasons: readonly string[] = [
  * `POST` with the access token of a password sign-in from the last five
  * minutes, and optionally `{"reason": "<one of deletionReasons>"}` (docs/TRD.md,
  * "Account export and deletion"). Deletes the account, the auth user included,
- * in the one transaction of `delete_account` (supabase/schemas/account/).
+ * in the one transaction of `delete_account` (supabase/schemas/account/),
+ * then mails the confirmation in the background (mail.ts), one try.
  * Answers `{status: 'deleted'}` only after it commits. It is safe to repeat,
  * so after a failure or a lost answer the app calls again.
  */
 export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Promise<Response> {
   const log = deps.log ?? console.error;
   const now = deps.now ?? (() => new Date());
+
+  // Nothing here may fail or delay the answer: the deletion has committed. The
+  // log line is fixed, because the provider's text may quote the address.
+  const confirm = (email: string) => {
+    const send = deps.sendConfirmation;
+    if (send === null) return;
+    const failed = () => log('delete-account: confirmation mail not sent');
+    try {
+      deps.background((async () => await send(email))().catch(failed));
+    } catch {
+      failed();
+    }
+  };
 
   return async (request) => {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -51,8 +68,9 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
         return json({ error: 'invalid_request' }, 400);
       }
 
-      const { error } = await deps.deleteAccount(user.id, reason);
+      const { data: email, error } = await deps.deleteAccount(user.id, reason);
       if (error) throw new Error(`delete_account: ${error.message}`);
+      if (typeof email === 'string' && email !== '') confirm(email);
 
       return json({ status: 'deleted' }, 200);
     } catch (error) {

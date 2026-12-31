@@ -20,6 +20,7 @@ export class BrevoEmailGateway implements EmailGateway {
   ) {}
 
   async send(message: EmailMessage): Promise<SentEmail> {
+    const headers = unsubscribeHeaders(message);
     let response: Response;
     try {
       response = await this.fetchFn(brevoEndpoint, {
@@ -36,7 +37,8 @@ export class BrevoEmailGateway implements EmailGateway {
           textContent: message.text,
           htmlContent: message.html,
           ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }),
-          headers: unsubscribeHeaders(message),
+          // Left out when empty: Brevo may refuse an empty object.
+          ...(Object.keys(headers).length === 0 ? {} : { headers }),
         }),
       });
     } catch (error) {

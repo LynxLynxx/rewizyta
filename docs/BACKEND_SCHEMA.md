@@ -775,6 +775,11 @@ account in one transaction. It is `security definer`, because Vault, the hard
 delete and the `auth` schema need the owner, and only `service_role` may
 execute it. The `delete-account` edge function calls it.
 
+It returns the account's address when this call deleted the account, otherwise
+null: a repeat, an unknown id, an account without an address. The address comes
+from the `delete` of step 3 itself (`returning`), so of two calls at the same
+time only one gets it.
+
 1. It sets every `pending` reminder of the user to `cancelled`.
 2. It deletes the Vault secret `pii_key:<user id>`, so no ciphertext of the
    user's left in the live database can be decrypted. A backup taken before

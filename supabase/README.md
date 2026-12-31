@@ -180,6 +180,11 @@ supabase secrets set --project-ref <ref> \
   BILLING_ENABLED=true
 ```
 
+`delete-account` mails a confirmation when `ACCOUNT_FROM_EMAIL` (a sender on a
+verified domain) is set next to the mail provider; `ACCOUNT_REPLY_TO` says where
+replies go. Both are optional: without the first the account is deleted and no
+mail goes out.
+
 `BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
 without it. With `true` it sends only within an account's paid period and 300
 messages a month.
@@ -438,7 +443,8 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
 | `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`) and `BILLING_ENABLED` (`false` when you pay your own gateway: no paid period and no monthly limit; `true` applies both); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
 | `sms-webhook` | required: `SMS_WEBHOOK_SECRET` (`openssl rand -hex 32`; letters, digits, `-` and `_`), the last part of its path; without it the function does not start. SMSAPI calls it with a `GET`, so it must be reachable from the internet |
-| `export-account`, `delete-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `export-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `delete-account` | all optional, and it verifies the caller the same way. For the confirmation mail: `ACCOUNT_FROM_EMAIL`, `ACCOUNT_REPLY_TO`, `EMAIL_PROVIDER` and, for `brevo`, `BREVO_API_KEY`. Without them the account is deleted and no mail goes out |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
