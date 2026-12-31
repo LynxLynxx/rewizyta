@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/integrations/open_client_requests.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
 import 'package:rewizyta/common/share_export.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
@@ -68,11 +69,16 @@ Future<void> bootstrap(AppConfig config) async {
 
     // No backend, no gate: the app opens on Dziś as before.
     final session = config.hasSupabase ? Dependencies.instance.get<SessionCubit>() : null;
-    runApp(
-      App(
-        router: AppRouterFactory.create(session: session),
-        connection: Dependencies.instance.get<ConnectionCubit>(),
-      ),
-    );
+    final router = AppRouterFactory.create(session: session);
+    runApp(App(router: router, connection: Dependencies.instance.get<ConnectionCubit>()));
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(
+        OpenClientRequests(
+          router: router,
+          session: session,
+          clients: Dependencies.instance.get<ClientsService>(),
+        ).start(),
+      );
+    }
   }, (error, stack) => unawaited(reporting?.recordError(error, stack, fatal: true)));
 }

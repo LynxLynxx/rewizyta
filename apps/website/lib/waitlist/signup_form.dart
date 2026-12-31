@@ -28,6 +28,12 @@ class SignupForm extends StatefulComponent {
 }
 
 class SignupFormState extends State<SignupForm> {
+  SignupFormState();
+
+  /// Tests cannot type into inputs on the VM, so they start from a filled-in form.
+  @visibleForTesting
+  SignupFormState.from(this._flow);
+
   final _client = WaitlistClient();
 
   SignupFlow _flow = const SignupFlow();
@@ -133,7 +139,7 @@ class SignupFormState extends State<SignupForm> {
     if (mounted) setState(() => _copied = copied);
   }
 
-  bool get _done => _outcome is SignupCreated || _outcome is SignupKnown;
+  bool get _done => _outcome is SignupCreated || _outcome is SignupKnown || _outcome is SignupClosed;
 
   @override
   Component build(BuildContext context) {
@@ -163,7 +169,7 @@ class SignupFormState extends State<SignupForm> {
           onOtherText: (value) => setState(() => _flow = _flow.withOtherText(value)),
         ),
       if (!_done) _nextButton(),
-      if (_stickyVisible) _stickyBar(),
+      if (_stickyVisible && _outcome is! SignupClosed) _stickyBar(),
     ]);
   }
 

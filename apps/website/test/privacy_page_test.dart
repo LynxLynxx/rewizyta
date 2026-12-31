@@ -21,6 +21,18 @@ void main() {
     }
   });
 
+  testComponents('says when the list closes', (tester) async {
+    tester.pumpComponent(const PrivacyPage());
+
+    expect(
+      find.text(
+        'Na listę można się zapisać do dnia przed startem aplikacji. Od dnia startu nie przyjmujemy nowych zapisów.',
+      ),
+      findsOneComponent,
+    );
+    expect(find.textContaining('31 grudnia 2026 r.'), findsOneComponent);
+  });
+
   testComponents('names every company that processes the data', (tester) async {
     tester.pumpComponent(const PrivacyPage());
 
