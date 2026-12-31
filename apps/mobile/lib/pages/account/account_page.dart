@@ -37,10 +37,24 @@ class _AccountViewState()
     with
         ErrorHandlerStateMixin<AccountCubit, AccountView>,
         SignalHandlerStateMixin<AccountCubit, AccountExportHasUnsent, AccountView> {
+  /// The screen was left since the last export started, so that export is
+  /// dropped, also when the technician is back before it ends.
+  bool _wasLeft = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another tab (the cubit stays open there, tickers are off) or another page
+    // on top. Both reads subscribe, so every change lands here.
+    final isShown = TickerMode.valuesOf(context).enabled;
+    if (!isShown || !(ModalRoute.isCurrentOf(context) ?? false)) _wasLeft = true;
+  }
+
   /// Shows unknown errors too: a failed database write is one, and a switch
   /// that does not move says nothing by itself.
   @override
   void handleError(Object error) {
+    if (error is LocalizedAccountFailedException && _isExportDropped) return;
     if (error is LocalizedException) handleLocalizedException(error);
   }
 
@@ -48,8 +62,7 @@ class _AccountViewState()
   void handleSignal(AccountExportHasUnsent signal) => unawaited(_askAboutUnsent(signal.count));
 
   Future<void> _askAboutUnsent(int count) async {
-    // The signal comes after an await: no dialog over a screen that was left.
-    if (!_isOnScreen) return;
+    if (_isExportDropped) return;
     if (await confirmExportWithoutUnsent(context, count) && mounted) {
       await _export(ignoreUnsent: true);
     }
@@ -59,18 +72,17 @@ class _AccountViewState()
     // Also here, not only in shareExport: an export that fails to fetch must not
     // leave the file of the one before.
     unawaited(clearExports());
+    _wasLeft = false;
     return context.read<AccountCubit>().exportData(
       ignoreUnsent: ignoreUnsent,
-      share: (zip) => shareExport(zip, isDropped: () => !_isOnScreen),
+      share: (zip) => shareExport(zip, isDropped: () => _isExportDropped),
     );
   }
 
-  /// False once popped, covered by another page, or behind another tab (the
-  /// cubit stays open there, and tickers are off).
-  bool get _isOnScreen =>
-      mounted &&
-      TickerMode.getValuesNotifier(context).value.enabled &&
-      (ModalRoute.of(context)?.isCurrent ?? false);
+  /// The route is also asked directly: a result can arrive after a pop or a
+  /// push and before the frame that reports it.
+  bool get _isExportDropped =>
+      !mounted || _wasLeft || !(ModalRoute.of(context)?.isCurrent ?? false);
 
   @override
   Widget build(BuildContext context) {

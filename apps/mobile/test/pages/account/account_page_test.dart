@@ -32,11 +32,17 @@ void main() {
   const running = AccountState(exportStatus: AccountExportStatus.running);
   final share = FakeShare();
   late MockAccountCubit cubit;
+  late Directory temporary;
 
   setUpAll(() => SharePlatform.instance = share);
 
   setUp(() {
     share.reset();
+    temporary = Directory.systemTemp.createTempSync('account_page');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      pathProvider,
+      (_) async => temporary.path,
+    );
     cubit = MockAccountCubit();
     when(() => cubit.signalStream).thenAnswer((_) => const Stream.empty());
     when(
@@ -50,6 +56,14 @@ void main() {
     when(
       () => cubit.setAnalyticsGranted(granted: any(named: 'granted')),
     ).thenAnswer((_) async {});
+  });
+
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      pathProvider,
+      null,
+    );
+    temporary.deleteSync(recursive: true);
   });
 
   Widget subject() => BlocProvider<AccountCubit>.value(value: cubit, child: const AccountView());
@@ -267,36 +281,6 @@ void main() {
     });
   }
 
-  testWidgets('no dialog and no share sheet once the screen is behind another tab', (
-    tester,
-  ) async {
-    when(() => cubit.state).thenReturn(const AccountState());
-    final controller = signals();
-    final isShown = ValueNotifier(true);
-    addTearDown(isShown.dispose);
-
-    await tester.pumpApp(
-      ValueListenableBuilder(
-        valueListenable: isShown,
-        builder: (context, enabled, child) => TickerMode(enabled: enabled, child: child!),
-        child: subject(),
-      ),
-    );
-    await tester.tap(exportButton());
-    final hand =
-        verify(() => cubit.exportData(share: captureAny(named: 'share'))).captured.single
-            as Future<void> Function(Uint8List);
-    isShown.value = false;
-    await tester.pump();
-
-    controller.add(const AccountExportHasUnsent(count: 1));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() => hand(Uint8List(1)));
-
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(share.shared, isEmpty);
-  });
-
   for (final (failure, text) in [
     (AccountFailure.offline, 'Wymaga internetu.'),
     (AccountFailure.unauthorized, 'Sesja wygasła. Zaloguj się ponownie.'),
@@ -319,49 +303,66 @@ void main() {
     });
   }
 
-  group('leaving while the export runs', () {
-    late MockAccountService accountService;
-    late Completer<Uint8List> fetch;
-    late Directory temporary;
-
-    AccountCubit realCubit() {
-      final sync = MockSyncService();
-      final consent = MockAnalyticsConsentService();
-      when(() => sync.status).thenReturn(const SyncStatus());
-      when(sync.watchStatus).thenAnswer((_) => const Stream.empty());
-      when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
-      when(consent.watch).thenAnswer((_) => const Stream.empty());
-      return AccountCubit(MockAuthService(), sync, consent, accountService);
+  /// Lets real file and channel work finish, which fake async never does.
+  Future<void> settleIo(WidgetTester tester, bool Function() isDone) async {
+    for (var i = 0; i < 100 && !isDone(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
     }
+  }
+
+  File previousExport() =>
+      File('${temporary.path}/export/rewizyta-2020-01-01.zip')..createSync(recursive: true);
+
+  /// Whether `shareExport` left nothing shared and no file behind.
+  void expectNothingShared() {
+    expect(share.shared, isEmpty);
+    expect(Directory('${temporary.path}/export').existsSync(), isFalse);
+  }
+
+  testWidgets('a tap removes the previous ZIP even if the fetch then fails', (tester) async {
+    when(() => cubit.state).thenReturn(const AccountState());
+    final old = previousExport();
+
+    await tester.pumpApp(subject());
+    // The mock never calls share, as when the fetch fails.
+    await tester.tap(exportButton());
+    await settleIo(tester, () => !old.existsSync());
+
+    expect(old.existsSync(), isFalse);
+  });
+
+  group('leaving while the export runs', () {
+    late ValueNotifier<bool> isShown;
+    late StreamController<Object> errors;
+    late StreamController<AccountExportHasUnsent> unsent;
 
     setUp(() {
-      accountService = MockAccountService();
-      fetch = Completer<Uint8List>();
-      when(() => accountService.fetchExport()).thenAnswer((_) => fetch.future);
-      temporary = Directory.systemTemp.createTempSync('account_page');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        pathProvider,
-        (_) async => temporary.path,
-      );
+      isShown = ValueNotifier(true);
+      errors = StreamController<Object>.broadcast();
+      unsent = signals();
+      when(() => cubit.errorStream).thenAnswer((_) => errors.stream);
+      when(() => cubit.state).thenReturn(const AccountState());
     });
 
-    tearDown(() {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
-        pathProvider,
-        null,
-      );
-      temporary.deleteSync(recursive: true);
+    tearDown(() async {
+      isShown.dispose();
+      await errors.close();
     });
 
-    testWidgets('by going back shares nothing', (tester) async {
+    /// Pushes the screen, taps the export and returns what the cubit was given
+    /// to share the ZIP with.
+    Future<Future<void> Function(Uint8List)> startExport(WidgetTester tester) async {
       await tester.pumpApp(
         Builder(
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (context) => BlocProvider<AccountCubit>(
-                  create: (context) => realCubit(),
-                  child: const AccountView(),
+                // The switch of a tab, as the shell does it.
+                builder: (context) => ValueListenableBuilder(
+                  valueListenable: isShown,
+                  builder: (context, enabled, child) => TickerMode(enabled: enabled, child: child!),
+                  child: subject(),
                 ),
               ),
             ),
@@ -373,15 +374,130 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(exportButton());
       await tester.pump();
+      return verify(() => cubit.exportData(share: captureAny(named: 'share'))).captured.single
+          as Future<void> Function(Uint8List);
+    }
 
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    NavigatorState navigator(WidgetTester tester) =>
+        tester.state<NavigatorState>(find.byType(Navigator));
+
+    Future<void> expectDropped(
+      WidgetTester tester,
+      Future<void> Function(Uint8List) hand,
+    ) async {
+      await tester.runAsync(() => hand(Uint8List(1)));
+      errors.add(const LocalizedAccountFailedException(AccountFailure.offline));
+      unsent.add(const AccountExportHasUnsent(count: 1));
       await tester.pumpAndSettle();
+
+      expectNothingShared();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+
+    testWidgets('a screen that stays shares the ZIP', (tester) async {
+      final hand = await startExport(tester);
+
+      await tester.runAsync(() => hand(Uint8List(1)));
+
+      expect(share.shared, hasLength(1));
+    });
+
+    testWidgets('by going back shares nothing', (tester) async {
+      final hand = await startExport(tester);
+
+      navigator(tester).pop();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => hand(Uint8List(1)));
+
+      expectNothingShared();
+    });
+
+    testWidgets('a result right after a push, before any frame, is dropped', (tester) async {
+      final hand = await startExport(tester);
+
+      navigator(tester).push(MaterialPageRoute<void>(builder: (context) => const Scaffold()));
+      await tester.runAsync(() => hand(Uint8List(1)));
+
+      expectNothingShared();
+    });
+
+    testWidgets('for another tab drops it, also once back', (tester) async {
+      final hand = await startExport(tester);
+
+      isShown.value = false;
+      await tester.pump();
+      isShown.value = true;
+      await tester.pump();
+
+      await expectDropped(tester, hand);
+
+      // Errors of the analytics switch still show.
+      errors.add(LocalizedException.create(Exception('disk')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    testWidgets('for another page drops it, also once back', (tester) async {
+      final hand = await startExport(tester);
+
+      navigator(tester).push(MaterialPageRoute<void>(builder: (context) => const Scaffold()));
+      await tester.pumpAndSettle();
+      navigator(tester).pop();
+      await tester.pumpAndSettle();
+
+      await expectDropped(tester, hand);
+    });
+
+    testWidgets('for a page closed again before it covered the screen drops it', (tester) async {
+      final hand = await startExport(tester);
+
+      // Tickers stay on until the new page is fully in, so only the route tells.
+      navigator(tester).push(MaterialPageRoute<void>(builder: (context) => const Scaffold()));
+      await tester.pump();
+      navigator(tester).pop();
+      await tester.pumpAndSettle();
+
+      await expectDropped(tester, hand);
+    });
+
+    testWidgets('leaves the button working, and the next export shares', (tester) async {
+      final sync = MockSyncService();
+      final consent = MockAnalyticsConsentService();
+      final accountService = MockAccountService();
+      final fetch = Completer<Uint8List>();
+      when(() => sync.status).thenReturn(const SyncStatus());
+      when(sync.watchStatus).thenAnswer((_) => const Stream.empty());
+      when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
+      when(consent.watch).thenAnswer((_) => const Stream.empty());
+      when(accountService.fetchExport).thenAnswer((_) => fetch.future);
+      final real = AccountCubit(MockAuthService(), sync, consent, accountService);
+      addTearDown(real.close);
+      bool isEnabled() => tester.widget<FilledButton>(find.byType(FilledButton)).onPressed != null;
+
+      await tester.pumpApp(
+        ValueListenableBuilder(
+          valueListenable: isShown,
+          builder: (context, enabled, child) => TickerMode(enabled: enabled, child: child!),
+          child: BlocProvider<AccountCubit>.value(value: real, child: const AccountView()),
+        ),
+      );
+      await tester.tap(exportButton());
+      await tester.pump();
+      isShown.value = false;
+      await tester.pump();
+      isShown.value = true;
+      await tester.pump();
       fetch.complete(Uint8List(1));
-      await tester.pumpAndSettle();
+      await settleIo(tester, isEnabled);
 
-      verify(() => accountService.fetchExport()).called(1);
+      expect(isEnabled(), isTrue);
       expect(share.shared, isEmpty);
-      expect(temporary.listSync(), isEmpty);
+
+      await tester.tap(exportButton());
+      await settleIo(tester, () => share.shared.isNotEmpty && isEnabled());
+
+      expect(share.shared, hasLength(1));
     });
   });
 }
