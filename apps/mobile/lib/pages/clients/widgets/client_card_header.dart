@@ -15,6 +15,22 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
     final address = client.addressLabel;
+    // Side by side, large text breaks the labels inside the words.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final call = OutlinedButton.icon(
+      onPressed: () => launchExternal(context, Uri(scheme: 'tel', path: client.phone)),
+      icon: const Icon(Icons.call_outlined),
+      label: Text(context.l10n.clientCall),
+    );
+    final sms = OutlinedButton.icon(
+      onPressed: () => SmsSheet.show(
+        context,
+        phone: client.phone!,
+        text: client.sms?.text(context.l10n) ?? '',
+      ),
+      icon: const Icon(Icons.sms_outlined),
+      label: Text(context.l10n.clientSms),
+    );
     return SliverList.list(
       children: [
         Text(client.name, style: textTheme.headlineMedium),
@@ -33,29 +49,20 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
           ),
         if (client.phone != null) ...[
           const SizedBox(height: AppSpacing.md),
-          Row(
-            spacing: AppSpacing.sm,
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => launchExternal(context, Uri(scheme: 'tel', path: client.phone)),
-                  icon: const Icon(Icons.call_outlined),
-                  label: Text(context.l10n.clientCall),
-                ),
-              ),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => SmsSheet.show(
-                    context,
-                    phone: client.phone!,
-                    text: client.sms?.text(context.l10n) ?? '',
-                  ),
-                  icon: const Icon(Icons.sms_outlined),
-                  label: Text(context.l10n.clientSms),
-                ),
-              ),
-            ],
-          ),
+          if (stacked)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.sm,
+              children: [call, sms],
+            )
+          else
+            Row(
+              spacing: AppSpacing.sm,
+              children: [
+                Expanded(child: call),
+                Expanded(child: sms),
+              ],
+            ),
         ],
         // Its own row: a third button beside Zadzwoń and SMS wraps their
         // labels on a phone.
