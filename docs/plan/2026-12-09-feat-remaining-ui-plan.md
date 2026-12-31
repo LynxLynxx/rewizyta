@@ -19,7 +19,7 @@ win (`docs/DESIGN_BRIEF.md`, "Where the prototype and the docs disagree").
 Przywracanie, Logowanie (sign in, sign up, confirm, new password), Dziś (day and
 week), Terminy, Klienci, Klient, Nowy klient / edycja, Zapisz wizytę, Umów
 termin, Dojazd, Więcej, Usługi i cykle (with Usługa and Nowa branża), Podsumowanie
-miesiąca, Konto, Ustawienia (data, template, offsets, planner,
+miesiąca, Konto (sign out only), Ustawienia (data, template, offsets, planner,
 home location), the SMS sheet on Klient (A1 and A5, 2026-12-14:
 `docs/plan/2026-12-14-feat-sms-sheet-home-location-plan.md`), the offline
 banner and confirmations (C1 and C2, 2026-12-16:

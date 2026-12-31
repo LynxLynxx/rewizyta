@@ -316,6 +316,10 @@ void main() {
     await tester.pumpApp(subject());
 
     expect(tester.takeException(), isNull);
+    expect(
+      MediaQuery.textScalerOf(tester.element(find.byType(AccountView))),
+      const TextScaler.linear(2),
+    );
     final size = tester.getSize(find.text(address));
     expect(size.width, lessThan(360));
     expect(size.height, greaterThan(100));
