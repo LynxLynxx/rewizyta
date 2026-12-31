@@ -330,6 +330,13 @@ The user changes the answer with the switch on the Account screen
 (`/more/account`), which a build without a PostHog key does not show. Error
 reports have no switch.
 
+The user is asked once, on the first-run screen (`/onboarding`, the step before
+the client source), while the answer of the signed-in account on this phone is
+missing; skipping the first step opens the question too. The step's skip stores
+nothing, so the question shows again the next time the screen opens. Not asked:
+a build without a PostHog key, and an account restored on another phone, which
+has no first run; the switch is its way to agree.
+
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
 counts as none, and the wipe of the account's data removes it. A withdrawal
