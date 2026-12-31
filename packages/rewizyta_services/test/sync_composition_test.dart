@@ -785,6 +785,28 @@ void main() {
       });
     }
 
+    test("the deleted account signs in while another account's wipe runs: "
+        'it is rolled back', () async {
+      await syncState.write(SyncStateKey.userId, userA.userId);
+      await syncState.write(SyncStateKey.deletionSentFor, userA.userId);
+      await addClient('c1');
+      syncRepository.onWipe = () async {
+        session.session = userA;
+        await pumpEventQueue();
+      };
+      // A's own run cannot send, so its unsent change stays to be seen.
+      api.onPush = () async => throw const SyncFailedException(SyncFailure.offline);
+      session.session = userB;
+
+      await sync.init();
+      await pumpEventQueue();
+
+      expect(syncRepository.wipes, 1);
+      expect(await ids('clients'), ['c1']);
+      expect((await outbox()).keys, ['c1']);
+      expect(await syncState.read(SyncStateKey.userId), userA.userId);
+    });
+
     test('S307: the owner goes while a pull waits: no row and no cursor are stored', () async {
       api
         ..pullResponse = pulled('c1')

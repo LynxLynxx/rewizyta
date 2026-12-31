@@ -380,6 +380,7 @@ final class SyncServiceImpl(
         await _repository.wipe();
       }
       await _syncState.write(SyncStateKey.userId, userId);
+      _ensureSignedIn(userId);
     });
     if (discard) _discardFor = null;
     _clearRestored();
