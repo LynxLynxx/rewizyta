@@ -26,6 +26,7 @@ export 'src/formatters/km_formatter.dart';
 export 'src/formatters/money_formatter.dart';
 export 'src/formatters/phone_formatter.dart';
 export 'src/month/month_summary_view_model.dart';
+export 'src/reminder/reminder_list_item_view_model.dart';
 export 'src/reminder/reminders_settings_view_model.dart';
 export 'src/reminder/sms_failure.dart';
 export 'src/reminder/sms_status.dart';

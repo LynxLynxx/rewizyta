@@ -103,7 +103,7 @@ the security audit (2026-12-02).
 - [x] Template editor with placeholders and live preview; offsets in settings: Ustawienia (M7), 2026-12-09. The preview and the count use the same rule as the gateway (`SmsLength`: 160 / 153 per part in ASCII, 70 / 67 once a Polish letter is in it).
 - [x] Delivery-report webhook; statuses visible in client history. The webhook is done (#110): `sms-webhook` and `record_sms_delivery()` mark reminders `delivered` or `failed`. The history shows them on the client card (#114).
 - [x] Reminder trial and monthly limit (#111): a new account is paid for 30 days, and `claim_due_sms` checks the date, 300 messages a month, Polish numbers and three SMS while `BILLING_ENABLED` is `true`.
-- [x] Reminders screen (`/more/reminders`, #112): the switch for automatic reminders, why they do or do not go out, and the SMS preview. The list of reminders is #113.
+- [x] Reminders screen (`/more/reminders`, #112): the switch for automatic reminders, why they do or do not go out, and the SMS preview. Then who gets an SMS in the next 30 days and what happened to those of the last 30 (#113).
 
 ## M7 – Settings, onboarding and integrations
 
