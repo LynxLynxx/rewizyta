@@ -18,7 +18,13 @@ import android.widget.TextView
 private const val MAX_FONT_SCALE = 1.4f
 
 /** The card or the strip, with what [DraggableFrame] needs to know about it. */
-class CardContent(val view: View, val close: View, val scrolls: (x: Float, y: Float, direction: Int) -> Boolean)
+class CardContent(
+    val view: View,
+    val close: View,
+    val scrolls: (x: Float, y: Float, direction: Int) -> Boolean,
+    /** The button that opens the client, when the card has one. */
+    val open: View? = null,
+)
 
 fun callerCardContent(
     appContext: Context,
@@ -26,6 +32,8 @@ fun callerCardContent(
     strip: Boolean,
     onClose: () -> Unit,
     onSwitch: (() -> Unit)?,
+    /** Null on a locked phone: the card then has no button for the client. */
+    onOpen: (() -> Unit)?,
 ): CardContent {
     // The text grows with the system font up to 1.4 times; past that the card would
     // have to cover the call screen's controls, or hide its own last lines.
@@ -104,7 +112,7 @@ fun callerCardContent(
             }
             addView(close, dp(48f), dp(48f))
         }
-        return CardContent(line, close) { _, _, _ -> false }
+        return CardContent(line, close, { _, _, _ -> false })
     }
 
     val header = LinearLayout(context).apply {
@@ -174,12 +182,27 @@ fun callerCardContent(
     }
     scroll.addView(details)
 
+    // Outside the scroll, so it is there however long the details are.
+    val open = caller.client?.let { (_, label) ->
+        onOpen?.let {
+            text(label, 16f, "IBMPlexSans-SemiBold", R.color.card_text).apply {
+                gravity = Gravity.CENTER
+                minHeight = dp(48f)
+                setPadding(0, 0, dp(16f), 0)
+                isClickable = true
+                setOnClickListener { onOpen() }
+            }
+        }
+    }
+
     val whole = card().apply {
         addView(header)
         addView(scroll)
+        open?.let { addView(it, MATCH_PARENT, WRAP_CONTENT) }
     }
     // A drag that starts on overflowing text scrolls it; anywhere else it moves the card.
-    return CardContent(whole, close) { x, y, direction ->
+    val scrolls = { x: Float, y: Float, direction: Int ->
         isOn(scroll, x, y) && scroll.canScrollVertically(direction)
     }
+    return CardContent(whole, close, scrolls, open)
 }

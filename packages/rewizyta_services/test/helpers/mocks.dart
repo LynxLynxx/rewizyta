@@ -31,6 +31,27 @@ class MockAccountApi() extends Mock implements AccountApi;
 
 class MockSyncService() extends Mock implements SyncService;
 
+class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
+
+/// [holdSession] is real: it runs the action and [isHeld] is true meanwhile.
+class MockAuthService() extends Mock implements AuthService {
+  bool isHeld = false;
+
+  /// Runs before the action, as what happens while a hold waits.
+  void Function()? onHold;
+
+  @override
+  Future<T> holdSession<T>(Future<T> Function() action) async {
+    onHold?.call();
+    isHeld = true;
+    try {
+      return await action();
+    } finally {
+      isHeld = false;
+    }
+  }
+}
+
 class MockReportingService() extends Mock implements ReportingService;
 
 class MockCatalogService() extends Mock implements CatalogService;

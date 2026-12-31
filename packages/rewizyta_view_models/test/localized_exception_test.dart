@@ -88,4 +88,28 @@ void main() {
       'Jeśli obecne hasło nie pasuje, działa już nowe.',
     );
   });
+
+  testWidgets('S321 an unconfirmed deletion says that we do not know', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Localizations(
+        locale: const Locale('pl'),
+        delegates: AppLocalizations.localizationsDelegates,
+        child: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+
+    final exception = LocalizedException.create(const DeletionUnconfirmedException());
+
+    expect(exception, const LocalizedDeletionUnconfirmedException());
+    expect(
+      exception.message(context),
+      'Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.',
+    );
+  });
 }

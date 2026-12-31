@@ -10,7 +10,7 @@ import '../constants/site.dart';
 class PrivacyPage extends StatelessComponent {
   const PrivacyPage({super.key});
 
-  static const lastChanged = '30 września 2026 r.';
+  static const lastChanged = '31 grudnia 2026 r.';
 
   @override
   Component build(BuildContext context) {
@@ -114,6 +114,12 @@ class PrivacyPage extends StatelessComponent {
           ]),
         ]),
         textSection('Jak długo przechowujemy dane', [
+          p([
+            .text(
+              'Na listę można się zapisać do dnia przed startem aplikacji. Od dnia startu nie przyjmujemy '
+              'nowych zapisów.',
+            ),
+          ]),
           ul([
             li([
               .text(

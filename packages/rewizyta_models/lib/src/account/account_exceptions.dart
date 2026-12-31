@@ -19,6 +19,13 @@ final class const UnsentChangesException(final int count) implements Exception {
   String toString() => 'UnsentChangesException($count)';
 }
 
+/// The deletion request was sent and no answer says whether the account is gone.
+/// It carries nothing: the attempt's password and account stay in the service.
+final class const DeletionUnconfirmedException() implements Exception {
+  @override
+  String toString() => 'DeletionUnconfirmedException()';
+}
+
 /// Why an account call failed.
 enum AccountFailure() {
   /// No answer from the server: no connection, or a timeout.

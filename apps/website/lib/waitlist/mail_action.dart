@@ -3,7 +3,6 @@ import 'package:jaspr/jaspr.dart';
 
 import '../constants/site.dart';
 import '../constants/theme.dart';
-import 'signup_form.dart';
 import 'waitlist_client.dart';
 
 final _tokenPattern = RegExp(r'^[A-Za-z0-9_-]{43}$');
@@ -25,7 +24,7 @@ enum MailAction { confirm, unsubscribe }
 
 enum _Phase { ready, sending, failed, done, invalid, noToken }
 
-typedef _Copy = ({String title, String text, ({String label, String href})? link});
+typedef _Copy = ({String title, String text});
 
 /// One button that posts the mail's token, then what the server said. Runs in
 /// the browser because the token rides in the fragment, which never reaches a
@@ -33,6 +32,10 @@ typedef _Copy = ({String title, String text, ({String label, String href})? link
 /// in a message and would confirm or unsubscribe on the reader's behalf.
 class MailActionState<T extends StatefulComponent> extends State<T> {
   MailActionState(this.action);
+
+  /// The VM has no URL fragment to read the token from.
+  @visibleForTesting
+  MailActionState.withToken(this.action, this._token);
 
   final MailAction action;
   final _client = WaitlistClient();
@@ -71,51 +74,40 @@ class MailActionState<T extends StatefulComponent> extends State<T> {
 
   bool get _showsButton => _phase == _Phase.ready || _phase == _Phase.sending || _phase == _Phase.failed;
 
-  static const _signupAgain = (label: 'Zapisz się ponownie', href: '/#${SignupForm.sectionId}');
-
   _Copy get _copy => switch ((action, _phase)) {
     (_, _Phase.noToken) => (
       title: 'Link jest niepełny',
       text:
           'Otwórz go jeszcze raz z wiadomości. Jeśli to nie pomoże, skopiuj cały adres z wiadomości '
           'do paska przeglądarki.',
-      link: null,
     ),
     (MailAction.confirm, _Phase.done) => (
       title: 'Adres potwierdzony. Dziękujemy!',
       text:
-          'Napiszemy, gdy Rewizyta będzie gotowa. Zachowaj kod z wiadomości: wpiszesz go w aplikacji '
+          'O starcie aplikacji napiszemy raz. Zachowaj kod z wiadomości: wpiszesz go w aplikacji '
           'i dostaniesz 3 miesiące za darmo.',
-      link: null,
     ),
     (MailAction.confirm, _Phase.invalid) => (
       title: 'Ten link już nie działa',
-      text:
-          'Jeśli adres jest już potwierdzony, nic więcej nie trzeba robić. Jeśli nie, zapisz się '
-          'jeszcze raz tym samym adresem, a wyślemy nowy link.',
-      link: _signupAgain,
+      text: 'Jeśli adres jest już potwierdzony, nic więcej nie trzeba robić. Jeśli nie, napisz na $contactEmail.',
     ),
     (MailAction.confirm, _) => (
       title: 'Potwierdź zapis na listę',
-      text: 'Jedno kliknięcie. Bez potwierdzenia nie napiszemy do Ciebie, także gdy Rewizyta wystartuje.',
-      link: null,
+      text: 'Jedno kliknięcie. Bez potwierdzenia nie napiszemy do Ciebie.',
     ),
     (MailAction.unsubscribe, _Phase.done) => (
       title: 'Wypisano',
       text: 'Nie napiszemy już na ten adres. Dane z listy usuniemy po 30 dniach.',
-      link: (label: 'Zmiana zdania? Zapisz się ponownie', href: _signupAgain.href),
     ),
     (MailAction.unsubscribe, _Phase.invalid) => (
       title: 'Nie znaleźliśmy tego adresu',
       text:
           'Dane mogły zostać już usunięte. Jeśli mimo to dostajesz od nas wiadomości, '
           'napisz na $contactEmail.',
-      link: null,
     ),
     (MailAction.unsubscribe, _) => (
       title: 'Wypisz się z listy',
       text: 'Po kliknięciu nie wyślemy na ten adres żadnej wiadomości, także tej o starcie aplikacji.',
-      link: null,
     ),
   };
 
@@ -148,7 +140,6 @@ class MailActionState<T extends StatefulComponent> extends State<T> {
           onClick: _send,
           [.text(_buttonLabel)],
         ),
-      if (copy.link case final link?) a(href: link.href, classes: 'mail-card-link', [.text(link.label)]),
     ]);
   }
 
@@ -200,6 +191,5 @@ class MailActionState<T extends StatefulComponent> extends State<T> {
       ),
       css('&:disabled').styles(cursor: .wait),
     ]),
-    css('.mail-card-link').styles(alignSelf: .start, fontSize: 16.px, fontWeight: .w500),
   ];
 }
