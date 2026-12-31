@@ -43,9 +43,8 @@
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
-        <!-- For Telecom to start in the call-screening app when a call ends (from Android's
-             source, not yet seen on a device). It shows nothing. The permission keeps other apps
-             out; the system passes it. -->
+        <!-- Telecom starts it in the call-screening app when a call ends. It shows nothing. The
+             permission keeps other apps out; the system passes it. -->
         <activity
             android:name=".PostCallActivity"
             android:exported="true"

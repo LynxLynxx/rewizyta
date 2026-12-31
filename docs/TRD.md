@@ -1379,17 +1379,20 @@ that the portal shows a card on the technician's instruction.
   - The card closes on its button, with a new call and when the call ends.
     While the phone rings, the screen turning off closes it too; after the
     answer it does not, as the proximity sensor turns the screen off at the ear.
-    The end is read from the audio mode. `PostCallActivity` (invisible) is also
-    registered for `ACTION_POST_CALL`, which by Android's source Telecom sends to
-    the screening app when a call ends; this has not been run yet. A call never
-    answered is closed after 60 seconds (a silent ringer leaves the mode
-    normal). A call waiting behind another changes no mode when answered, so its
+    The end comes from `ACTION_POST_CALL`, which Telecom sends to the screening
+    app as an activity when a call ends (`PostCallActivity`, invisible; it
+    neither wakes the phone nor takes the app in front), and from the audio
+    mode. A call never answered is also closed after 60 seconds, in case neither
+    speaks (a silent ringer leaves the mode normal). A call waiting behind another changes no mode when answered, so its
     card starts as after an answer and has no limit.
   - It can be dragged up and down and remembers the place as a share of the
     screen height. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
     long press on the app's name switches the two.
-  - Android hides overlays over Settings and permission dialogs.
+  - Android hides overlays over Settings, permission dialogs and other screens
+    that ask for it (the emulator's contact editor does); the heads-up call
+    banner lies over a card dragged under it. In landscape the card starts at the
+    bottom edge, below the banner.
   - Until the client lookup is built it shows sample data, in debug builds only;
     profile and release builds show no card.
   - Play review needs the privacy policy URL and a declaration form. iOS gets no

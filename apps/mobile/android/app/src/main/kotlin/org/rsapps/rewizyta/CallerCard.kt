@@ -21,10 +21,9 @@ import android.view.WindowManager
  * so the phone's own call screen keeps every touch outside it.
  *
  * It goes with its close button, with a new call, when the call ends and, only while the phone
- * rings, when the screen turns off. The end is read from the audio mode. [PostCallActivity] is
- * meant to report it too (from Android's source, not yet seen on a device). Neither needs a
- * permission. A silent ringer leaves the mode normal, so [RINGING_LIMIT_MILLIS] closes a card
- * whose call was never answered.
+ * rings, when the screen turns off. The end comes from [PostCallActivity] and from the audio
+ * mode, neither of which needs a permission. A silent ringer leaves the mode normal, so should
+ * Telecom stay quiet too, [RINGING_LIMIT_MILLIS] closes a card whose call was never answered.
  */
 object CallerCard {
     private const val DELAY_MILLIS = 3_000L
