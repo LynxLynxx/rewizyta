@@ -50,6 +50,7 @@ void main() {
   late FakeTransactionRunner transaction;
   late MockGeocodingService geocoding;
   late MockRemindersService reminders;
+  late FakeAnalyticsService analytics;
   late ClientsServiceImpl service;
 
   setUpAll(() => registerFallbackValue(Client(id: '', name: '', createdAt: now, updatedAt: now)));
@@ -61,6 +62,9 @@ void main() {
     transaction = FakeTransactionRunner();
     geocoding = MockGeocodingService();
     reminders = MockRemindersService();
+    analytics = FakeAnalyticsService()
+      ..grant()
+      ..isInTransaction = () => transaction.isRunning;
     when(() => reminders.cancelPending(any())).thenAnswer((_) async {});
     when(() => repository.upsert(any())).thenAnswer((_) async {});
     service = ClientsServiceImpl(
@@ -70,6 +74,7 @@ void main() {
       transaction,
       geocoding,
       reminders,
+      analytics,
       now: () => now,
     );
   });
@@ -427,6 +432,7 @@ void main() {
           clientId: any(named: 'clientId'),
           doneAt: any(named: 'doneAt'),
           equipmentIds: any(named: 'equipmentIds'),
+          isHistory: true,
         ),
       ).thenAnswer(
         (_) async => Visit(id: 'v', clientId: 'c', doneAt: now, createdAt: now, updatedAt: now),
@@ -453,6 +459,7 @@ void main() {
           clientId: any(named: 'clientId'),
           doneAt: any(named: 'doneAt'),
           equipmentIds: any(named: 'equipmentIds'),
+          isHistory: any(named: 'isHistory'),
         ),
       );
     });
@@ -468,11 +475,41 @@ void main() {
       ]);
 
       verify(
-        () => visits.saveVisit(clientId: 'c', doneAt: day, equipmentIds: {'new0', 'new1'}),
+        () => visits.saveVisit(
+          clientId: 'c',
+          doneAt: day,
+          equipmentIds: {'new0', 'new1'},
+          isHistory: true,
+        ),
       ).called(1);
       verify(
-        () => visits.saveVisit(clientId: 'c', doneAt: otherDay, equipmentIds: {'new2'}),
+        () => visits.saveVisit(
+          clientId: 'c',
+          doneAt: otherDay,
+          equipmentIds: {'new2'},
+          isHistory: true,
+        ),
       ).called(1);
+    });
+
+    test('S353: a new client with a last visit gives client_added and marks it history', () async {
+      final day = DateTime.utc(2025, 10, 14);
+      when(() => equipment.findByClient(any())).thenAnswer((_) async => []);
+
+      await service.saveClientWithEquipment(
+        name: 'Jan',
+        equipment: [EquipmentDraft(serviceTypeId: 'yearly', lastVisitAt: day)],
+      );
+
+      verify(
+        () => visits.saveVisit(
+          clientId: any(named: 'clientId'),
+          doneAt: day,
+          equipmentIds: {'new0'},
+          isHistory: true,
+        ),
+      ).called(1);
+      expect(analytics.names, ['client_added']);
     });
 
     test('soft-deletes live equipment missing from the drafts', () async {
@@ -531,6 +568,7 @@ void main() {
         transaction,
         geocoding,
         reminders,
+        analytics,
         now: () => now,
       );
     });
@@ -654,6 +692,7 @@ void main() {
         transaction,
         geocoding,
         reminders,
+        analytics,
         now: () => now,
       );
       when(() => geocoding.locate(any())).thenAnswer((_) async => inPoland);
@@ -803,5 +842,94 @@ void main() {
       await expectLater(service.locateClients(), completes);
       verifyNever(() => geocoding.locate(any()));
     });
+  });
+
+  group('client_added', () {
+    late FakeClientsRepository rows;
+    late ClientsServiceImpl adding;
+
+    setUp(() {
+      rows = FakeClientsRepository();
+      adding = ClientsServiceImpl(
+        rows,
+        equipment,
+        visits,
+        transaction,
+        geocoding,
+        reminders,
+        analytics,
+        now: () => now,
+      );
+      when(() => equipment.findByClient(any())).thenAnswer((_) async => []);
+    });
+
+    Future<Client> add({String? id}) =>
+        adding.saveClientWithEquipment(id: id, name: 'Jan', equipment: const []);
+
+    Future<int> import() => adding.importContacts(const [
+      PickedContact(name: 'Anna', phone: '100 000 001'),
+      PickedContact(name: 'Ola', phone: '100 000 002'),
+      PickedContact(name: 'Ewa', phone: '100 000 003'),
+    ]);
+
+    test('S351: a new client gives one event after the transaction', () async {
+      await add();
+
+      expect(analytics.names, ['client_added']);
+      expect(analytics.events.single.properties, isEmpty);
+      expect(analytics.events.single.inTransaction, isFalse);
+    });
+
+    test('S351: an edit and a plain saveClient give none', () async {
+      final client = await adding.saveClient(name: 'Jan');
+      await add(id: client.id);
+
+      expect(analytics.events, isEmpty);
+    });
+
+    test('S351: a save that throws gives none', () async {
+      await expectLater(
+        adding.saveClientWithEquipment(name: ' ', equipment: const []),
+        throwsA(isA<ClientValidationException>()),
+      );
+      when(() => equipment.findByClient(any())).thenThrow(StateError('database is locked'));
+      await expectLater(add(), throwsStateError);
+
+      expect(analytics.events, isEmpty);
+    });
+
+    test('S352: an import of three contacts gives one event after the transaction', () async {
+      expect(await import(), 3);
+
+      expect(analytics.names, ['client_added']);
+      expect(analytics.events.single.properties, isEmpty);
+      expect(analytics.events.single.inTransaction, isFalse);
+    });
+
+    test('S352: an import where every number is taken gives none', () async {
+      await import();
+      analytics.events.clear();
+
+      expect(await import(), 0);
+      expect(analytics.events, isEmpty);
+    });
+
+    test('S352: an import that throws gives none', () async {
+      await expectLater(
+        adding.importContacts(const [PickedContact(name: 'Anna'), PickedContact(name: '')]),
+        throwsA(isA<ClientValidationException>()),
+      );
+
+      expect(analytics.events, isEmpty);
+    });
+
+    for (final MapEntry(key: how, value: capture) in analyticsFailures.entries) {
+      test('S354: a save and an import finish when capture $how', () async {
+        analytics.onCapture = capture;
+
+        expect((await add()).name, 'Jan');
+        expect(await import(), 3);
+      });
+    }
   });
 }

@@ -9,43 +9,6 @@ import 'package:test/test.dart';
 
 import 'helpers/mocks.dart';
 
-/// The switch and the account id as the real adapter keeps them.
-final class FakeAnalyticsService() implements AnalyticsService {
-  String? userId;
-  bool enabled = false;
-  final calls = <String>[];
-
-  bool get sends => enabled && userId != null;
-
-  @override
-  Future<void> identify(String userId, {Map<String, Object?> properties = const {}}) async {
-    this.userId = userId;
-    calls.add('identify $userId');
-  }
-
-  @override
-  Future<void> setEnabled({required bool enabled}) async {
-    this.enabled = enabled;
-    calls.add('setEnabled $enabled');
-  }
-
-  @override
-  Future<void> reset() async {
-    userId = null;
-    enabled = false;
-    calls.add('reset');
-  }
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<void> capture(String event, {Map<String, Object?> properties = const {}}) async {}
-
-  @override
-  Future<void> screen(String name) async {}
-}
-
 void main() {
   late AppDatabase db;
   late AppSettingsRepository settings;
