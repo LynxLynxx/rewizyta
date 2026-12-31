@@ -129,10 +129,11 @@ void main() {
     mockKotlin(tester);
     final router = AppRouterFactory.create(session: session);
     addTearDown(router.dispose);
-    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
+    // Before the first frame, as bootstrap calls it right after runApp.
     unawaited(
       OpenClientRequests(router: router, session: session, clients: clients).start(),
     );
+    await tester.pumpWidget(App(router: router, connection: connectionCubit()));
     await settle(tester);
     return router;
   }
@@ -308,6 +309,7 @@ void main() {
         waiting = _jan;
         final router = await start(tester, session: session);
         await open(tester, _adam);
+        expect(router.canPop(), isFalse);
 
         changes.add(const SessionState(gate: SessionGate.ready));
         await settle(tester);
