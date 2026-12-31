@@ -31,9 +31,7 @@ final class ClientsServiceImpl(
   Future<void>? _locating;
 
   @override
-  Stream<List<Client>> watchClients() => _repository.watchAll().map(
-    (clients) => [...clients]..sort((a, b) => comparePolish(a.name, b.name)),
-  );
+  Stream<List<Client>> watchClients() => _repository.watchAll().map(_byName);
 
   @override
   Stream<Client> watchClient(String id) =>
@@ -46,6 +44,13 @@ final class ClientsServiceImpl(
       throw ClientNotFoundException(id);
     }
     return client;
+  }
+
+  @override
+  Future<List<Client>> findByPhone(String phone) async {
+    final e164 = normalizePhone(phone);
+    if (e164 == null || !isE164(e164)) return const [];
+    return _byName(await _repository.findByPhone(e164));
   }
 
   @override
@@ -236,6 +241,9 @@ final class ClientsServiceImpl(
     final parts = [?cleanText(client.addressLine), ?town];
     return parts.isEmpty ? null : parts.join(', ');
   }
+
+  static List<Client> _byName(List<Client> clients) =>
+      [...clients]..sort((a, b) => comparePolish(a.name, b.name));
 
   @override
   Future<void> deleteClient(String id) => _transaction.run(() async {

@@ -92,4 +92,27 @@ void main() {
     expect(found!.createdAt.isUtc, isTrue);
     expect(found.createdAt, local.toUtc());
   });
+
+  test('S118: findByPhone returns every live client with the number', () async {
+    Client withPhone(String id, String phone, {DateTime? deletedAt}) => Client(
+      id: id,
+      name: id,
+      phone: phone,
+      createdAt: t0,
+      updatedAt: t0,
+      deletedAt: deletedAt,
+    );
+    await repository.upsert(withPhone('one', '+48100000001'));
+    await repository.upsert(withPhone('first', '+48601234567'));
+    await repository.upsert(withPhone('second', '+48601234567'));
+    await repository.upsert(withPhone('deleted', '+48601234567', deletedAt: t0));
+
+    Future<List<String>> ids(String phone) async => [
+      for (final client in await repository.findByPhone(phone)) client.id,
+    ];
+
+    expect(await ids('+48100000001'), ['one']);
+    expect(await ids('+48601234567'), unorderedEquals(['first', 'second']));
+    expect(await ids('+48100000002'), isEmpty);
+  });
 }

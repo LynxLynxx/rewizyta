@@ -13,6 +13,9 @@ abstract interface class ClientsRepository() {
 
   Future<Client?> find(String id);
 
+  /// Every live client with this E.164 [phone], in no particular order.
+  Future<List<Client>> findByPhone(String phone);
+
   /// Upserts the row and appends an outbox entry in one transaction.
   Future<void> upsert(Client client);
 }

@@ -62,11 +62,14 @@ fun callerCardContent(
     fun spaced(top: Float, width: Int = MATCH_PARENT) =
         LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { topMargin = dp(top) }
 
-    fun statusTag() =
-        text(caller.status, 13f, "IBMPlexSans-SemiBold", caller.tag.text).apply {
-            background = shape(caller.tag.background, 5f)
+    fun statusTag(): TextView? {
+        val status = caller.status ?: return null
+        val tag = caller.tag ?: return null
+        return text(status, 13f, "IBMPlexSans-SemiBold", tag.text).apply {
+            background = shape(tag.background, 5f)
             setPadding(dp(8f), dp(3f), dp(8f), dp(3f))
         }
+    }
 
     val close = text("×", 26f, "IBMPlexSans-Regular", R.color.card_text).apply {
         gravity = Gravity.CENTER
@@ -93,10 +96,12 @@ fun callerCardContent(
                 text(caller.name, 17f, "IBMPlexSans-Bold", R.color.card_text),
                 LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
             )
-            addView(
-                statusTag(),
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8f) },
-            )
+            statusTag()?.let {
+                addView(
+                    it,
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8f) },
+                )
+            }
             addView(close, dp(48f), dp(48f))
         }
         return CardContent(line, close) { _, _, _ -> false }
@@ -129,17 +134,19 @@ fun callerCardContent(
         orientation = LinearLayout.VERTICAL
         setPadding(0, 0, dp(16f), dp(16f))
         addView(text(caller.name, 22f, "IBMPlexSans-Bold", R.color.card_text, 2))
-        addView(statusTag(), spaced(8f, WRAP_CONTENT))
+        statusTag()?.let { addView(it, spaced(8f, WRAP_CONTENT)) }
         caller.equipment?.let {
             addView(
                 text(it, 16f, "IBMPlexSans-SemiBold", R.color.card_text, if (large) 1 else 2),
                 spaced(10f),
             )
         }
-        addView(
-            View(context).apply { setBackgroundColor(colour(R.color.card_line)) },
-            LinearLayout.LayoutParams(MATCH_PARENT, dp(1f)).apply { topMargin = dp(10f) },
-        )
+        if (caller.lastVisit != null || caller.address != null) {
+            addView(
+                View(context).apply { setBackgroundColor(colour(R.color.card_line)) },
+                LinearLayout.LayoutParams(MATCH_PARENT, dp(1f)).apply { topMargin = dp(10f) },
+            )
+        }
         caller.lastVisit?.let { (label, date) ->
             addView(
                 LinearLayout(context).apply {
