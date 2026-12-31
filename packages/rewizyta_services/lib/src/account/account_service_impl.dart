@@ -174,6 +174,7 @@ final class AccountServiceImpl(
   }
 
   Future<void> _finishDeletion(String userId) async {
+    _deletedUserId = userId;
     _unconfirmed = null;
     await _auth.signOut();
     await _sync.wipeDeletedAccount();
@@ -182,7 +183,6 @@ final class AccountServiceImpl(
     } on Object {
       // The account is gone all the same; the next app start clears them.
     }
-    _deletedUserId = userId;
   }
 
   /// The server still has the account: no attempt is waiting for an answer.

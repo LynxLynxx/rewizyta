@@ -430,7 +430,7 @@ void main() {
         verify(api.delete).called(2);
       });
 
-      test('a queued deletion after a failed one is sent', () async {
+      test('a queued deletion while the deleted account still has a session is sent', () async {
         release.complete();
         var attempts = 0;
         when(sync.wipeDeletedAccount).thenAnswer((_) async {

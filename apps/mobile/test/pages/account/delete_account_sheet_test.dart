@@ -167,6 +167,21 @@ void main() {
     verifyNever(cubit.submit);
   });
 
+  for (final button in ['Anuluj', 'Eksportuj dane']) {
+    testWidgets('a second tap on $button while the sheet closes pops nothing else', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.tap(find.text(button));
+      await tester.tap(find.text(button), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DeleteAccountSheetView), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+    });
+  }
+
   testWidgets('S328: the export button closes the sheet asking for an export', (tester) async {
     await open(tester);
 
@@ -297,6 +312,11 @@ void main() {
       await swipe(tester);
       await tester.pump(landing);
       final message = await unconfirmedMessage(tester);
+      // The first landing finds the sheet still mounted.
+      expect(
+        find.byType(DeleteAccountSheetView),
+        landing < const Duration(seconds: 1) ? findsOneWidget : findsNothing,
+      );
       outcome.complete(unconfirmed);
       await tester.pumpAndSettle();
 
