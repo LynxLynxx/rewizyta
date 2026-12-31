@@ -16,6 +16,12 @@ The model was `docs/qa/runs/issue-127/r1-locked-card.png`.
 - The card shows the same lines in the same order as the model, with nothing
   cut off. The equipment line fits on one line at both widths.
 - The phone's own part shows the number and no name.
+- The phone is 320×640 px (1:2) at both widths, whatever the card holds: status
+  bar at the top, caller above the card, call buttons near the bottom.
+- With every font size on the page doubled (a script in the page, since a
+  browser's default text size does not change sizes set in pixels), the phone
+  grows to 320×1106 px, nothing leaves its screen, and there is no sideways
+  scrolling at either width.
 - `apps/website/web/og-image.png` is 1200×630, shows the same card and uses the
   IBM Plex fonts.
 

@@ -94,6 +94,7 @@ class Hero extends StatelessComponent {
     css('.hero-phone-slot').styles(
       display: .flex,
       justifyContent: .center,
+      alignItems: .start,
       flex: Flex(grow: 0, shrink: 1, basis: 340.px),
     ),
     css('.button-primary').styles(
@@ -167,8 +168,9 @@ class IncomingCallCard extends StatelessComponent {
   @css
   static List<StyleRule> get styles => [
     css('.phone').styles(
+      display: .flex,
       width: 100.percent,
-      maxWidth: 340.px,
+      maxWidth: 320.px,
       padding: .all(10.px),
       radius: .circular(40.px),
       shadow: BoxShadow(
@@ -178,26 +180,30 @@ class IncomingCallCard extends StatelessComponent {
         spread: (-30).px,
         color: const Color.rgba(29, 28, 26, 0.45),
       ),
+      flexDirection: .column,
       backgroundColor: Palette.ink,
+      // A real phone's proportions; content that needs more (large text) still grows it.
+      raw: {'aspect-ratio': '1 / 2'},
     ),
     css('.phone-screen').styles(
       display: .flex,
       radius: .circular(31.px),
-      overflow: .hidden,
       flexDirection: .column,
+      flex: Flex(grow: 1),
       backgroundColor: Palette.ink2,
     ),
     css('.phone-status').styles(
       display: .flex,
       padding: .only(top: 14.px, left: 24.px, right: 24.px),
       justifyContent: .spaceBetween,
+      gap: Gap(column: 12.px),
       color: Palette.onDarkMuted,
       fontFamily: monoFont,
       fontSize: 12.px,
     ),
     css('.phone-caller').styles(
       display: .flex,
-      padding: .only(top: 22.px, left: 20.px, right: 20.px, bottom: 16.px),
+      padding: .only(top: 52.px, left: 20.px, right: 20.px, bottom: 36.px),
       flexDirection: .column,
       gap: Gap(row: 4.px),
       textAlign: .center,
@@ -250,7 +256,8 @@ class IncomingCallCard extends StatelessComponent {
     ),
     css('.phone-buttons').styles(
       display: .flex,
-      padding: .only(top: 20.px, bottom: 24.px),
+      padding: .only(top: 20.px, bottom: 36.px),
+      margin: .only(top: Unit.auto),
       justifyContent: .spaceAround,
     ),
     css('.phone-button').styles(
