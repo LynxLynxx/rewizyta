@@ -123,6 +123,10 @@
   "@clientSaved": {
     "description": "Snackbar after editing a client."
   },
+  "callerCardOpen": "Otwórz klienta",
+  "@callerCardOpen": {
+    "description": "Button on the incoming-call card that opens the client in the app."
+  },
   "clientFormNewTitle": "Nowy klient",
   "@clientFormNewTitle": {
     "description": "Title of the add-client form."
@@ -1677,6 +1681,42 @@
   "promoRateLimited": "Za dużo prób. Spróbuj za godzinę.",
   "@promoRateLimited": {
     "description": "Under the promo code field: too many tries in an hour."
+  },
+  "onboardingCallerTitle": "Zobacz, kto dzwoni",
+  "@onboardingCallerTitle": {
+    "description": "First run: heading of the caller card step."
+  },
+  "onboardingCallerHint": "Gdy zadzwoni klient, pokażemy jego nazwisko, termin, urządzenia, ostatnią wizytę i adres. Także na zablokowanym telefonie.",
+  "@onboardingCallerHint": {
+    "description": "First run: what the caller card shows, and that it also shows on a locked phone."
+  },
+  "onboardingCallerPermissions": "Android zapyta o rozpoznawanie połączeń i o kontakty. Bez kontaktów karta nie pokaże klientów zapisanych w telefonie. Wrócisz tu później: Więcej, Pierwsze uruchomienie.",
+  "@onboardingCallerPermissions": {
+    "description": "First run: what Android will ask for, why, and where to find the step later."
+  },
+  "onboardingCallerEnable": "Włącz kartę",
+  "@onboardingCallerEnable": {
+    "description": "First run: button that asks for the call-screening role and the contacts."
+  },
+  "onboardingCallerOn": "Karta jest włączona.",
+  "@onboardingCallerOn": {
+    "description": "First run: the caller card has everything it needs."
+  },
+  "onboardingCallerRefused": "Karta jest wyłączona. Możesz ją włączyć też w ustawieniach telefonu, w aplikacjach domyślnych.",
+  "@onboardingCallerRefused": {
+    "description": "First run: after the role was refused."
+  },
+  "onboardingCallerNoContacts": "Karta jest włączona, ale nie pokaże klientów zapisanych w kontaktach telefonu.",
+  "@onboardingCallerNoContacts": {
+    "description": "First run: the role is given, the contacts are not."
+  },
+  "onboardingCallerContacts": "Zezwól na kontakty",
+  "@onboardingCallerContacts": {
+    "description": "First run: button that asks for the contacts again."
+  },
+  "onboardingCallerSettings": "Otwórz ustawienia telefonu",
+  "@onboardingCallerSettings": {
+    "description": "First run: button that opens the phone's default apps."
   },
   "onboardingSourceTitle": "Skąd weźmiemy klientów?",
   "@onboardingSourceTitle": {

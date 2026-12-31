@@ -13,6 +13,10 @@ class MockProfileService() extends Mock implements ProfileService;
 
 class MockAccountService() extends Mock implements AccountService;
 
+class MockCallerCardRoleService() extends Mock implements CallerCardRoleService;
+
+class MockContactsService() extends Mock implements ContactsService;
+
 void main() {
   final now = DateTime.utc(2026);
   final chimney = Trade(id: 't1', template: TradeTemplate.chimney, createdAt: now, updatedAt: now);
@@ -40,6 +44,8 @@ void main() {
   late MockCatalogService catalogService;
   late MockProfileService profileService;
   late MockAccountService accountService;
+  late MockCallerCardRoleService role;
+  late MockContactsService contacts;
   late OnboardingCubit cubit;
   late List<OnboardingSignal> signals;
   late List<Object> errors;
@@ -52,7 +58,12 @@ void main() {
     profileService = MockProfileService();
     when(profileService.watch).thenAnswer((_) => Stream.value(null));
     accountService = MockAccountService();
-    cubit = OnboardingCubit(catalogService, profileService, accountService);
+    role = MockCallerCardRoleService();
+    when(role.access).thenAnswer((_) async => CallerCardAccess.unsupported);
+    when(role.openSettings).thenAnswer((_) async {});
+    contacts = MockContactsService();
+    when(contacts.requestPermission).thenAnswer((_) async => true);
+    cubit = OnboardingCubit(catalogService, profileService, accountService, role, contacts);
     signals = [];
     errors = [];
     cubit.signalStream.listen(signals.add);
@@ -479,7 +490,11 @@ void main() {
       when(save).thenAnswer((_) async => profile);
       owns([chimney]);
       await cubit.init();
-      expect(cubit.state.steps, OnboardingStep.values);
+      expect(cubit.state.steps, [
+        OnboardingStep.profile,
+        OnboardingStep.promo,
+        OnboardingStep.source,
+      ]);
 
       cubit.back();
       expect(cubit.state.step, OnboardingStep.profile);
@@ -646,5 +661,274 @@ void main() {
     for (final secret in [code, '601', 'Kominiarstwo Testowe', 'Anna']) {
       expect(text, isNot(contains(secret)));
     }
+  });
+
+  void phone(CallerCardAccess access) => when(role.access).thenAnswer((_) async => access);
+
+  void answers(CallerCardAccess access) => when(role.request).thenAnswer((_) async => access);
+
+  for (final hasProfile in [true, false]) {
+    for (final hasCard in [true, false]) {
+      test('S284: profile $hasProfile, card $hasCard: next and back follow the steps', () async {
+        has(hasProfile ? profile : null);
+        when(save).thenAnswer((_) async => profile);
+        owns([chimney]);
+        phone(hasCard ? CallerCardAccess.off : CallerCardAccess.unsupported);
+        await cubit.init();
+        final steps = [
+          OnboardingStep.profile,
+          if (hasProfile) OnboardingStep.promo,
+          if (hasCard) OnboardingStep.callerCard,
+          OnboardingStep.source,
+        ];
+        expect(cubit.state.steps, steps);
+
+        await cubit.submit();
+        expect(cubit.state.step, steps[1]);
+        cubit.back();
+        final forward = [cubit.state.step];
+        for (var i = 1; i < steps.length; i++) {
+          cubit.next();
+          forward.add(cubit.state.step);
+        }
+        expect(forward, steps);
+        final backward = [cubit.state.step];
+        for (var i = 1; i < steps.length; i++) {
+          cubit.back();
+          backward.add(cubit.state.step);
+        }
+        expect(backward, steps.reversed);
+        verifyNever(role.request);
+        verifyNever(contacts.requestPermission);
+      });
+    }
+  }
+
+  test('S284: the access is in before loading ends, after a failed trades read too', () async {
+    when(
+      catalogService.watchTrades,
+    ).thenAnswer((_) => Stream.error(const ServiceTypeNotFoundException('x')));
+    final read = Completer<CallerCardAccess>();
+    when(role.access).thenAnswer((_) => read.future);
+
+    final init = cubit.init();
+    await flush();
+    expect(cubit.state.isLoading, isTrue);
+    read.complete(CallerCardAccess.off);
+    await init;
+
+    expect(cubit.state.isLoading, isFalse);
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+  });
+
+  test('S284: with trades and a profile too, the access is in before loading ends', () async {
+    owns([chimney]);
+    has(profile);
+    final read = Completer<CallerCardAccess>();
+    when(role.access).thenAnswer((_) => read.future);
+
+    final init = cubit.init();
+    await flush();
+    expect(cubit.state.isLoading, isTrue);
+    read.complete(CallerCardAccess.off);
+    await init;
+
+    expect(cubit.state.isLoading, isFalse);
+    expect(cubit.state.hasProfile, isTrue);
+    expect(cubit.state.ownedTrades, {TradeTemplate.chimney});
+    expect(cubit.state.steps, OnboardingStep.values);
+  });
+
+  /// Loaded on a phone that reads [access].
+  Future<void> onPhone([CallerCardAccess access = CallerCardAccess.off]) async {
+    phone(access);
+    await cubit.init();
+  }
+
+  test('S285: allowed, the role and then the contacts, saving in one span', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    phone(CallerCardAccess.on);
+    final states = <OnboardingState>[];
+    final subscription = cubit.stream.listen(states.add);
+    addTearDown(subscription.cancel);
+
+    await cubit.requestCallerCard();
+    await flush();
+
+    verifyInOrder([role.request, contacts.requestPermission, role.access]);
+    expect(states.map((state) => (state.isSaving, state.callerCardAccess)), [
+      (true, CallerCardAccess.off),
+      (false, CallerCardAccess.on),
+    ]);
+    expect(cubit.state.callerCardRefused, isFalse);
+  });
+
+  test('S285: refused, the contacts are not asked for, and a refresh keeps it', () async {
+    await onPhone();
+    answers(CallerCardAccess.off);
+
+    await cubit.requestCallerCard();
+
+    expect(cubit.state.callerCardRefused, isTrue);
+    expect(cubit.state.isSaving, isFalse);
+    verifyNever(contacts.requestPermission);
+    await cubit.refreshCallerCard();
+    expect(cubit.state.callerCardRefused, isTrue);
+  });
+
+  test('S285: a refresh alone is never a refusal, and another access clears one', () async {
+    await onPhone(CallerCardAccess.on);
+    phone(CallerCardAccess.off);
+    await cubit.refreshCallerCard();
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+    expect(cubit.state.callerCardRefused, isFalse);
+
+    answers(CallerCardAccess.off);
+    await cubit.requestCallerCard();
+    phone(CallerCardAccess.on);
+    await cubit.refreshCallerCard();
+    expect(cubit.state.callerCardAccess, CallerCardAccess.on);
+    expect(cubit.state.callerCardRefused, isFalse);
+  });
+
+  test('S285: contacts refused', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    phone(CallerCardAccess.withoutContacts);
+    when(contacts.requestPermission).thenAnswer((_) async => false);
+
+    await cubit.requestCallerCard();
+
+    expect(cubit.state.callerCardAccess, CallerCardAccess.withoutContacts);
+    expect(cubit.state.callerCardRefused, isFalse);
+  });
+
+  test('S285: a second call, a refresh and next do nothing while a dialog is open', () async {
+    await onPhone();
+    final dialog = Completer<CallerCardAccess>();
+    when(role.request).thenAnswer((_) => dialog.future);
+    clearInteractions(role);
+
+    final first = cubit.requestCallerCard();
+    await cubit.requestCallerCard();
+    await cubit.refreshCallerCard();
+    cubit.next();
+    expect(cubit.state.step, OnboardingStep.profile);
+    dialog.complete(CallerCardAccess.off);
+    await first;
+
+    verify(role.request).called(1);
+    verifyNever(role.access);
+  });
+
+  test('S285: a refresh that was reading when a dialog opened is dropped', () async {
+    await onPhone();
+    final read = Completer<CallerCardAccess>();
+    when(role.access).thenAnswer((_) => read.future);
+    final dialog = Completer<CallerCardAccess>();
+    when(role.request).thenAnswer((_) => dialog.future);
+
+    final refresh = cubit.refreshCallerCard();
+    final request = cubit.requestCallerCard();
+    read.complete(CallerCardAccess.on);
+    await refresh;
+
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+    dialog.complete(CallerCardAccess.off);
+    await request;
+  });
+
+  test('S285: unsupported after loading keeps the step; after a request it is a refusal', () async {
+    await onPhone();
+    phone(CallerCardAccess.unsupported);
+    await cubit.refreshCallerCard();
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+    expect(cubit.state.callerCardRefused, isFalse);
+
+    answers(CallerCardAccess.unsupported);
+    await cubit.requestCallerCard();
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+    expect(cubit.state.callerCardRefused, isTrue);
+    expect(cubit.state.steps, contains(OnboardingStep.callerCard));
+  });
+
+  test('S285: an unsupported re-read after the contacts keeps the granted role', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    phone(CallerCardAccess.unsupported);
+
+    await cubit.requestCallerCard();
+
+    expect(cubit.state.callerCardAccess, CallerCardAccess.withoutContacts);
+    expect(cubit.state.callerCardRefused, isFalse);
+  });
+
+  test('S285: a failing contacts request ends the saving and keeps the role', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    when(contacts.requestPermission).thenThrow(Exception('busy'));
+
+    await cubit.requestCallerCard();
+    await flush();
+
+    expect(cubit.state.isSaving, isFalse);
+    expect(cubit.state.callerCardAccess, CallerCardAccess.withoutContacts);
+    expect(errors, hasLength(1));
+  });
+
+  for (final permission in ContactsPermission.values) {
+    test('S383: asked again and ${permission.name}', () async {
+      await onPhone(CallerCardAccess.withoutContacts);
+      answers(CallerCardAccess.withoutContacts);
+      when(contacts.requestPermissionAgain).thenAnswer((_) async => permission);
+      when(contacts.openPermissionSettings).thenAnswer((_) async {});
+
+      await cubit.requestCallerCard();
+
+      verify(contacts.requestPermissionAgain).called(1);
+      verifyNever(contacts.requestPermission);
+      if (permission == ContactsPermission.blocked) {
+        verify(contacts.openPermissionSettings).called(1);
+      } else {
+        verifyNever(contacts.openPermissionSettings);
+      }
+      expect(cubit.state.isSaving, isFalse);
+      // Back from the settings, the resume reads what was allowed there.
+      phone(CallerCardAccess.on);
+      await cubit.refreshCallerCard();
+      expect(cubit.state.callerCardAccess, CallerCardAccess.on);
+    });
+  }
+
+  test('S383: asking for the card never opens the settings', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    phone(CallerCardAccess.withoutContacts);
+
+    await cubit.requestCallerCard();
+
+    verifyNever(contacts.requestPermissionAgain);
+    verifyNever(contacts.openPermissionSettings);
+  });
+
+  test('S285: openCallerCardSettings opens them', () async {
+    await cubit.openCallerCardSettings();
+
+    verify(role.openSettings).called(1);
+  });
+
+  test('S285: a result after close() changes nothing and asks for nothing more', () async {
+    await onPhone();
+    final dialog = Completer<CallerCardAccess>();
+    when(role.request).thenAnswer((_) => dialog.future);
+    final request = cubit.requestCallerCard();
+
+    await cubit.close();
+    dialog.complete(CallerCardAccess.withoutContacts);
+    await request;
+
+    expect(cubit.state.callerCardAccess, CallerCardAccess.off);
+    verifyNever(contacts.requestPermission);
   });
 }

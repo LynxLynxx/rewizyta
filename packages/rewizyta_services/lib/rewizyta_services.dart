@@ -2,7 +2,7 @@
 /// touch a repository directly.
 ///
 /// Adapters for third-party SDKs (analytics, reporting, push, contacts,
-/// geocoding) are declared here as interfaces with no-op implementations.
+/// geocoding, the call-screening role) are declared here as interfaces with no-op implementations.
 /// Vendor implementations live in the app (apps/mobile/lib/app/integrations/)
 /// because they need platform plugins, and are chosen in the DI container
 /// from AppConfig.
@@ -28,6 +28,8 @@ export 'src/auth/auth_service_impl.dart';
 export 'src/auth/noop_auth_api.dart';
 export 'src/auth/user_session_observer.dart';
 export 'src/auth/user_session_observer_impl.dart';
+export 'src/caller_card/caller_card_role_service.dart';
+export 'src/caller_card/noop_caller_card_role_service.dart';
 export 'src/catalog/catalog_service.dart';
 export 'src/catalog/catalog_service_impl.dart';
 export 'src/client/clients_service.dart';

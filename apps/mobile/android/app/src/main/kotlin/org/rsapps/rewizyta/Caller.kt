@@ -12,6 +12,8 @@ data class Caller(
     /** The label and the date, such as `clientFormLastVisit` and `18.12.2025`. */
     val lastVisit: Pair<String, String>?,
     val address: String?,
+    /** The client's id and the text of the button that opens it; only when one client has the number. */
+    val client: Pair<String, String>? = null,
 )
 
 /** The card in what `callerCard` in Dart answers, or null without a name. */
@@ -22,6 +24,8 @@ fun callerFrom(data: Map<*, *>): Caller? {
     val tag = DueTag.entries.firstOrNull { it.name.lowercase() == text("tag") }
     val label = text("lastVisitLabel")
     val date = text("lastVisit")
+    val id = text("clientId")
+    val open = text("openLabel")
     return Caller(
         name = name,
         status = status.takeIf { tag != null },
@@ -29,6 +33,7 @@ fun callerFrom(data: Map<*, *>): Caller? {
         equipment = text("equipment"),
         lastVisit = if (label != null && date != null) label to date else null,
         address = text("address"),
+        client = if (id != null && open != null) id to open else null,
     )
 }
 

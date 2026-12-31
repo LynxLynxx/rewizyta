@@ -285,6 +285,7 @@ self-hoster can build without any account:
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
+| `CallerCardRoleService` | Android's call-screening role (platform API, no key) | none (`NoopCallerCardRoleService`: the first run has no caller card step) | `…/android_caller_card_role_service.dart` |
 
 `AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
 also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
@@ -1383,7 +1384,13 @@ banner.
   posts to the `waitlist-signup` edge function (rate-limited, decoy field),
   which inserts into `waitlist_signups`, sends the confirmation mail and returns
   the promo code. `/potwierdz/` and `/wypisz/` carry the buttons the mail links
-  to; `/prywatnosc/` is the privacy notice. The site has no Supabase key; the
+  to; `/prywatnosc/` is the privacy notice. The sign-up closes on the launch
+  date and the static pages cannot know that date, so the texts of the mail
+  pages are true both before and after the launch, and their cards offer no new
+  sign-up (the header link that every page shows changes at launch, #130). An
+  old copy of the form, sent after the sign-up closed, gets 410 `signup_closed`
+  and shows that the sign-up has ended and the app is out, with a link that
+  loads the home page again. The site has no Supabase key; the
   functions' URLs are public and the table is written only through the
   functions' service role. (The client portal, after MVP, is the first page to
   carry the publishable key, which is public by design; see "Client portal".)
@@ -1533,14 +1540,24 @@ that the portal shows a card on the technician's instruction.
   Android 11, to an app that declares it), and no call-log or phone-state
   permission. A call from a number in the phone's contacts is screened only
   while the app holds `READ_CONTACTS`.
+  - The first run's caller card step asks for both, and only on a tap, on
+    Android 11 or later. `CallerCardRole.kt` behind the channel
+    `org.rsapps.rewizyta/caller_card_role` (`access`, `request`,
+    `openSettings`; `AndroidCallerCardRoleService` in Dart) opens
+    `RoleManager.createRequestRoleIntent`; once the role is given the contacts
+    are asked through `ContactsService.requestPermission`. After two refusals
+    Android may open no dialog. For the role, the phone's default apps are then
+    the way; for the contacts, `onboardingCallerContacts`
+    (`requestPermissionAgain`) opens the app's own page in the settings. The
+    app cannot give the role back: the card is switched off in the default apps too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as
     its only argument, so it works with the app closed. It runs no `bootstrap`:
     no Supabase, no sync, no reporting. It answers once on the channel
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
-    `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
-    one client has the number), or null for no card. Kotlin ends the engine,
+    `lastVisitLabel` with `lastVisit`, `address`, `clientId` with `openLabel`;
+    everything but `name` only when one client has the number), or null for no card. Kotlin ends the engine,
     after the answer or after 10 seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
@@ -1571,6 +1588,32 @@ that the portal shows a card on the technician's instruction.
     screen height, upright and sideways apart. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
     long press on the app's name switches the two.
+  - On an unlocked phone the open card of one client ends with a button, outside
+    the part that scrolls, with the text of `callerCardOpen`; the strip has none.
+    Locking has no broadcast, so the half-second poll of the call also reads
+    `isKeyguardLocked` and draws the card again; the tap reads it once more.
+    A tap starts `MainActivity` by its class, with the client's id in the extra
+    `clientId`, and only then closes the card: Android 15 lets an app start a
+    screen from the background only while its overlay is visible. The intent has
+    the launcher's action and category and `CLEAR_TOP` with `SINGLE_TOP`, so the
+    running activity takes it and no second one (with a second engine) is made.
+    The call goes on.
+  - `MainActivity` is exported, so the extra is not trusted: nothing but a UUID
+    is taken, in Kotlin and again in Dart, and a request only shows a screen.
+    The embedding's own extras are not read either, as `MainActivity` overrides
+    their getters: `dart_entrypoint`, `dart_entrypoint_args`, `route`,
+    `cached_engine_id`, `cached_engine_group_id`,
+    `destroy_engine_with_activity`, `enable_state_restoration` and
+    `background_mode`; Flutter deep linking is off, and so is the `--route` of
+    `flutter run`. Debug and profile builds still read engine flags from extras,
+    which `flutter run` needs, and the app bundle path of an `ACTION_RUN` intent;
+    a release build ignores both. The activity keeps the id until Dart
+    calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
+    `open`; a restarted activity and a return from the recent apps repeat their
+    old intent, which is ignored. `OpenClientRequests` pushes the client card
+    only while the session gate is ready (there is none without a backend), drops
+    the request otherwise, and does nothing when that card is already on top.
+    The id is never logged.
   - Android hides overlays over Settings, permission dialogs and other screens
     that ask for it (the emulator's contact editor does); the heads-up call
     banner lies over a card dragged under it. In landscape the card starts at the
@@ -1581,8 +1624,8 @@ that the portal shows a card on the technician's instruction.
   (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
-  the first tap of "Wybierz z kontaktów", never at start; iOS hands them over
-  without a permission. The contact import reads the whole contact book on the
+  the first tap of `clientFormPickContact` or on the first run's caller card
+  step, never at start; iOS hands them over without a permission. The contact import reads the whole contact book on the
   phone and stores only the ticked contacts; for it iOS asks for permission
   too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never

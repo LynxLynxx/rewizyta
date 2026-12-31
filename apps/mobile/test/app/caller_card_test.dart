@@ -96,14 +96,24 @@ void main() {
     return answers.single;
   }
 
-  test('S121: a client with the number gives the name', () async {
-    await book(['Jan Kowalski']);
+  /// What the card of the only client, [name], answers.
+  Future<Map<String, String>> only(String name) async {
+    await Dependencies.instance.init(config: local);
+    final id = (await GetIt.instance<ClientsService>().findByPhone('601234567')).single.id;
+    await Dependencies.instance.reset;
+    final l10n = lookupAppLocalizations(const Locale('pl'));
+    return {'name': name, 'clientId': id, 'openLabel': l10n.callerCardOpen};
+  }
 
-    expect(await lookUp(), {'name': 'Jan Kowalski'});
-    expect(await lookUp(number: '+48601234567'), {'name': 'Jan Kowalski'});
+  test('S121, S370: one client with the number gives the name and what opens it', () async {
+    await book(['Jan Kowalski']);
+    final card = await only('Jan Kowalski');
+
+    expect(await lookUp(), card);
+    expect(await lookUp(number: '+48601234567'), card);
   });
 
-  test('S121: two clients with the number give both names, sorted', () async {
+  test('S121, S370: two clients with the number give both names, sorted, and no id', () async {
     await book(['Jan Kowalski', 'Adam']);
 
     expect(await lookUp(), {'name': 'Adam, Jan Kowalski'});
@@ -204,6 +214,8 @@ void main() {
       'lastVisitLabel': l10n.clientFormLastVisit,
       'lastVisit': formatDate(lastVisit),
       'address': 'ul. Testowa 1, 00-001 Testowo',
+      'clientId': client.id,
+      'openLabel': l10n.callerCardOpen,
     });
 
     await book(['Adam']);
@@ -213,9 +225,10 @@ void main() {
 
   test('S121: with a backend, the session of the synced account gives the name', () async {
     await book(['Jan Kowalski'], owner: 'u1');
+    final card = await only('Jan Kowalski');
     signIn('u1');
 
-    expect(await lookUp(config: backend), {'name': 'Jan Kowalski'});
+    expect(await lookUp(config: backend), card);
   });
 
   test('S121: with a backend and no session, the database is not opened', () async {
@@ -251,6 +264,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(posthog, null));
     await book(['Jan Kowalski']);
+    final card = await only('Jan Kowalski');
     const config = AppConfig(
       supabaseUrl: '',
       supabaseKey: '',
@@ -258,7 +272,7 @@ void main() {
       posthogHost: 'https://reports.invalid',
     );
 
-    expect(await lookUp(config: config), {'name': 'Jan Kowalski'});
+    expect(await lookUp(config: config), card);
     await pumpEventQueue();
 
     expect(calls, isEmpty);

@@ -1,4 +1,8 @@
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_test/jaspr_test.dart';
+import 'package:rewizyta_website/waitlist/signup_flow.dart';
 import 'package:rewizyta_website/waitlist/signup_form.dart';
 import 'package:rewizyta_website/waitlist/survey.dart';
 
@@ -11,7 +15,41 @@ Future<void> answerEveryQuestion(ComponentTester tester) async {
   }
 }
 
+/// The form on its contact step, filled in and ready to send.
+class _FilledForm extends SignupForm {
+  const _FilledForm();
+
+  @override
+  State<SignupForm> createState() {
+    var flow = const SignupFlow();
+    for (final question in survey) {
+      flow = flow.toggle(question.options.first.key).next();
+    }
+    return SignupFormState.from(flow.withEmail('jan@example.com').withConsent(true));
+  }
+}
+
 void main() {
+  testComponents('a closed list leaves no progress bar and no next button', (tester) async {
+    var requests = 0;
+    await http.runWithClient(
+      () async {
+        tester.pumpComponent(const _FilledForm());
+        await tester.click(buttonWithText('Wyślij i odbierz kod'));
+      },
+      () => MockClient((_) async {
+        requests++;
+        return http.Response('{"error": "signup_closed"}', 410);
+      }),
+    );
+
+    expect(requests, 1);
+    expect(find.text('Zapisy są zakończone'), findsOneComponent);
+    expect(find.text('Ostatni krok'), findsNothing);
+    expect(find.text('Gdzie wysłać kod?'), findsNothing);
+    expect(find.tag('button'), findsNothing);
+  });
+
   testComponents('starts with the first question and its options', (tester) async {
     tester.pumpComponent(const SignupForm());
 
