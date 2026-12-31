@@ -6,12 +6,14 @@ import 'package:rewizyta_services/src/analytics/analytics_service.dart';
 import 'package:rewizyta_services/src/analytics/capture_quietly.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 import 'package:rewizyta_services/src/reminder/reminders_service.dart';
+import 'package:rewizyta_services/src/sync/sync_owner_service.dart';
 import 'package:rewizyta_services/src/usage/usage_service.dart';
 
 final class UsageServiceImpl(
   final AnalyticsService _analytics,
   final AnalyticsConsentService _consent,
   final RemindersService _reminders,
+  final SyncOwnerService _owner,
   final UserSessionObserver _session, {
 
   /// Local time: the day is the phone's calendar day.
@@ -62,10 +64,16 @@ final class UsageServiceImpl(
     final generation = _generation;
     bool? reminderSent;
     try {
-      reminderSent = (await _reminders.watchAll().first).any(
-        (reminder) =>
-            reminder.status == ReminderStatus.sent || reminder.status == ReminderStatus.delivered,
-      );
+      // Local rows are not keyed by user: until the sync wipes them they can be
+      // another account's. The owner first: it only changes to the signed-in
+      // account, and a change of that drops the event below.
+      final owner = await _owner.read();
+      if (owner == null || owner == userId) {
+        reminderSent = (await _reminders.watchAll().first).any(
+          (reminder) =>
+              reminder.status == ReminderStatus.sent || reminder.status == ReminderStatus.delivered,
+        );
+      }
     } on Object {
       // The event goes out without the property.
     }

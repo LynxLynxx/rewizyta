@@ -52,7 +52,13 @@ void main() {
       reminders,
       analytics,
     );
-    usage = UsageServiceImpl(analytics, consent, reminders, session)..init();
+    usage = UsageServiceImpl(
+      analytics,
+      consent,
+      reminders,
+      SyncOwnerServiceImpl(SyncStateRepositoryImpl(db)),
+      session,
+    )..init();
     await serviceTypes.upsert(
       ServiceType(
         id: 'yearly',

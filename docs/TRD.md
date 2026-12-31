@@ -334,7 +334,7 @@ be wrong on a second one):
 |---|---|---|---|
 | `client_added` | a new client was saved, or an import added at least one (one event per import) | none | `ClientsServiceImpl` |
 | `visit_recorded` | a new visit was recorded; not an edit, a deletion, an undo or the last visit typed in the client form | none | `VisitsServiceImpl` |
-| `app_opened` | the app is on the screen, at most once per calendar day of the phone while it runs (a restart may add one) | `reminder_sent`: true when any reminder on the phone is sent or delivered; left out when they cannot be read | `UsageServiceImpl` |
+| `app_opened` | the app is on the screen, at most once per calendar day of the phone while it runs (a restart may add one) | `reminder_sent`: true when any reminder on the phone is sent or delivered; left out when they cannot be read, or while they are still another account's | `UsageServiceImpl` |
 
 A property never holds data of a person: no name, phone number, address,
 e-mail, text, price, date, count or row id. An event is recorded after its

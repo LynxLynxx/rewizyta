@@ -294,6 +294,7 @@ final class Dependencies._() extends DependencyProvider {
         get<AnalyticsService>(),
         get<AnalyticsConsentService>(),
         get<RemindersService>(),
+        get<SyncOwnerService>(),
         get<UserSessionObserver>(),
       ),
       dispose: (service) => service.dispose(),

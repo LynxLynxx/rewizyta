@@ -31,6 +31,8 @@ void main() {
   late FakeAnalyticsService analytics;
   late AnalyticsConsentService consent;
   late MockRemindersService reminders;
+  late SyncStateRepository syncState;
+  late SyncOwnerService owner;
   late DateTime now;
   late UsageService service;
 
@@ -65,8 +67,11 @@ void main() {
     )..init();
     reminders = MockRemindersService();
     remindersAre(const []);
+    syncState = SyncStateRepositoryImpl(db);
+    owner = SyncOwnerServiceImpl(syncState);
     now = DateTime(2026, 12, 31, 9);
-    service = UsageServiceImpl(analytics, consent, reminders, session, now: () => now)..init();
+    service = UsageServiceImpl(analytics, consent, reminders, owner, session, now: () => now)
+      ..init();
   });
 
   tearDown(() async {
@@ -85,7 +90,8 @@ void main() {
       analytics.events.clear();
       await signIn('u1');
 
-      service = UsageServiceImpl(analytics, consent, reminders, session, now: () => now)..init();
+      service = UsageServiceImpl(analytics, consent, reminders, owner, session, now: () => now)
+        ..init();
       await pumpEventQueue();
 
       expect(analytics.names, ['app_opened']);
@@ -167,6 +173,21 @@ void main() {
       });
     }
 
+    for (final (name, rowsOwner, properties) in [
+      ('another account', 'u2', <String, Object?>{}),
+      ('the same account', 'u1', <String, Object?>{'reminder_sent': true}),
+    ]) {
+      test('S356: with rows of $name the properties are $properties', () async {
+        await syncState.write(SyncStateKey.userId, rowsOwner);
+        remindersAre([reminder(ReminderStatus.sent)]);
+        await signIn('u1');
+        await agree();
+
+        expect(analytics.names, ['app_opened']);
+        expect(analytics.events.single.properties, properties);
+      });
+    }
+
     test('S356: a failed read sends the event without the property', () async {
       when(
         () => reminders.watchAll(),
@@ -232,10 +253,13 @@ void main() {
       await service.dispose();
       await signIn('u1');
       analytics.grant();
-      service = UsageServiceImpl(analytics, stale, reminders, session, now: () => now)..init();
+      service = UsageServiceImpl(analytics, stale, reminders, owner, session, now: () => now)
+        ..init();
       await reopen();
 
       await signIn(null);
+      // The real consent service reset the fake; only the session check is left.
+      analytics.grant();
       read.complete(const []);
       await pumpEventQueue();
 
