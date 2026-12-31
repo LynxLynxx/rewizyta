@@ -20,6 +20,8 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 
 class MockAuthApi() extends Mock implements AuthApi;
 
+class MockSyncService() extends Mock implements SyncService;
+
 /// A server whose push is held back by [hold] and can fail.
 final class FakeSyncApi() implements SyncApi {
   final pushCalled = Completer<void>();
@@ -81,6 +83,7 @@ void main() {
   const short = Duration(milliseconds: 100);
   late Directory temp;
   late FakeSyncApi api;
+  late MockAuthApi auth;
   late UserSession? session;
   late List<String> started;
   late List<FakeApp> apps;
@@ -93,6 +96,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     messenger.setMockMethodCallHandler(pathProvider, (call) async => temp.path);
     api = FakeSyncApi();
+    auth = MockAuthApi();
     session = user;
     started = [];
     apps = [];
@@ -137,6 +141,8 @@ void main() {
   /// The task with the real container; only the server and the session are fake.
   BackgroundSyncTask task({
     Future<void> Function()? initSupabase,
+    Future<void> Function()? beforeContainer,
+    Future<void> Function()? afterContainer,
     Duration appWait = short,
   }) => BackgroundSyncTask(
     initSupabase: () async {
@@ -146,8 +152,8 @@ void main() {
     disposeSupabase: () async => started.add('supabase disposed'),
     initContainer: () async {
       started.add('container');
+      await beforeContainer?.call();
       await Dependencies.instance.init(config: local);
-      final auth = MockAuthApi();
       when(() => auth.currentSession).thenReturn(session);
       when(auth.watchSession).thenAnswer((_) => const Stream.empty());
       // Lazy and without a dispose hook, so the order of disposal stays.
@@ -156,6 +162,7 @@ void main() {
       GetIt.instance
         ..registerSingleton<AuthApi>(auth)
         ..registerSingleton<SyncApi>(api);
+      await afterContainer?.call();
     },
     appWait: appWait,
   );
@@ -249,13 +256,18 @@ void main() {
       () async {
         final late = app();
         var looks = 0;
+        var isPublished = false;
         final run = BackgroundSyncTask(
           initSupabase: () async => started.add('supabase'),
           disposeSupabase: () async {},
           initContainer: () async => started.add('container'),
           appWait: short,
           lookupPort: (name) {
-            if (looks++ > 0) return IsolateNameServer.lookupPortByName(name);
+            if (looks++ > 0) {
+              // Or an app starting right after this look would not find the task.
+              isPublished = !taskPortIsGone();
+              return IsolateNameServer.lookupPortByName(name);
+            }
             late.register();
             return null;
           },
@@ -267,6 +279,7 @@ void main() {
 
         expect(await run, isTrue);
         expect(late.asks, 1);
+        expect(isPublished, isTrue);
         expect(started, isEmpty);
       },
     );
@@ -441,11 +454,75 @@ void main() {
       final background = task();
       final run = background.run();
       (await running.asked.future).send('alive');
+      // Delivered, so it now waits for the second answer.
+      await Future<void>.delayed(short);
 
       await background.stop();
 
-      expect(await run, isTrue);
+      expect(await run.timeout(const Duration(seconds: 5)), isTrue);
       expect(started, isEmpty);
+    });
+
+    test('a stop during the container start waits for it, then starts nothing more', () async {
+      final container = Completer<void>();
+      final entered = Completer<void>();
+      final background = task(
+        beforeContainer: () {
+          entered.complete();
+          return container.future;
+        },
+      );
+      final run = background.run();
+      await entered.future;
+
+      var isStopped = false;
+      final stop = background.stop().then((_) => isStopped = true);
+      await Future<void>.delayed(short);
+      expect(isStopped, isFalse);
+      container.complete();
+      await stop;
+
+      expect(await run, isTrue);
+      expect(Dependencies.instance.isInitialized, isFalse);
+      verifyNever(() => auth.currentSession);
+      expect(api.pushes, 0);
+    });
+
+    test('a container that fails halfway is still reset', () async {
+      expect(await task(afterContainer: () async => throw StateError('no')).run(), isTrue);
+
+      expect(Dependencies.instance.isInitialized, isFalse);
+      expect(started.last, 'supabase disposed');
+    });
+
+    test('it runs the sync and never SyncService.init', () async {
+      final sync = MockSyncService();
+      when(sync.sync).thenAnswer((_) async {});
+
+      await task(
+        afterContainer: () async {
+          await GetIt.instance.unregister<SyncService>();
+          GetIt.instance.registerSingleton<SyncService>(sync);
+        },
+      ).run();
+
+      verify(sync.sync).called(1);
+      verifyNever(sync.init);
+    });
+
+    test('it takes the name over from a task that left its port behind', () async {
+      session = null;
+      final stale = ReceivePort();
+      ports.add(stale);
+      IsolateNameServer.registerPortWithName(stale.sendPort, taskPortName);
+      SendPort? published;
+
+      await task(
+        initSupabase: () async => published = IsolateNameServer.lookupPortByName(taskPortName),
+      ).run();
+
+      expect(published, isNot(stale.sendPort));
+      expect(taskPortIsGone(), isTrue);
     });
 
     test('a stop that arrives together with the normal end is answered', () async {
@@ -534,6 +611,22 @@ void main() {
 
       expect(watch.elapsed, greaterThanOrEqualTo(const Duration(seconds: 3)));
       expect(watch.elapsed, lessThan(const Duration(seconds: 6)));
+      // The next start does not wait for it again.
+      expect(IsolateNameServer.lookupPortByName(taskPortName), isNull);
+    });
+
+    test('the port of a newer task stays when the wait for the old one ends', () async {
+      final old = ReceivePort();
+      final newer = ReceivePort();
+      ports.addAll([old, newer]);
+      IsolateNameServer.registerPortWithName(old.sendPort, taskPortName);
+
+      final appStart = startApp(stopWait: short);
+      IsolateNameServer.removePortNameMapping(taskPortName);
+      IsolateNameServer.registerPortWithName(newer.sendPort, taskPortName);
+      await appStart;
+
+      expect(IsolateNameServer.lookupPortByName(taskPortName), newer.sendPort);
     });
 
     test('answers a task at once, and again only after its own sync has ended', () async {

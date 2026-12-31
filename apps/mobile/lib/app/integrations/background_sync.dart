@@ -64,9 +64,16 @@ Future<ReceivePort> takeOverSync({
   if (IsolateNameServer.lookupPortByName(taskPortName) case final task?) {
     final answer = ReceivePort();
     task.send([_stop, answer.sendPort]);
-    // No answer: a request is still on the wire (its answer will be dropped),
-    // or the task's engine is gone.
-    await answer.first.timeout(stopWait, onTimeout: () => null);
+    await answer.first.timeout(
+      stopWait,
+      // The task's engine is gone, or too busy to answer: the next start must
+      // not wait for it again. A newer task's port stays.
+      onTimeout: () {
+        if (IsolateNameServer.lookupPortByName(taskPortName) == task) {
+          IsolateNameServer.removePortNameMapping(taskPortName);
+        }
+      },
+    );
     answer.close();
   }
   return port;
@@ -163,6 +170,7 @@ final class BackgroundSyncTask({
   Future<void> _step = Future.value();
   Future<void>? _ending;
   ReceivePort? _port;
+  SyncService? _sync;
   bool _isAlone = false;
   bool _hasEnded = false;
   bool _hasSupabase = false;
@@ -229,7 +237,7 @@ final class BackgroundSyncTask({
     final auth = Dependencies.instance.get<AuthService>()..init();
     // Before the database is touched: it opens on first use.
     if (auth.session == null) return;
-    await Dependencies.instance.get<SyncService>().sync();
+    await (_sync = Dependencies.instance.get<SyncService>()).sync();
   }
 
   Future<void> _askApp(SendPort app) async {
@@ -271,10 +279,21 @@ final class BackgroundSyncTask({
     try {
       // So that nothing is started behind the reset.
       await _step.then((_) {}, onError: (Object _) {});
-      // Disposes SyncService first, which drops what the server answers from
-      // here on and waits for the run; then closes the database.
-      if (_hasContainer) await Dependencies.instance.reset;
-      if (_hasSupabase) await disposeSupabase();
+      if (_isStopped && _hasSupabase) {
+        // Supabase cannot wait for the run here: a token refresh answered after
+        // the app signed out, or in as somebody else, would be written over the
+        // app's session. SyncService goes first, so it stores nothing from here
+        // on; the reset below waits for its run.
+        unawaited(_sync?.dispose());
+        try {
+          await disposeSupabase();
+        } finally {
+          await _resetContainer();
+        }
+      } else {
+        await _resetContainer();
+        if (_hasSupabase) await disposeSupabase();
+      }
     } on Object catch (error) {
       debugPrint('Background sync teardown failed: ${error.runtimeType}');
     } finally {
@@ -288,5 +307,11 @@ final class BackgroundSyncTask({
       // The port stays open: a stop already on its way is answered too.
       _replies.close();
     }
+  }
+
+  /// Disposes SyncService first, which drops what the server answers from then
+  /// on and waits for the run; then closes the database.
+  Future<void> _resetContainer() async {
+    if (_hasContainer) await Dependencies.instance.reset;
   }
 }
