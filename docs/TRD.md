@@ -875,7 +875,8 @@ and set no cookies.
 ## Account export and deletion
 
 GDPR asks for both without undue delay; a self-hoster should not have to
-write them, so they are server functions called from Settings.
+write them, so they are server functions. The export is called from the Account
+screen (`/more/account`), where the deletion will be too.
 
 Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
 calls them with the user's session. `verify_jwt` is on for both, but the
@@ -921,7 +922,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
   portal lets a client write.
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
-- The app saves the ZIP through the system share sheet.
+- The app saves the ZIP through the system share sheet. It writes it to
+  `<temporary directory>/export/rewizyta-YYYY-MM-DD.zip` (the phone's date);
+  on Android `share_plus` copies it to `<temporary directory>/share_plus`. Both
+  stay until the next export or app start, whichever comes first, because the
+  receiving app may still be reading; then `clearExports` deletes them.
+  An export that ends while the app is not resumed keeps the ZIP in memory and
+  opens the sheet after the return (Android may block a sheet opened from the
+  background); a screen left by then drops it.
 - On the phone, `AccountApi` (`SupabaseAccountApi` in
   `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
   calls both functions, each with a 60-second limit. A failure is an

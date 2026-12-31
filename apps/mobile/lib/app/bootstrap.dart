@@ -6,6 +6,7 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta/common/share_export.dart';
 import 'package:rewizyta/router/app_router_factory.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -18,6 +19,9 @@ Future<void> bootstrap(AppConfig config) async {
 
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    // An export left by the last run. Not awaited: it never throws, and the
+    // start does not wait for it.
+    unawaited(clearExports());
 
     if (config.hasSupabase) {
       await Supabase.initialize(
