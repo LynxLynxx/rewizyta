@@ -16,9 +16,13 @@ class Comparison extends StatelessComponent {
     (
       'Klient dzwoni',
       'Szukasz w zeszycie albo pytasz, kiedy byłeś.',
-      'Karta z historią na ekranie, zanim odbierzesz.',
+      'Zanim odbierzesz, widzisz, kto dzwoni i kiedy u niego byłeś.',
     ),
-    ('Kto w tym miesiącu', 'Przeglądanie stron i kolumn.', 'Jedna lista: termin w tym miesiącu.'),
+    (
+      'Kto w tym miesiącu',
+      'Przeglądanie stron i kolumn.',
+      'Jedna lista: kto jest po terminie i kto wypada w ciągu 60 dni.',
+    ),
     ('Piwnica bez zasięgu', 'Excel w domu na komputerze.', 'Wszystko w telefonie, synchronizacja później.'),
   ];
 
