@@ -147,6 +147,15 @@ void main() {
     expect(log, ['Caller card answer failed: PlatformException']);
   });
 
+  test('a read of the details that fails gives no card', () async {
+    await book(['Jan Kowalski']);
+    await Dependencies.instance.init(config: local);
+    await GetIt.instance<AppDatabase>().customStatement('DROP TABLE visits');
+    await Dependencies.instance.reset;
+
+    expect(await lookUp(), isNull);
+  });
+
   test('S280: one client gives the full card without deleted rows, two only names', () async {
     final l10n = lookupAppLocalizations(const Locale('pl'));
     final today = calendarDay(DateTime.now());
