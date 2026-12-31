@@ -351,8 +351,12 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Keeps the retention promise of /wypisz/ and /prywatnosc/ (docs/BACKEND_SCHEMA.md,
--- "Retention and purge"): deletes a row 30 days after its opt-out, keeps the
--- keyed hash of its address, and drops rate_limits windows older than a day.
+-- "Retention and purge"): deletes a row 30 days after its opt-out, and every row
+-- from the day 12 months after waitlist_launch.launched_on (today being the date
+-- in Europe/Warsaw; no launch date, no such deletion). A deleted unsubscribed
+-- row leaves the keyed hash of its address. Also drops rate_limits windows older
+-- than a day. One effect: a promo code not used by then is gone with its row,
+-- and redeem_promo() answers unknown_code.
 create or replace function public.waitlist_purge()
 returns void
 language sql
@@ -363,10 +367,14 @@ as $$
   with purged as (
     delete from public.waitlist_signups
     where unsubscribed_at <= now() - interval '30 days'
-    returning email
+      or exists (
+        select 1 from public.waitlist_launch
+        where (now() at time zone 'Europe/Warsaw')::date >= (launched_on + interval '12 months')::date
+      )
+    returning email, unsubscribed_at
   )
   insert into public.waitlist_opt_outs (email_hash)
-  select public.waitlist_email_hash(email) from purged
+  select public.waitlist_email_hash(email) from purged where unsubscribed_at is not null
   on conflict (email_hash) do nothing;
 
   delete from public.rate_limits where window_start < now() - interval '1 day';

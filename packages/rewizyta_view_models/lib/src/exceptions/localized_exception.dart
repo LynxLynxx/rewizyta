@@ -58,7 +58,7 @@ final class const LocalizedAppointmentNotFoundException() extends LocalizedExcep
   String message(BuildContext context) => context.l10n.errorAppointmentNotFound;
 }
 
-/// Sign-in, sign-up and reset failures. Every value has a message, so a
+/// Sign-in, sign-up and password failures. Every value has a message, so a
 /// button on Logowanie never fails silently.
 final class const LocalizedAuthFailedException(final AuthFailure failure)
     extends LocalizedException {
@@ -73,6 +73,7 @@ final class const LocalizedAuthFailedException(final AuthFailure failure)
       AuthFailure.weakPassword => l10n.errorAuthWeakPassword,
       AuthFailure.invalidCode => l10n.errorAuthInvalidCode,
       AuthFailure.resetIncomplete => l10n.errorAuthResetIncomplete,
+      AuthFailure.passwordUnconfirmed => l10n.errorAuthPasswordUnconfirmed,
       AuthFailure.rateLimited => l10n.errorAuthRateLimited,
       AuthFailure.offline => l10n.errorOffline,
       AuthFailure.unknown => l10n.errorAuthUnknown,

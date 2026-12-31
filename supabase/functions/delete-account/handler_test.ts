@@ -1,14 +1,31 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import type { Answer } from '../_shared/auth.ts';
 import { fakeGetClaims, now, nowSeconds, post, userClaims, userId } from '../_shared/auth_testing.ts';
-import { createDeleteHandler, deletionReasons, isRecentPasswordSignIn, reauthenticationSeconds } from './handler.ts';
+import {
+  createDeleteHandler,
+  type DeleteDeps,
+  deletionReasons,
+  isRecentPasswordSignIn,
+  reauthenticationSeconds,
+} from './handler.ts';
 
 const url = 'https://api.example.com/functions/v1/delete-account';
-const ok: Answer<unknown> = { data: null, error: null };
+const ok: Answer<string> = { data: null, error: null };
+const address = 'a@example.com';
+const deleted: Answer<string> = { data: address, error: null };
+const notSent = 'delete-account: confirmation mail not sent';
 
 /** [answers.claims] replaces the token check's answer for every token. */
-function setUp(answers: { claims?: Answer<never>; deletion?: Answer<unknown> } = {}) {
+function setUp(
+  answers: {
+    claims?: Answer<never>;
+    deletion?: Answer<string>;
+    send?: DeleteDeps['sendConfirmation'];
+    background?: DeleteDeps['background'];
+  } = {},
+) {
   const calls: string[] = [];
+  const work: Promise<void>[] = [];
   const logs: string[] = [];
   const tokens = fakeGetClaims({
     fresh: userClaims(10),
@@ -21,10 +38,15 @@ function setUp(answers: { claims?: Answer<never>; deletion?: Answer<unknown> } =
       calls.push(`${id} ${reason}`);
       return Promise.resolve(answers.deletion ?? ok);
     },
+    sendConfirmation: answers.send !== undefined ? answers.send : (email) => {
+      calls.push(`mail ${email}`);
+      return Promise.resolve();
+    },
+    background: answers.background ?? ((promise) => void work.push(promise)),
     now: () => now,
     log: (line) => logs.push(line),
   });
-  return { handler, calls, logs };
+  return { handler, calls, logs, work };
 }
 
 Deno.test('a fresh password sign-in deletes the account, then answers', async () => {
@@ -124,6 +146,87 @@ Deno.test('a failed transaction is a 500, so the app calls again', async () => {
   assertEquals(await response.json(), { error: 'server_error' });
   assertEquals(calls, [`${userId} null`]);
   assertEquals(logs, ['delete-account: delete_account: deadlock detected']);
+});
+
+Deno.test('a deletion that gives an address sends one mail to it, after the deletion', async () => {
+  const { handler, calls, work, logs } = setUp({ deletion: deleted });
+
+  const response = await handler(post(url, 'fresh'));
+
+  assertEquals(response.status, 200);
+  assertEquals(await response.json(), { status: 'deleted' });
+  assertEquals(calls, [`${userId} null`, `mail ${address}`]);
+  assertEquals(work.length, 1);
+  await Promise.all(work);
+  assertEquals(logs, []);
+});
+
+Deno.test('a failed deletion, a 401 and a 403 send no mail', async () => {
+  const failed = setUp({ deletion: { data: address, error: { message: 'deadlock detected' } } });
+  const refused = setUp({ deletion: deleted });
+
+  assertEquals((await failed.handler(post(url, 'fresh'))).status, 500);
+  assertEquals((await refused.handler(post(url, 'forged'))).status, 401);
+  assertEquals((await refused.handler(post(url, 'stale'))).status, 403);
+
+  assertEquals(failed.work, []);
+  assertEquals(refused.calls, []);
+  assertEquals(refused.work, []);
+});
+
+Deno.test('a call that deleted nothing sends no mail', async () => {
+  for (const data of [null, '']) {
+    const { handler, calls, work } = setUp({ deletion: { data, error: null } });
+
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    assertEquals(calls, [`${userId} null`]);
+    assertEquals(work, []);
+  }
+});
+
+Deno.test('the answer does not wait for a mail that never ends', async () => {
+  const { handler, work } = setUp({ deletion: deleted, send: () => new Promise(() => {}) });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(work.length, 1);
+});
+
+Deno.test('a mail that fails is a 200 and one log line without the address', async () => {
+  const error = new Error(`rejected recipient ${address}`);
+  const sends: NonNullable<DeleteDeps['sendConfirmation']>[] = [
+    () => Promise.reject(error),
+    () => {
+      throw error;
+    },
+  ];
+
+  for (const send of sends) {
+    const { handler, work, logs } = setUp({ deletion: deleted, send });
+
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    await Promise.all(work);
+    assertEquals(logs, [notSent]);
+  }
+});
+
+Deno.test('a runtime that refuses background work is still a 200', async () => {
+  const { handler, logs } = setUp({
+    deletion: deleted,
+    background: () => {
+      throw new Error(`no background for ${address}`);
+    },
+  });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(logs, [notSent]);
+});
+
+Deno.test('without mail set up the account is deleted and nothing is started', async () => {
+  const { handler, work, logs } = setUp({ deletion: deleted, send: null });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(work, []);
+  assertEquals(logs, []);
 });
 
 Deno.test('only POST', async () => {
