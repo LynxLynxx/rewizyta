@@ -54,8 +54,8 @@ class const _Reminders({required final ValueChanged<String> onOpenClient}) exten
             ],
           ),
         ),
-        RemindersUpcoming(onOpenClient: onOpenClient),
-        RemindersRecent(onOpenClient: onOpenClient),
+        SliverRemindersUpcoming(onOpenClient: onOpenClient),
+        SliverRemindersRecent(onOpenClient: onOpenClient),
         const SliverPadding(padding: EdgeInsets.only(bottom: AppSpacing.lg)),
       ],
     );

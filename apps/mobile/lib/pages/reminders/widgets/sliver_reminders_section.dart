@@ -4,7 +4,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// A label over its rows, or over [emptyText] when there are none. A sliver.
-class const RemindersSection({
+class const SliverRemindersSection({
   super.key,
   required final String label,
   required final Color color,

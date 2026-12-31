@@ -6,7 +6,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The SMS of the next 30 days, or that there are none. A sliver.
-class const RemindersUpcoming({super.key, required final ValueChanged<String> onOpenClient})
+class const SliverRemindersUpcoming({super.key, required final ValueChanged<String> onOpenClient})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -14,7 +14,7 @@ class const RemindersUpcoming({super.key, required final ValueChanged<String> on
       (cubit) => cubit.state.upcoming,
     );
     final l10n = context.l10n;
-    return RemindersSection(
+    return SliverRemindersSection(
       label: l10n.remindersUpcoming,
       color: context.appColors.accentText,
       items: items,

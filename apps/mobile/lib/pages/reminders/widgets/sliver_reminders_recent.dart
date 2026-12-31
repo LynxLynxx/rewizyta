@@ -6,7 +6,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// What happened to the SMS of the last 30 days; nothing without any. A sliver.
-class const RemindersRecent({super.key, required final ValueChanged<String> onOpenClient})
+class const SliverRemindersRecent({super.key, required final ValueChanged<String> onOpenClient})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -14,7 +14,7 @@ class const RemindersRecent({super.key, required final ValueChanged<String> onOp
       (cubit) => cubit.state.recent,
     );
     if (items.isEmpty) return const SliverToBoxAdapter();
-    return RemindersSection(
+    return SliverRemindersSection(
       label: context.l10n.remindersRecent,
       color: context.appColors.text2,
       items: items,
