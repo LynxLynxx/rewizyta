@@ -251,11 +251,9 @@ void main() {
       BlocProvider<AccountCubit>.value(value: accountScreen, child: const AccountView()),
     );
     await tapExport(tester);
-    unawaited(
-      Navigator.of(tester.element(find.byType(AccountView))).push(
-        MaterialPageRoute<void>(builder: (context) => subject()),
-      ),
-    );
+    Navigator.of(
+      tester.element(find.byType(AccountView)),
+    ).push(MaterialPageRoute<void>(builder: (context) => subject()));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tapExport(tester);
