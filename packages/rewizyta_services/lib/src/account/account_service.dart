@@ -12,4 +12,16 @@ abstract interface class AccountService() {
   /// reminders are paid. Throws [PromoRefusedException] when the server refuses the code and
   /// [AccountFailedException] for everything else. Unsent changes do not stop it.
   Future<DateTime> redeemPromo(String code);
+
+  /// Deletes the signed-in account after checking [password], then signs out and
+  /// wipes the phone. Completes normally only when the account is gone, also when
+  /// the wipe has to wait for the next start. Throws [AuthFailedException] when
+  /// the password could not be checked, [AccountFailedException] when the server
+  /// refused, [DeletionUnconfirmedException] when the request was sent and its
+  /// outcome is not known.
+  Future<void> deleteAccount({required String password});
+
+  /// `AuthService.changePassword`, for a screen that must not know about a
+  /// pending deletion.
+  Future<void> changePassword({required String currentPassword, required String newPassword});
 }
