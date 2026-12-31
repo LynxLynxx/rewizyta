@@ -13,6 +13,7 @@ androidx.collection:collection
 androidx.collection:collection-jvm
 androidx.collection:collection-ktx
 androidx.concurrent:concurrent-futures
+androidx.concurrent:concurrent-futures-ktx
 androidx.coordinatorlayout:coordinatorlayout
 androidx.core:core
 androidx.core:core-ktx
@@ -46,6 +47,7 @@ androidx.lifecycle:lifecycle-livedata-core-ktx
 androidx.lifecycle:lifecycle-process
 androidx.lifecycle:lifecycle-runtime
 androidx.lifecycle:lifecycle-runtime-ktx
+androidx.lifecycle:lifecycle-service
 androidx.lifecycle:lifecycle-viewmodel
 androidx.lifecycle:lifecycle-viewmodel-ktx
 androidx.lifecycle:lifecycle-viewmodel-savedstate
@@ -55,12 +57,21 @@ androidx.preference:preference
 androidx.print:print
 androidx.profileinstaller:profileinstaller
 androidx.recyclerview:recyclerview
+androidx.room:room-common
+androidx.room:room-common-jvm
+androidx.room:room-runtime
+androidx.room:room-runtime-android
 androidx.savedstate:savedstate
 androidx.savedstate:savedstate-ktx
 androidx.slidingpanelayout:slidingpanelayout
+androidx.sqlite:sqlite
+androidx.sqlite:sqlite-android
+androidx.sqlite:sqlite-framework
+androidx.sqlite:sqlite-framework-android
 androidx.startup:startup-runtime
 androidx.swiperefreshlayout:swiperefreshlayout
 androidx.tracing:tracing
+androidx.tracing:tracing-ktx
 androidx.transition:transition
 androidx.vectordrawable:vectordrawable
 androidx.vectordrawable:vectordrawable-animated
@@ -69,6 +80,7 @@ androidx.viewpager:viewpager
 androidx.window.extensions.core:core
 androidx.window:window
 androidx.window:window-java
+androidx.work:work-runtime
 com.getkeepsafe.relinker:relinker
 com.google.code.findbugs:jsr305
 com.google.code.gson:gson
