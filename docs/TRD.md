@@ -647,8 +647,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
    many errors, so only our own fault asks for a repeat. The answer is `OK` as
    text (also for an unknown id), 405 for anything but `GET`, 401 for a wrong
    secret, and 500 when the database failed for a report, after the others are
-   stored. The app pulls the rows like any other and is to show the status in
-   the client's history (#114).
+   stored. The app pulls the rows like any other and shows the status in the
+   client's history.
 4. **Entitlement.** The claim checks it, with `p_billing` taken from
    `BILLING_ENABLED`. A reminder is taken only when `profiles.paid_until` is not
    before the reminder's day (`due_on - offset_days`; the last day counts, no
