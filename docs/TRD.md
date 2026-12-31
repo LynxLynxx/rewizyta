@@ -885,7 +885,7 @@ and set no cookies.
 
 GDPR asks for both without undue delay; a self-hoster should not have to
 write them, so they are server functions. The export is called from the Account
-screen (`/more/account`), where the deletion will be too, and for one client
+screen (`/more/account`), where the deletion starts too, and for one client
 from the client card (`/clients/:id`).
 
 Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
@@ -951,10 +951,12 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 
 **Deletion** (`delete-account`):
 
-1. The app asks the technician to export first, then to re-enter the password
-   and type the confirmation word. It signs in again with that password
-   (`signInWithPassword`) and calls the function with the new session's token,
-   optionally with `{"reason": "<code>"}`, one of `no_longer_needed`,
+1. The deletion starts on the Account screen (`/more/account`). Its sheet asks
+   the technician to export first, then to re-enter the password and type the
+   confirmation word. The app signs in again with that password
+   (`signInWithPassword`) and calls the function with the new session's token.
+   It sends no reason. The function accepts an optional
+   `{"reason": "<code>"}`, one of `no_longer_needed`,
    `missing_feature`, `too_expensive`, `switched_app` and `other`
    (`deletionReasons` in the handler). Any other reason is `400
    invalid_request`: free text could carry personal data into
@@ -1010,6 +1012,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      stack's) gives. A project still on a symmetric (HS256) key checks with the
      auth server instead, and the retry gets 401, because the user is gone. So
      a 401 after a sent delete also means "deleted".
+   - A deletion asked for while one runs (the sheet was swiped away and
+     opened again) waits for it. After a success it ends as deleted and sends
+     nothing.
    - A retry after the 5-minute window fails at the sign-in instead, because
      the password no longer works. The app reads that refusal as "deleted" only
      for the password of the unconfirmed attempt, before a restart (table
