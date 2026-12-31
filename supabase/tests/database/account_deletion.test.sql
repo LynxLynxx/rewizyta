@@ -10,7 +10,7 @@
 -- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(43);
+select plan(44);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -233,9 +233,10 @@ from (values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'a@example.com', 4),
 -- ---------------------------------------------------------------------------
 
 set local role service_role;
-select lives_ok(
-  $$select public.delete_account('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'too_expensive')$$,
-  'the service role deletes A'
+select is(
+  public.delete_account('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'too_expensive'),
+  'a@example.com',
+  'the service role deletes A and gets its address'
 );
 reset role;
 
@@ -271,9 +272,10 @@ select is(
 );
 -- F has an empty address; deleting it must not take every entry holding "".
 set local role service_role;
-select lives_ok(
-  $$select public.delete_account('ffffffff-ffff-4fff-8fff-ffffffffffff')$$,
-  'a user with an empty address is deleted'
+select is(
+  public.delete_account('ffffffff-ffff-4fff-8fff-ffffffffffff'),
+  null,
+  'a user with an empty address is deleted and gives no address'
 );
 reset role;
 select is(pg_temp.audit_look_alikes(), 3, 'entries that only look like A''s stay');
@@ -305,9 +307,16 @@ reset role;
 
 -- A retry (the answer was lost, the app calls again) is harmless.
 set local role service_role;
-select lives_ok(
-  $$select public.delete_account('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'other')$$,
-  'running it again for A succeeds'
+select is(
+  public.delete_account('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'other'),
+  null,
+  'running it again for A succeeds and gives no address'
+);
+-- After the check of this transaction's account_deletions rows: it adds one.
+select is(
+  public.delete_account('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'),
+  null,
+  'an unknown id gives no address'
 );
 select throws_ok(
   $$select public.delete_account(null)$$, '22004', 'delete_account: no user id',

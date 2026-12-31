@@ -15,7 +15,7 @@ import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthClientOptions, AuthFlowType, SupabaseClient;
+    show AuthClientOptions, AuthException, AuthFlowType, SupabaseClient;
 
 // No defaults: the values come from the running stack, never from the repo.
 const _url = String.fromEnvironment('SUPABASE_URL');
@@ -24,6 +24,10 @@ const _serviceRole = String.fromEnvironment('SUPABASE_SERVICE_ROLE_KEY');
 const _mailUrl = String.fromEnvironment('MAIL_URL');
 const _password = 'harness-Passw0rd!';
 const _newPassword = 'harness-N3w-Passw0rd!';
+
+/// What the server answers when another phone, signed in before a password
+/// change, refreshes its session: 'kept', or the error code.
+const _otherPhoneRefresh = 'refresh_token_not_found';
 
 /// A new address per test and run, so no `supabase db reset` between runs.
 String _address(String id) =>
@@ -221,5 +225,46 @@ void main() {
       auth.signUp(email: email, password: _password),
       _throwsAuth(AuthFailure.emailTaken),
     );
+  });
+
+  test('S312 a password change replaces the password; another phone refreshes', () async {
+    final (:client, :auth) = _phone();
+    final other = _phone();
+    final email = _address('s312');
+    await _confirmedAccount(auth, email);
+    final userId = await _userId(email);
+    await other.auth.signIn(email: email, password: _password);
+    await _signedIn(other.auth);
+    await auth.signIn(email: email, password: _password);
+    await _signedIn(auth);
+    expect(auth.email, email);
+
+    final seen = <String?>[];
+    final subscription = auth.watchSession().listen((session) => seen.add(session?.userId));
+    await expectLater(
+      auth.changePassword(currentPassword: _newPassword, newPassword: _newPassword),
+      _throwsAuth(AuthFailure.invalidCredentials),
+    );
+    await auth.changePassword(currentPassword: _password, newPassword: _newPassword);
+
+    final refresh = await other.client.auth.refreshSession().then(
+      (_) => 'kept',
+      onError: (Object error) => error is AuthException ? '${error.code}' : '${error.runtimeType}',
+    );
+    expect(refresh, _otherPhoneRefresh);
+    // The phone that changed the password keeps its session past a refresh.
+    await client.auth.refreshSession();
+    await pumpEventQueue();
+    await subscription.cancel();
+    // No sign-out reached the app: only the session it already had.
+    expect(seen, [userId]);
+
+    await auth.signOut();
+    await expectLater(
+      auth.signIn(email: email, password: _password),
+      _throwsAuth(AuthFailure.invalidCredentials),
+    );
+    await auth.signIn(email: email, password: _newPassword);
+    expect((await _signedIn(auth)).userId, userId);
   });
 }

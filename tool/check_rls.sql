@@ -42,6 +42,8 @@ begin
         -- The keepalive ping (supabase-keepalive.yml) calls it with the publishable key.
         ('anon', 'keepalive()'),
         ('authenticated', 'keepalive()'),
+        -- check-reminder-night.yml reads the night's result: fixed text only.
+        ('anon', 'reminder_jobs_status()'),
         -- The sync RPCs and the helpers they run as the caller.
         ('authenticated', 'sync_push(jsonb)'),
         ('authenticated', 'sync_pull(timestamp with time zone)'),

@@ -34,7 +34,7 @@ class const _Switch({
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(l10n.remindersAuto),
-      subtitle: Text('$offsets ${l10n.settingsWhenHint}'),
+      subtitle: Text(l10n.remindersOffsets(offsets)),
       value: isOn,
       onChanged: onChanged,
     );
