@@ -1414,9 +1414,9 @@ that the portal shows a card on the technician's instruction.
     until the new call's own client is found, then the new card replaces it; an
     unknown number, a failure or a timeout changes nothing on the screen. A call
     that ends during its lookup gets no card, and one answered during it opens
-    as after an answer. The limit: the system reports an end a moment late, so
-    a caller who hangs up in the fraction of a second before the card opens can
-    still see it flash for under a second.
+    as after an answer. The limit: Android reports an end a moment late, so
+    when the caller hangs up in the fraction of a second before the card opens,
+    it can still appear for about half a second.
   - The card closes on its button, with a new call from a client and when the call ends.
     While the phone rings, the screen turning off closes it too; after the
     answer it does not, as the proximity sensor turns the screen off at the ear.

@@ -117,3 +117,30 @@ Commands, with `a="adb -s emulator-5580"` and `p=org.rsapps.rewizyta`:
 | Design | ⏭️ not checked | No design linked (`Design: none`). | none | 251720c |
 
 Not checked in this round: S276 (round 1a), the command criteria and the docs criteria. `bash tool/qa_stop.sh` was run once.
+
+## Round 2 (S274 after the fix, commit d1df58e)
+
+2026-12-31, `emulator-5580` (API 33), debug build. The client of round 1b; `READ_CONTACTS` granted, because the
+contact saved for S126 is still on the emulator. Temporary log lines (audio mode, window added and removed) were used
+for the timed runs and were not committed.
+
+**Cause of the round 1b failure.** The answer arrives while the audio mode is still "ringtone", and building the card
+can take about 0.2 s. A hang-up in that gap, or one that Android has not yet reported through the audio mode, lets
+the window open. It is removed when `ACTION_POST_CALL` arrives.
+
+**Fix.** The audio mode is read once more right before the window is added.
+
+| Measurement | Result |
+|---|---|
+| Before the second fix, 23 runs that added a window, cancel about 1.22 s after the call | 2 windows added after the hang-up: one with the mode already normal (the new check covers it), visible 0.10 s; one with the mode still ringing, visible 0.37 s |
+| After the fix, 40 runs, cancel 1.12 and 1.22 s after the call | 2 windows added after the hang-up (1 ms and 0.27 s after it, the mode still ringing before the add), visible 0.54 s and 0.16 s |
+| S274, answer about 0.8 s after the call, 3 runs, clean build | the strip opened 3 of 3 times ([strip](r2-s274-answered.png)) |
+
+The second check did not have to hold a card in the 40 runs, so these runs do not show it working.
+
+**S274, first half: failed in a narrow window.** A caller who hangs up in the fraction of a second before the card
+opens can still see it for up to about 0.55 s. Android reports the end later than the card opens; no delay was added
+to every call for it (coordinator's decision). No card stayed on the screen in any run.
+
+**S275: still not checked.** With the first call answered and the strip open, `emu gsm call 100000001` returned `OK`,
+but no second call reached Telecom (`mRingingCallState=0`); the strip stayed and went when the calls ended.
