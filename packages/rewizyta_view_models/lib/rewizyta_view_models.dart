@@ -26,6 +26,7 @@ export 'src/formatters/money_formatter.dart';
 export 'src/formatters/phone_formatter.dart';
 export 'src/month/month_summary_view_model.dart';
 export 'src/settings/profile_validation_error_x.dart';
+export 'src/settings/promo_refusal_x.dart';
 export 'src/settings/sms_preview.dart';
 export 'src/sign_in/sign_in_field_error.dart';
 export 'src/sync/sync_failure_x.dart';

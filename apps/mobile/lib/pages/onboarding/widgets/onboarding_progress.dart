@@ -7,8 +7,11 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const OnboardingProgress({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final step = context.select<OnboardingCubit, OnboardingStep>((cubit) => cubit.state.step);
-    return _Progress(step: step.index + 1, total: OnboardingStep.values.length);
+    final (step, total) = context.select<OnboardingCubit, (int, int)>((cubit) {
+      final OnboardingState(:steps, :step) = cubit.state;
+      return (steps.indexOf(step) + 1, steps.length);
+    });
+    return _Progress(step: step, total: total);
   }
 }
 

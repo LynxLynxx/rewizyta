@@ -12,6 +12,7 @@ class const OnboardingProfileField({
   final TextInputType? keyboardType,
   final TextCapitalization textCapitalization = TextCapitalization.none,
   final bool isMono = false,
+  final bool readOnly = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -23,6 +24,7 @@ class const OnboardingProfileField({
         // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: valueOf(context.read<OnboardingCubit>().state),
         onChanged: (value) => onChanged(context.read<OnboardingCubit>(), value),
+        readOnly: readOnly,
         keyboardType: keyboardType,
         textCapitalization: textCapitalization,
         textInputAction: TextInputAction.next,
