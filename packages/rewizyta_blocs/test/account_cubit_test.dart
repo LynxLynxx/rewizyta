@@ -208,6 +208,23 @@ void main() {
       expect(shared, [zip]);
     });
 
+    for (final (clientId, ignoreUnsent) in [(null, false), ('c1', false), ('c1', true)]) {
+      test('S291: passes the client id $clientId, ignoring unsent: $ignoreUnsent', () async {
+        when(
+          () => accountService.fetchExport(clientId: clientId, ignoreUnsent: ignoreUnsent),
+        ).thenAnswer((_) async => zip);
+        final cubit = build();
+        addTearDown(cubit.close);
+
+        await cubit.exportData(share: share, clientId: clientId, ignoreUnsent: ignoreUnsent);
+
+        verify(
+          () => accountService.fetchExport(clientId: clientId, ignoreUnsent: ignoreUnsent),
+        ).called(1);
+        expect(shared, [zip]);
+      });
+    }
+
     test('a second call while running starts nothing', () async {
       final cubit = build();
       addTearDown(cubit.close);

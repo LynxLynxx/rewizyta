@@ -894,7 +894,8 @@ and set no cookies.
 
 GDPR asks for both without undue delay; a self-hoster should not have to
 write them, so they are server functions. The export is called from the Account
-screen (`/more/account`), where the deletion will be too.
+screen (`/more/account`), where the deletion will be too, and for one client
+from the client card (`/clients/:id`).
 
 Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
 calls them with the user's session. `verify_jwt` is on for both, but the
