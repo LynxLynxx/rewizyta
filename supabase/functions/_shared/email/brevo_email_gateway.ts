@@ -8,6 +8,9 @@ import {
 
 export const brevoEndpoint = 'https://api.brevo.com/v3/smtp/email';
 
+/** How long one send may take; past it the mail may or may not have gone out. */
+const brevoTimeoutMs = 10_000;
+
 /**
  * `EMAIL_PROVIDER=brevo`: Brevo's transactional API (Paris; free plan of 300
  * mails a day). Only the plain send endpoint is used; Brevo's contact lists
@@ -20,6 +23,7 @@ export class BrevoEmailGateway implements EmailGateway {
   ) {}
 
   async send(message: EmailMessage): Promise<SentEmail> {
+    const headers = unsubscribeHeaders(message);
     let response: Response;
     try {
       response = await this.fetchFn(brevoEndpoint, {
@@ -36,10 +40,20 @@ export class BrevoEmailGateway implements EmailGateway {
           textContent: message.text,
           htmlContent: message.html,
           ...(message.replyTo === undefined ? {} : { replyTo: message.replyTo }),
-          headers: unsubscribeHeaders(message),
+          // Left out when empty: Brevo may refuse an empty object.
+          ...(Object.keys(headers).length === 0 ? {} : { headers }),
         }),
+        signal: AbortSignal.timeout(brevoTimeoutMs),
       });
     } catch (error) {
+      // Brevo may have got the request, so a retry could deliver the mail twice.
+      if (error instanceof DOMException && error.name === 'TimeoutError') {
+        throw new EmailGatewayError(
+          `brevo: no answer in ${brevoTimeoutMs / 1000} s; it may have been sent`,
+          false,
+          true,
+        );
+      }
       throw new EmailGatewayError(`brevo: request failed: ${error}`, true);
     }
 

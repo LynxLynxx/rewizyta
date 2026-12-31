@@ -25,6 +25,14 @@ final class const ClientsRepositoryImpl(final AppDatabase _db) implements Client
   }
 
   @override
+  Future<List<Client>> findByPhone(String phone) async {
+    final query = _db.select(_db.clients)
+      ..where((c) => c.phone.equals(phone))
+      ..where((c) => c.deletedAt.isNull());
+    return [for (final row in await query.get()) row.toDomain()];
+  }
+
+  @override
   Future<void> upsert(Client client) => _db.upsertSynced(
     _db.clients,
     client.toCompanion(),

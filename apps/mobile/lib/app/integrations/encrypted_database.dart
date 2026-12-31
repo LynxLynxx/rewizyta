@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
@@ -23,8 +24,7 @@ const _notADatabase = 26;
 /// key for an existing one is lost.
 QueryExecutor openEncryptedDatabase({FlutterSecureStorage storage = deviceStorage}) {
   return LazyDatabase(() async {
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/rewizyta.sqlite');
+    final file = await _databaseFile();
     final key = await _prepare(file, storage);
     return driftDatabase(
       name: 'rewizyta',
@@ -33,14 +33,56 @@ QueryExecutor openEncryptedDatabase({FlutterSecureStorage storage = deviceStorag
   });
 }
 
+/// The same database for a second reader, the caller card: the file is opened
+/// read-only, and whatever fails, neither it nor the keystore is changed. A
+/// missing key or file, a key that does not fit and a plain file throw
+/// [DatabaseEncryptionException]; so does a lock held for more than a second.
+QueryExecutor openEncryptedDatabaseForReading({FlutterSecureStorage storage = deviceStorage}) {
+  return LazyDatabase(() async {
+    final file = await _databaseFile();
+    // Before the keystore: on Android a first read can generate its wrapping keys.
+    if (!file.existsSync()) {
+      throw const DatabaseEncryptionException(DatabaseEncryptionError.unreadable);
+    }
+    final key = await storage.read(key: databaseKeyName);
+    if (key == null) {
+      throw const DatabaseEncryptionException(DatabaseEncryptionError.unreadable);
+    }
+    _requireKey(key);
+    final db = _guarded(DatabaseEncryptionError.unreadable, () {
+      final db = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      try {
+        _applyKey(db, key, busyTimeout: 1000);
+        db.select('SELECT count(*) FROM sqlite_master');
+      } on Object {
+        db.close();
+        rethrow;
+      }
+      return db;
+    });
+    // Drift's version check stays on: it throws on another schema version, as
+    // nothing can be migrated here.
+    return NativeDatabase.opened(db);
+  });
+}
+
+Future<File> _databaseFile() async {
+  final directory = await getApplicationDocumentsDirectory();
+  return File('${directory.path}/rewizyta.sqlite');
+}
+
+void _requireKey(String stored) {
+  if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(stored)) {
+    throw const DatabaseEncryptionException(DatabaseEncryptionError.malformedKey);
+  }
+}
+
 /// Leaves [file] absent or readable with the returned key. Deletes it only when
 /// its key is lost; every other failure throws and leaves the data alone.
 Future<String> _prepare(File file, FlutterSecureStorage storage) async {
   // A keystore that can't answer throws here, before the file is touched.
   final stored = await storage.read(key: databaseKeyName);
-  if (stored != null && !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(stored)) {
-    throw const DatabaseEncryptionException(DatabaseEncryptionError.malformedKey);
-  }
+  if (stored != null) _requireKey(stored);
   if (!file.existsSync()) return stored ?? await _createKey(storage);
 
   // Before any lost-key logic: a plain file read with a key looks like a wrong key.
@@ -147,7 +189,7 @@ void _deleteSidecars(File file) {
 void Function(CommonDatabase) _setup(String key) =>
     (db) => _guarded(DatabaseEncryptionError.unreadable, () => _applyKey(db, key));
 
-void _applyKey(CommonDatabase db, String key) {
+void _applyKey(CommonDatabase db, String key, {int busyTimeout = 5000}) {
   db
     ..execute('PRAGMA key = "x\'$key\'"')
     // Another connection's write is waited for. Not covered: a transaction that
@@ -155,7 +197,7 @@ void _applyKey(CommonDatabase db, String key) {
     // waiting there would be a deadlock. On Linux and in debug builds on Android
     // the wait can end much sooner (likely because the Dart profiler's signals
     // cut SQLite's sleep short); a release build has not been checked.
-    ..execute('PRAGMA busy_timeout = 5000');
+    ..execute('PRAGMA busy_timeout = $busyTimeout');
   _requireCipher(db);
 }
 
@@ -168,9 +210,9 @@ void _requireCipher(CommonDatabase db) {
 
 /// Runs [body] so that no SqliteException gets out: its text quotes the failed
 /// statement, and with it the key.
-void _guarded(DatabaseEncryptionError error, void Function() body) {
+T _guarded<T>(DatabaseEncryptionError error, T Function() body) {
   try {
-    body();
+    return body();
   } on SqliteException catch (e) {
     throw DatabaseEncryptionException(error, e.resultCode);
   }

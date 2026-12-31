@@ -67,7 +67,10 @@ flutter:
   uses-material-design: true
   # Licence texts of what is shipped without a pub package of its own. Each file
   # starts with the package names, one per line, then an empty line (LF).
+  # licenses/android.txt, the native Android libraries, is generated and committed; update it with
+  # `./gradlew -q :app:androidLicenses` in android/.
   licenses:
+    - licenses/android.txt
     - licenses/sqlcipher.txt
     - assets/fonts/OFL.txt
   # IBM Plex (OFL, licence next to the files), the design system's type.
