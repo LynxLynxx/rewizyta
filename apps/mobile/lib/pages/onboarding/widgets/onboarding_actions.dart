@@ -25,7 +25,9 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
         );
     // On the caller step the buttons change when the role is given or taken away.
     final hasRole = context.select<OnboardingCubit, bool>(
-      (cubit) => cubit.state.callerCardAccess != CallerCardAccess.off,
+      (cubit) =>
+          cubit.state.step == OnboardingStep.callerCard &&
+          cubit.state.callerCardAccess != CallerCardAccess.off,
     );
     final l10n = context.l10n;
     return OnboardingTapGuard(
