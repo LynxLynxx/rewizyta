@@ -308,6 +308,7 @@ final class Dependencies._() extends DependencyProvider {
         get<AccountService>(),
         get<CallerCardRoleService>(),
         get<ContactsService>(),
+        get<AnalyticsConsentService>(),
       ),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));

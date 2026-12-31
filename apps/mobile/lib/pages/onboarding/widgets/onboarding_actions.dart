@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_action_bar.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_analytics_actions.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_caller_actions.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_promo_use_button.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_tap_guard.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
-/// The bar under the scrolling content: the step's primary button over
-/// `onboardingSkip` or `back`.
+/// The bar under the scrolling content: the step's primary button, or the two
+/// answers about analytics, over `onboardingSkip` or `back`.
 class const OnboardingActions({super.key, required final VoidCallback onStart})
     extends StatelessWidget {
   @override
@@ -55,6 +56,7 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
           onSecondary: isSaving ? null : () => context.read<OnboardingCubit>().next(),
         ),
         OnboardingStep.callerCard => const OnboardingCallerActions(),
+        OnboardingStep.analytics => const OnboardingAnalyticsActions(),
         OnboardingStep.source => OnboardingActionBar(
           primary: FilledButton(onPressed: onStart, child: Text(l10n.onboardingStart)),
           secondaryLabel: l10n.back,
