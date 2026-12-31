@@ -61,6 +61,10 @@ final class const RemindersSettingsViewModel({
   /// The switch: on for every status but [RemindersStatus.off].
   bool get isOn => status != RemindersStatus.off;
 
+  bool get isBusinessNameMissing => businessName.isEmpty;
+
+  bool get isPhoneMissing => phone.isEmpty;
+
   @override
   List<Object?> get props => [status, offsetsDays, template, businessName, phone, paidUntil];
 }

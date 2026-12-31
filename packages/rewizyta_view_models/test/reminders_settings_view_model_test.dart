@@ -80,6 +80,8 @@ void main() {
       expect(viewModel.status, RemindersStatus.missingDetails);
       expect(viewModel.businessName, expectedName);
       expect(viewModel.phone, expectedPhone);
+      expect(viewModel.isBusinessNameMissing, expectedName.isEmpty);
+      expect(viewModel.isPhoneMissing, expectedPhone.isEmpty);
     }
   });
 

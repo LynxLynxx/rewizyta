@@ -1,21 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// The switch for automatic reminders, with the days they go out under it.
 class const RemindersSwitch({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (isOn, offsetsDays, isSaving) = context.select<RemindersCubit, (bool, List<int>?, bool)>(
-      (cubit) => (
-        cubit.state.settings?.isOn ?? false,
-        cubit.state.settings?.offsetsDays,
-        cubit.state.isSaving,
-      ),
-    );
+    final (settings, isSaving) = context
+        .select<RemindersCubit, (RemindersSettingsViewModel?, bool)>(
+          (cubit) => (cubit.state.settings, cubit.state.isSaving),
+        );
+    if (settings == null) return const SizedBox.shrink();
     return _Switch(
-      isOn: isOn,
-      offsetsDays: offsetsDays ?? const [],
+      isOn: settings.isOn,
+      offsetsDays: settings.offsetsDays,
       onChanged: isSaving
           ? null
           : (value) => context.read<RemindersCubit>().setEnabled(enabled: value),

@@ -3,7 +3,7 @@ import 'package:rewizyta/router/routes/routing/more_route.dart';
 import 'package:rewizyta/router/routes/routing/onboarding_route.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
-/// Więcej: the screens used rarely. Przypomnienia SMS, Usługi i cykle,
+/// Więcej: the screens used rarely. `remindersTitle`, Usługi i cykle,
 /// Podsumowanie miesiąca, Ustawienia, Konto, Pierwsze uruchomienie and
 /// `moreLicenses` (`docs/APP_FLOW.md`).
 class const MorePage({super.key}) extends StatelessWidget {

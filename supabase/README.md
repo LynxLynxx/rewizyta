@@ -411,8 +411,8 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 
 The app cannot see `BILLING_ENABLED`: it goes by `profiles.paid_until`. With
 `false`, set it once to a far date and move `updated_at`; without that the app
-says that the sending period ended. A new account gets 30
-days, so do this for each account you add:
+says that the sending period ended. A new account gets 30 days, so do this for
+each account you add:
 
 ```sql
 update public.profiles set paid_until = '2099-12-31', updated_at = now();

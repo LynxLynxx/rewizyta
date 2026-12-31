@@ -6,8 +6,8 @@ import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
-/// Przypomnienia SMS: whether the automatic reminders go out, and their switch.
-/// Reactive, so a change saved in Ustawienia or pulled from the server shows.
+/// The SMS reminders screen: whether the automatic reminders go out, and their switch.
+/// Reactive, so a change saved in Settings or pulled from the server shows.
 class RemindersCubit(final ProfileService _profileService, {DateTime Function()? now})
     extends Cubit<RemindersState>
     with SubscriptionManagerMixin<RemindersState>, BlocErrorEmitterMixin<RemindersState> {

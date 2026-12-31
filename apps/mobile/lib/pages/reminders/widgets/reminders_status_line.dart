@@ -14,8 +14,8 @@ class const RemindersStatusLine({super.key}) extends StatelessWidget {
     return _Line(
       status: settings.status,
       paidUntil: settings.paidUntil,
-      isBusinessNameMissing: settings.businessName.isEmpty,
-      isPhoneMissing: settings.phone.isEmpty,
+      isBusinessNameMissing: settings.isBusinessNameMissing,
+      isPhoneMissing: settings.isPhoneMissing,
     );
   }
 }

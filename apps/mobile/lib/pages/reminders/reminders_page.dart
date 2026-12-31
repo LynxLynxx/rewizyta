@@ -5,7 +5,7 @@ import 'package:rewizyta/pages/reminders/widgets/reminders_body.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Przypomnienia SMS: the switch for automatic reminders, whether they go out
+/// The SMS reminders screen: the switch for automatic reminders, whether they go out
 /// and what the client reads.
 class const RemindersPage({super.key}) extends StatelessWidget {
   @override
