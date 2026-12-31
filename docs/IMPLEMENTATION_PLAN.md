@@ -163,7 +163,7 @@ web version of the app (see `TRD.md`, "Websites").
 - [x] Support page: FAQ and contact address (App Store "Support URL"). `/pomoc/`, Polish, on the shared `TextPage` frame; the footer links to it (2026-11-12).
 - [ ] Privacy policy (both stores' "Privacy Policy URL") and terms with the DPA (umowa powierzenia), the sub-processor list (Supabase EU, SMSAPI/SerwerSMS, Scaleway, PostHog EU, FCM) and the retention table from `BACKEND_SCHEMA.md`. Say that client addresses (the address only) go to the phone's platform geocoder, Google on Android and Apple on iOS, to place them on the day's route, and that Dojazd hands the client's address (the address only) to the maps app the technician picks on the phone.
 - [x] Account deletion page: the in-app path and an e-mail request route that works without reinstalling (Play Data safety "Delete account URL"). `/usun-konto/`, Polish, on the shared `TextPage` frame (2026-11-12).
-- [ ] At launch: `/pomoc/` and `/usun-konto/` for the shipped app, PL + EN. The Polish pages are done (#131): both match what the app and the server do, and the parts that wait for the launch, the footer link to `/usun-konto/` among them, follow the `LAUNCHED` flag (`TRD.md`, "Websites"). The English versions are open (#132).
+- [ ] At launch: `/pomoc/` and `/usun-konto/` for the shipped app, PL + EN. The Polish pages are done (#131), and the parts that wait for the launch, the footer link to `/usun-konto/` among them, follow the `LAUNCHED` flag (`TRD.md`, "Websites"). The English versions are open (#132).
 
 ## M10 – Security audit
 
