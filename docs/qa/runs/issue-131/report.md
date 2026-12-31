@@ -30,7 +30,7 @@ notes below the table.
 
 | Promise on the page | TRD | Result |
 |---|---|---|
-| "deletion path": More, Account, Delete account; needs the internet | step 1 | holds |
+| "deletion path": `moreTitle`, `moreAccount`, `accountDelete`; needs the internet | step 1 | holds |
 | "deletion steps": export offered, then password and the confirmation word | steps 1, 2 | holds |
 | Deleted at once, cannot be undone | steps 3, 4; no grace period | holds |
 | By e-mail: confirmation from the account address, no password or documents, within a month, written reply | "By e-mail" | holds |
@@ -80,6 +80,10 @@ approved text is kept as given.
 | `melos run sites:test` | exit 0, 65 tests (S394 to S398 included) |
 | `jaspr build`, what `sites:build` runs | exit 0 |
 | `jaspr build --dart-define=LAUNCHED=true` | exit 0 |
+
+The launched build now has one link to a home page section, in
+`pomoc/index.html` ("price answer"), so issue 130's S392 grep lists that file.
+No page links to the sign-up.
 
 ## Not checked
 
