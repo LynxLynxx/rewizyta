@@ -672,6 +672,31 @@
   "@accountAnalyticsHint": {
     "description": "Account screen: the text under the usage statistics switch."
   },
+  "accountExport": "Eksportuj dane",
+  "@accountExport": {
+    "description": "Account screen: the button that exports the account data; also the screen reader label of its progress."
+  },
+  "accountExportLead": "Dostaniesz plik ZIP z danymi konta: klientami, urządzeniami, wizytami i SMS-ami.",
+  "@accountExportLead": {
+    "description": "Account screen: what the exported file holds, under the export button."
+  },
+  "accountExportUnsentQuestion": "Eksportować bez ostatnich zmian?",
+  "@accountExportUnsentQuestion": {
+    "description": "Title of the confirmation shown before an export when changes have not reached the server."
+  },
+  "accountExportUnsent": "{count, plural, one{1 zmiana czeka na wysłanie.} few{{count} zmiany czekają na wysłanie.} many{{count} zmian czeka na wysłanie.} other{{count} zmiany czeka na wysłanie.}} Nie będzie ich w pliku.",
+  "@accountExportUnsent": {
+    "description": "Body of the export confirmation: {count} changes are missing from the file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountExportAnyway": "Eksportuj mimo to",
+  "@accountExportAnyway": {
+    "description": "Confirmation button: export although changes are unsent."
+  },
   "accountSignOut": "Wyloguj się",
   "@accountSignOut": {
     "description": "Konto: the sign-out button."
@@ -1212,6 +1237,10 @@
   "errorAuthUnknown": "Nie udało się. Spróbuj za chwilę.",
   "@errorAuthUnknown": {
     "description": "Snackbar: any other auth failure."
+  },
+  "errorSessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
+  "@errorSessionExpired": {
+    "description": "Snackbar: the server no longer accepts the session."
   },
   "errorOffline": "Wymaga internetu.",
   "@errorOffline": {

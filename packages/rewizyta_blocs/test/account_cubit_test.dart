@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -13,10 +14,13 @@ class MockAuthService() extends Mock implements AuthService;
 
 class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
 
+class MockAccountService() extends Mock implements AccountService;
+
 void main() {
   late MockSyncService syncService;
   late MockAuthService authService;
   late MockAnalyticsConsentService consentService;
+  late MockAccountService accountService;
   late StreamController<SyncStatus> statuses;
   late StreamController<AnalyticsConsent> consents;
 
@@ -24,6 +28,7 @@ void main() {
     syncService = MockSyncService();
     authService = MockAuthService();
     consentService = MockAnalyticsConsentService();
+    accountService = MockAccountService();
     consents = StreamController<AnalyticsConsent>.broadcast();
     when(() => consentService.consent).thenReturn(AnalyticsConsent.unavailable);
     when(consentService.watch).thenAnswer((_) => consents.stream);
@@ -41,7 +46,7 @@ void main() {
     await consents.close();
   });
 
-  AccountCubit build() => AccountCubit(authService, syncService, consentService);
+  AccountCubit build() => AccountCubit(authService, syncService, consentService, accountService);
 
   test('starts from the outbox count the sync already knows', () {
     final cubit = build();
@@ -164,5 +169,149 @@ void main() {
     await cubit.setAnalyticsGranted(granted: true);
 
     verify(() => consentService.setGranted(granted: true)).called(2);
+  });
+
+  group('S94: export', () {
+    final zip = Uint8List.fromList([80, 75]);
+    late List<Uint8List> shared;
+    late Completer<Uint8List> fetch;
+
+    Future<void> share(Uint8List bytes) async => shared.add(bytes);
+
+    setUp(() {
+      shared = [];
+      fetch = Completer<Uint8List>();
+      when(
+        () => accountService.fetchExport(ignoreUnsent: any(named: 'ignoreUnsent')),
+      ).thenAnswer((_) => fetch.future);
+    });
+
+    test('runs until the share sheet returns, and hands it the ZIP', () async {
+      final cubit = build();
+      addTearDown(cubit.close);
+      final sheet = Completer<void>();
+
+      final export = cubit.exportData(
+        share: (bytes) {
+          shared.add(bytes);
+          return sheet.future;
+        },
+      );
+      expect(cubit.state.isExporting, isTrue);
+      fetch.complete(zip);
+      await pumpEventQueue();
+      expect(cubit.state.isExporting, isTrue);
+      sheet.complete();
+      await export;
+
+      expect(cubit.state.isExporting, isFalse);
+      expect(shared, [zip]);
+    });
+
+    test('a second call while running starts nothing', () async {
+      final cubit = build();
+      addTearDown(cubit.close);
+
+      final export = cubit.exportData(share: share);
+      await cubit.exportData(share: share);
+      fetch.complete(zip);
+      await export;
+
+      verify(() => accountService.fetchExport()).called(1);
+      expect(shared, hasLength(1));
+    });
+
+    test('progress survives a change of the pending count and the consent', () async {
+      final cubit = build()..init();
+      addTearDown(cubit.close);
+
+      unawaited(cubit.exportData(share: share));
+      statuses.add(const SyncStatus(pendingCount: 7));
+      consents.add(AnalyticsConsent.granted);
+      await pumpEventQueue();
+
+      expect(cubit.state.isExporting, isTrue);
+    });
+
+    test('unsent changes raise the dialog signal, and ignoring them exports', () async {
+      when(
+        () => accountService.fetchExport(),
+      ).thenAnswer((_) async => throw const UnsentChangesException(3));
+      final cubit = build();
+      addTearDown(cubit.close);
+      final signal = expectLater(cubit.signalStream, emits(const AccountExportHasUnsent(count: 3)));
+
+      await cubit.exportData(share: share);
+      await signal;
+      expect(cubit.state.isExporting, isFalse);
+      expect(shared, isEmpty);
+
+      fetch.complete(zip);
+      await cubit.exportData(share: share, ignoreUnsent: true);
+
+      verify(() => accountService.fetchExport(ignoreUnsent: true)).called(1);
+      expect(shared, [zip]);
+    });
+
+    for (final failure in AccountFailure.values) {
+      test('$failure is emitted as an error, and the export can be repeated', () async {
+        when(
+          () => accountService.fetchExport(),
+        ).thenAnswer((_) async => throw AccountFailedException(failure));
+        final cubit = build();
+        addTearDown(cubit.close);
+        final error = expectLater(
+          cubit.errorStream,
+          emits(LocalizedAccountFailedException(failure)),
+        );
+
+        await cubit.exportData(share: share);
+
+        await error;
+        expect(cubit.state.isExporting, isFalse);
+        expect(shared, isEmpty);
+      });
+    }
+
+    test('a share sheet that cannot open is reported like a server error', () async {
+      final cubit = build();
+      addTearDown(cubit.close);
+      final error = expectLater(
+        cubit.errorStream,
+        emits(const LocalizedAccountFailedException(AccountFailure.server)),
+      );
+      fetch.complete(zip);
+
+      await cubit.exportData(share: (_) async => throw Exception('no activity'));
+
+      await error;
+      expect(cubit.state.isExporting, isFalse);
+    });
+
+    test('a result that arrives after close is dropped', () async {
+      final cubit = build();
+      final export = cubit.exportData(share: share);
+
+      await cubit.close();
+      fetch.complete(zip);
+      await export;
+
+      expect(shared, isEmpty);
+    });
+
+    for (final error in <Exception>[
+      const UnsentChangesException(1),
+      const AccountFailedException(AccountFailure.offline),
+    ]) {
+      test('$error after close is silent', () async {
+        final cubit = build();
+        final export = cubit.exportData(share: share);
+
+        await cubit.close();
+        fetch.completeError(error);
+
+        await expectLater(export, completes);
+      });
+    }
   });
 }

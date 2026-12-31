@@ -4,6 +4,7 @@ library;
 export 'package:flutter_bloc/flutter_bloc.dart';
 
 export 'src/account/account_cubit.dart';
+export 'src/account/account_signal.dart';
 export 'src/account/account_state.dart';
 export 'src/booking/booking_cubit.dart';
 export 'src/booking/booking_state.dart';

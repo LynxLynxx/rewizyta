@@ -12,6 +12,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 abstract base class const LocalizedException() with Equatable implements Exception {
   factory create(Object error) {
     if (error is LocalizedException) return error;
+    if (error is AccountFailedException) return LocalizedAccountFailedException(error.failure);
     if (error is AppointmentNotFoundException) {
       return const LocalizedAppointmentNotFoundException();
     }
@@ -46,6 +47,25 @@ abstract base class const LocalizedException() with Equatable implements Excepti
     final fields = props.where((p) => p != null).join(', ');
     return fields.isEmpty ? '$runtimeType' : '$runtimeType($fields)';
   }
+}
+
+/// Export and deletion failures.
+final class const LocalizedAccountFailedException(final AccountFailure failure)
+    extends LocalizedException {
+  @override
+  String message(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (failure) {
+      AccountFailure.offline => l10n.errorOffline,
+      AccountFailure.unauthorized ||
+      AccountFailure.reauthenticationRequired => l10n.errorSessionExpired,
+      AccountFailure.notFound => l10n.errorClientNotFound,
+      AccountFailure.server => l10n.errorAuthUnknown,
+    };
+  }
+
+  @override
+  List<Object?> get props => [failure];
 }
 
 final class const LocalizedAppointmentInPastException() extends LocalizedException {

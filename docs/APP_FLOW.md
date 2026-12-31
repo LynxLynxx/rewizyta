@@ -147,8 +147,8 @@ their sheets cover the bar.
 | Nowa branża | sheet | Usługi i cykle | A name, Zapisz | M7 |
 | Przypomnienia SMS | `/more/reminders` | Więcej | Auto-send toggle, offsets, SMS usage bar, template preview, "ZAPLANOWANE" queue, buy more | M6, buying V1 |
 | Podsumowanie miesiąca | `/more/summary` | Więcej | Month switcher (back to the earliest month with a visit, not past the current one), visits and the change on the month before, revenue (the visits' prices) and the average over the priced ones, weekly bars (Monday to Sunday, the current week in the accent colour), services (equipment serviced per service type); a month without visits says so. Built from local visits, no server. Not built yet: next month's due count, send to the accountant (V1) | V1, pulled forward 2026-12-09 |
-| Konto | `/more/account` | Więcej | What signing out keeps; the switch `accountAnalytics` with `accountAnalyticsHint` under it (off until the account agrees; not there in a build without a PostHog key; an answer that cannot be stored leaves it as it was and shows a snackbar); "Wyloguj się", with changes still unsent a dialog first ("{n} zmian czeka na wysłanie…", Anuluj / Wyloguj mimo to). The data stays on the phone. Not built yet: the e-mail, Hasło do konta, Eksportuj dane, Usuń konto (they need app-side calls to `export-account` / `delete-account` and a password change) | M7 |
-| Ustawienia | `/more/settings` | Więcej | Built: Twoje dane (firma, imię i nazwisko, telefon), Szablon SMS with placeholder chips, live preview and "{n} znaków · {m} SMS", Kiedy wysyłać (offset chips), Plan dnia ("Skąd wyruszasz": a typed address that "Ustaw" geocodes, kept as coordinates only, with "Usuń"; an address not found is named under the field, offline is a snackbar, and saving with an address never set says so; then hours, visits per day, visit length, travel speed), "Zapisz ustawienia". Not built: trade chips (they are Usługi i cykle), SMS balance, export and delete account. No route mode (dropped 2026-12-14) and no "Użyj lokalizacji" (it would need a location permission) | M7 |
+| Konto | `/more/account` | Więcej | What signing out keeps; the switch `accountAnalytics` with `accountAnalyticsHint` under it (off until the account agrees; not there in a build without a PostHog key; an answer that cannot be stored leaves it as it was and shows a snackbar); `accountExport` with `accountExportLead` under it: the account's data as `rewizyta-YYYY-MM-DD.zip` (dated by the phone) handed to the system share sheet, with progress on the button meanwhile; offline it is disabled with `errorOffline` under it; with changes still unsent a dialog first (`accountExportUnsentQuestion`, `cancel` / `accountExportAnyway`); a failure is a snackbar; leaving the screen (another tab too) drops the result; "Wyloguj się", with changes still unsent a dialog first ("{n} zmian czeka na wysłanie…", Anuluj / Wyloguj mimo to). The data stays on the phone. Not built yet: the e-mail, the password change and the account deletion (a password change and the app-side steps of the deletion) | M7 |
+| Ustawienia | `/more/settings` | Więcej | Built: Twoje dane (firma, imię i nazwisko, telefon), Szablon SMS with placeholder chips, live preview and "{n} znaków · {m} SMS", Kiedy wysyłać (offset chips), Plan dnia ("Skąd wyruszasz": a typed address that "Ustaw" geocodes, kept as coordinates only, with "Usuń"; an address not found is named under the field, offline is a snackbar, and saving with an address never set says so; then hours, visits per day, visit length, travel speed), "Zapisz ustawienia". Not built: trade chips (they are Usługi i cykle), SMS balance, delete account (the export is on the Account screen). No route mode (dropped 2026-12-14) and no "Użyj lokalizacji" (it would need a location permission) | M7 |
 | `moreLicenses` | `/more/licenses` | `moreTitle` | Flutter's own licence list: the app name, then every package shipped, SQLCipher and IBM Plex included; a tap opens the licence text, back returns to the list. No version | M7 |
 | Połączenie przychodzące | system overlay | Incoming call | "KARTA KLIENTA": name, phone, due tag, address, equipment, last two visits, note; Odrzuć / Odbierz. Answer opens Klient | M7 |
 | Połączenie wychodzące | `/call/:clientId` | Zadzwoń | "Łączenie…", then a timer; "Umów termin" or "Zmień termin wizyty"; hang up → toast "Rozmowa mm:ss z: {name}." | V1 |
@@ -176,7 +176,7 @@ each path is a budget: a change that adds a step needs a reason.
 6. **Lost phone.** New phone → Logowanie with the same account →
    Przywracanie (progress; offline, "Spróbuj ponownie") → Dziś with
    everything back, purchases included.
-7. **Leave.** Więcej → Ustawienia → Eksportuj dane (offered first) → Usuń konto
+7. **Leave.** More tab → `moreAccount` → `accountExport` (built; offered first) → delete the account
    → re-authenticate → type the confirmation word → local wipe → Logowanie.
 8. **Tune the catalogue.** Więcej → Usługi i cykle → a service → name, cycle,
    price, archive → Zapisz (the due dates follow the cycle); Dodaj branżę →
@@ -196,8 +196,8 @@ each path is a budget: a change that adds a step needs a reason.
   wróci zasięg." (`showWriteConfirmation`). Both read the app-wide
   `ConnectionCubit`; a build without a backend never shows them, because it
   sends nothing. Actions that need the server (buy, export, delete account,
-  promo code) say "Wymaga internetu" and stay disabled until online (not built
-  yet: it comes with export and delete account).
+  promo code) say "Wymaga internetu" and stay disabled until online
+  (`NeedsInternet`; built for the export, the others use it when they arrive).
 - **Empty states.** Every list has one that says what to do next ("Dodaj
   pierwszego klienta", "Wolne." + "Otwórz terminy").
 - **Failed reads.** The client list, due list, catalogue and month summary
