@@ -50,6 +50,8 @@ class Pricing extends StatelessComponent {
   }
 
   static List<StyleRule> get _styles => [
+    // Without the sign-up section the last section would touch the footer's line.
+    css('main > .section:last-child').styles(padding: .only(bottom: 56.px)),
     css('.pricing-offers').styles(
       display: .grid,
       gap: Gap(row: 12.px, column: 12.px),
