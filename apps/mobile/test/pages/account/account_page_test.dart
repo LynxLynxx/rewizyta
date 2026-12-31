@@ -9,13 +9,16 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/needs_internet.dart';
 import 'package:rewizyta/pages/account/account_page.dart';
+import 'package:rewizyta/pages/account/change_password_sheet.dart';
 import 'package:rewizyta/pages/account/delete_account_sheet.dart';
+import 'package:rewizyta/pages/account/widgets/account_email_card.dart';
 import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/fake_share.dart';
@@ -32,6 +35,10 @@ class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentServ
 class MockAccountService() extends Mock implements AccountService;
 
 class MockDeleteAccountCubit() extends MockCubit<DeleteAccountState> implements DeleteAccountCubit;
+
+class MockChangePasswordCubit()
+    extends MockCubit<ChangePasswordState>
+    implements ChangePasswordCubit;
 
 class _TestDependencies() extends DependencyProvider {
   void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
@@ -261,6 +268,84 @@ void main() {
     expect(tester.widget<FilledButton>(exportButton()).onPressed, isNull);
     // Under the export and under the deletion.
     expect(find.text('Wymaga internetu.'), findsNWidgets(2));
+  });
+
+  Finder passwordButton() => find.widgetWithText(OutlinedButton, 'Zmień hasło');
+
+  const signedIn = AccountState(email: 'dev@example.com', consent: AnalyticsConsent.granted);
+
+  testWidgets('S365: the card with the address stands above the analytics switch', (
+    tester,
+  ) async {
+    when(() => cubit.state).thenReturn(signedIn);
+
+    await tester.pumpApp(subject());
+
+    expect(find.text('E-mail'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('dev@example.com')).style!.fontFamily,
+      AppFonts.mono,
+    );
+    expect(find.textContaining('Służy tylko do logowania.'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(passwordButton()).dy,
+      lessThan(tester.getTopLeft(find.byType(SwitchListTile)).dy),
+    );
+  });
+
+  testWidgets('S365: no card without a session', (tester) async {
+    when(() => cubit.state).thenReturn(const AccountState());
+
+    await tester.pumpApp(subject());
+
+    expect(find.byType(Card), findsNothing);
+    expect(passwordButton(), findsNothing);
+    expect(tester.getSize(find.byType(AccountEmailCard)).height, 0);
+  });
+
+  testWidgets('S365: a long address wraps at 200 % text size', (tester) async {
+    final address = '${'very.long.address' * 4}@example.com';
+    when(() => cubit.state).thenReturn(AccountState(email: address));
+    tester.view
+      ..physicalSize = const Size(360, 800)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpApp(subject());
+
+    expect(tester.takeException(), isNull);
+    final size = tester.getSize(find.text(address));
+    expect(size.width, lessThan(360));
+    expect(size.height, greaterThan(100));
+  });
+
+  testWidgets('a running export turns accountChangePassword off', (tester) async {
+    when(() => cubit.state).thenReturn(
+      const AccountState(email: 'dev@example.com', exportStatus: AccountExportStatus.running),
+    );
+
+    await tester.pumpApp(subject());
+
+    expect(tester.widget<OutlinedButton>(passwordButton()).onPressed, isNull);
+  });
+
+  testWidgets('accountChangePassword opens the sheet, offline too', (tester) async {
+    final change = MockChangePasswordCubit();
+    when(() => change.state).thenReturn(const ChangePasswordState());
+    final dependencies = _TestDependencies()..factory<ChangePasswordCubit>(() => change);
+    addTearDown(() => dependencies.reset);
+    when(() => cubit.state).thenReturn(signedIn);
+
+    await tester.pumpApp(
+      subject(),
+      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+    );
+    await tester.tap(passwordButton());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ChangePasswordSheetView), findsOneWidget);
   });
 
   Finder deleteButton() => find.widgetWithText(TextButton, 'Usuń konto');

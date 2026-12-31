@@ -5,6 +5,7 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/common/export_button.dart';
 import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
 import 'package:rewizyta/common/handlers/export_state_mixin.dart';
+import 'package:rewizyta/pages/account/widgets/account_email_card.dart';
 import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
 import 'package:rewizyta/pages/account/widgets/delete_account_button.dart';
 import 'package:rewizyta/pages/account/widgets/sign_out_button.dart';
@@ -13,8 +14,9 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Account screen: what signing out keeps and the way to do it, the analytics
-/// switch, the export of the account's data and the account's deletion.
+/// Account screen: the account's e-mail with the password change, the analytics
+/// switch, the export of the account's data, signing out with what it keeps and
+/// the account's deletion.
 class const AccountPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -60,6 +62,7 @@ class _AccountViewState()
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+          const AccountEmailCard(),
           const AnalyticsSwitch(),
           ExportButton(
             label: l10n.accountExport,
