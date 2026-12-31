@@ -330,6 +330,7 @@ final class Dependencies._() extends DependencyProvider {
         get<AppointmentsService>(),
       ),
     );
+    registerFactory<RemindersCubit>(() => RemindersCubit(get<ProfileService>()));
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
     registerFactory<AccountCubit>(() => AccountCubit(get<AuthService>(), get<SyncService>()));
     registerFactory<MonthSummaryCubit>(
