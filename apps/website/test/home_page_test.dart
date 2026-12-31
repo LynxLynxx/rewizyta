@@ -135,4 +135,17 @@ void main() {
       findsOneComponent,
     );
   });
+
+  testComponents('S398 the footer has no account deletion link when not launched', (tester) async {
+    tester.pumpComponent(const Launch(isLaunched: false, child: NotFoundPage()));
+    expect(linkWhere((href) => href == '/usun-konto/'), findsNothing);
+  });
+
+  testComponents('S398 the footer links to account deletion when launched', (tester) async {
+    tester.pumpComponent(const Launch(isLaunched: true, child: NotFoundPage()));
+    expect(
+      find.descendant(of: linkWhere((href) => href == '/usun-konto/'), matching: find.text('Usuwanie konta')),
+      findsOneComponent,
+    );
+  });
 }

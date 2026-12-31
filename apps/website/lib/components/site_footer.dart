@@ -2,8 +2,9 @@ import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
 import '../constants/theme.dart';
+import 'launch.dart';
 
-/// What Rewizyta is not, and the support and privacy links.
+/// What Rewizyta is not, the support and privacy links and, from the launch, account deletion.
 class SiteFooter extends StatelessComponent {
   const SiteFooter({super.key});
 
@@ -21,6 +22,7 @@ class SiteFooter extends StatelessComponent {
         div(classes: 'site-footer-links', [
           a(href: '/pomoc/', [.text('Pomoc')]),
           a(href: '/prywatnosc/', [.text('Polityka prywatności')]),
+          if (Launch.of(context).isLaunched) a(href: '/usun-konto/', [.text('Usuwanie konta')]),
         ]),
       ]),
     ]);
