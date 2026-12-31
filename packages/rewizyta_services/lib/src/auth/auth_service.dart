@@ -12,6 +12,9 @@ abstract interface class AuthService() {
   /// Null when nobody is signed in. Known without the network.
   UserSession? get session;
 
+  /// The address of the signed-in account, or null. Known without the network.
+  String? get email;
+
   /// The current session on subscribe, then every change.
   Stream<UserSession?> watchSession();
 
@@ -36,6 +39,11 @@ abstract interface class AuthService() {
     required String code,
     required String newPassword,
   });
+
+  /// Checks [currentPassword] by signing in with it, then saves [newPassword],
+  /// which needs [minPasswordLength] characters. The session does not change.
+  /// Without a session it throws [AuthFailure.unknown].
+  Future<void> changePassword({required String currentPassword, required String newPassword});
 
   /// Signs out on this phone, offline too; the gate returns to Logowanie.
   /// Leaves the local data as it is. Never throws.

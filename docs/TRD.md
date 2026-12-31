@@ -737,6 +737,21 @@ change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
 length 8, no extra character rules), because `config.toml` is not pushed to
 hosted projects.
 
+**Changing the password in the app.** `AuthService.changePassword` checks the
+length of the new password, signs in with the current one (a wrong one is
+refused and the session stays), checks that the session is still the same
+user's, then calls `updateUser`. After a sign-out while that sign-in waits (up
+to its 20 s timeout), the session it saved is ended and nothing is changed; a
+new sign-in waits for it first. The sign-in also gives the session from the
+last 24 hours that secure password change asks for. For the rest of the app
+the session does not change. A new password equal to the current one counts as
+saved. A timeout, no response, a 5xx or an answer without a user on
+`updateUser` is `passwordUnconfirmed`: the password may or may not be saved,
+and the user is told to try again. The server ends the account's other
+sessions (seen on the local stack, S312): a phone signed in before the change
+has its next refresh refused (`refresh_token_not_found`) and returns to the
+sign-in screen. The phone that changed the password keeps its session.
+
 We keep the mailing list ourselves so no vendor owns it:
 
 1. **Sign-up.** The waitlist form posts `{email, answers, phone, consent,
