@@ -23,6 +23,9 @@ final class AccountServiceImpl(
   /// In memory only, never logged.
   ({String userId, String password})? _unconfirmed;
 
+  /// The account this service has deleted, for a deletion queued behind the one that did.
+  String? _deletedUserId;
+
   /// Ends when the latest [_turn] does.
   Future<void>? _tail;
 
@@ -77,6 +80,8 @@ final class AccountServiceImpl(
   }
 
   Future<void> _deleteAccount(String? userId, String password) async {
+    // Gone already. Not while that account has a session: then the server is asked.
+    if (userId != null && userId == _deletedUserId && _auth.session?.userId != userId) return;
     if (userId == null || _auth.email == null) {
       throw const AccountFailedException(AccountFailure.unauthorized);
     }
@@ -95,7 +100,7 @@ final class AccountServiceImpl(
           (_auth.session == null || await _sync.isDeletionSent()) &&
           (_auth.session?.userId ?? userId) == userId;
       if (!isGone) rethrow;
-      return await _finishDeletion();
+      return await _finishDeletion(userId);
     }
     _ensureSession(userId);
     // PostHog deletes only what it received before the deletion.
@@ -117,7 +122,7 @@ final class AccountServiceImpl(
       () => _sendDeletion(userId, password, wasSent: wasSent, switchedOff: switchedOff),
     );
     // Outside the hold: signOut waits for it.
-    await _finishDeletion();
+    await _finishDeletion(userId);
   }
 
   Future<void> _changePassword(String currentPassword, String newPassword) async {
@@ -168,7 +173,7 @@ final class AccountServiceImpl(
     }
   }
 
-  Future<void> _finishDeletion() async {
+  Future<void> _finishDeletion(String userId) async {
     _unconfirmed = null;
     await _auth.signOut();
     await _sync.wipeDeletedAccount();
@@ -177,6 +182,7 @@ final class AccountServiceImpl(
     } on Object {
       // The account is gone all the same; the next app start clears them.
     }
+    _deletedUserId = userId;
   }
 
   /// The server still has the account: no attempt is waiting for an answer.

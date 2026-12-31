@@ -397,16 +397,54 @@ void main() {
         ).thenAnswer((_) async => session = const UserSession(userId: 'user-2'));
       });
 
-      test('a second deletion waits and keeps the marker', () async {
+      test('a second deletion waits, sends nothing and ends as deleted', () async {
         final first = delete();
-        final second = expectLater(delete(), failsWith(AccountFailure.unauthorized));
+        final second = delete();
         await pumpEventQueue();
         release.complete();
         await first;
         await second;
 
         verify(api.delete).called(1);
+        verify(() => auth.reauthenticate(any())).called(1);
         verifyNever(sync.forgetDeletion);
+      });
+
+      test('after a deletion, a call without a session is still refused', () async {
+        release.complete();
+        await delete();
+        session = null;
+
+        await expectLater(delete(), failsWith(AccountFailure.unauthorized));
+      });
+
+      test("after a deletion, another account's deletion reaches the server", () async {
+        release.complete();
+        await delete();
+
+        // The wipe removed the first marker. The stub refuses a second request,
+        // which shows that it was made.
+        marker = false;
+        await expectLater(delete(), failsWith(AccountFailure.unauthorized));
+
+        verify(api.delete).called(2);
+      });
+
+      test('a queued deletion after a failed one is sent', () async {
+        release.complete();
+        var attempts = 0;
+        when(sync.wipeDeletedAccount).thenAnswer((_) async {
+          if (++attempts == 1) throw StateError('database');
+        });
+        when(auth.signOut).thenAnswer((_) async {});
+
+        final first = expectLater(delete(), throwsStateError);
+        final second = delete();
+
+        // The second asks the server, which no longer knows the user.
+        await first;
+        await second;
+        verify(api.delete).called(2);
       });
 
       test('a password change waits for the deletion and keeps the marker', () async {
