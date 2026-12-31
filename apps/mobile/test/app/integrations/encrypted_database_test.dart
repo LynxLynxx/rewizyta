@@ -344,4 +344,129 @@ void main() {
     expect('$error', isNot(contains(keystore[databaseKeyName])));
     expect(file.readAsBytesSync(), bytes);
   });
+
+  group('S120: opened for reading', () {
+    Future<T> onReadOnly<T>(Future<T> Function(AppDatabase db) body) async {
+      final db = AppDatabase(openEncryptedDatabaseForReading());
+      try {
+        return await body(db);
+      } finally {
+        await db.close();
+      }
+    }
+
+    /// Every file with its bytes, and the keystore.
+    List<Object> snapshot() => [
+      {for (final name in files()) name: File('${temp.path}/$name').readAsBytesSync()},
+      {...keystore},
+    ];
+
+    /// The first query throws, and nothing on the phone has changed.
+    Future<void> expectRefused(Matcher error) async {
+      final before = snapshot();
+      await expectLater(onReadOnly(notes), throwsA(error));
+      expect(snapshot(), before);
+    }
+
+    Matcher encryption(DatabaseEncryptionError error, [int? code]) =>
+        isA<DatabaseEncryptionException>()
+            .having((e) => e.error, 'error', error)
+            .having((e) => e.resultCode, 'code', code);
+
+    void setVersion(int version) {
+      sqlite3.open(file.path)
+        ..execute('PRAGMA key = "x\'${keystore[databaseKeyName]}\'"')
+        ..userVersion = version
+        ..close();
+    }
+
+    test('an existing database is read, and a write fails', () async {
+      await onDatabase(write);
+      final before = snapshot();
+
+      expect(await onReadOnly(notes), [secret]);
+      await expectLater(
+        onReadOnly(write),
+        throwsA(isA<SqliteException>().having((e) => e.resultCode, 'code', 8)),
+      );
+
+      expect(snapshot(), before);
+    });
+
+    test('it waits one second for another lock', () async {
+      await onDatabase(write);
+
+      final row = await onReadOnly((db) => db.customSelect('PRAGMA busy_timeout').getSingle());
+
+      expect(row.read<int>('timeout'), 1000);
+    });
+
+    test('with no key', () async {
+      await onDatabase(write);
+      keystore.remove(databaseKeyName);
+
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable));
+    });
+
+    test('with no file, and with neither file nor key', () async {
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable));
+
+      keystore[databaseKeyName] = 'ab' * 32;
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable, 14));
+      expect(files(), isEmpty);
+    });
+
+    test('with a key that does not fit', () async {
+      await onDatabase(write);
+      keystore[databaseKeyName] = 'ab' * 32;
+
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable, 26));
+    });
+
+    test('with a stored value that is not a key', () async {
+      await onDatabase(write);
+      keystore[databaseKeyName] = 'Data has been reset';
+
+      await expectRefused(encryption(DatabaseEncryptionError.malformedKey));
+    });
+
+    test('with a plain file', () async {
+      await createPlain();
+      keystore[databaseKeyName] = 'ab' * 32;
+
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable, 26));
+    });
+
+    for (final version in [0, 2]) {
+      test('with schema version $version', () async {
+        await onDatabase(write);
+        setVersion(version);
+
+        await expectRefused(isA<Object>());
+      });
+    }
+
+    test('with a journal left by a killed process, which stays', () async {
+      await onDatabase(write);
+      final writer = sqlite3.open(file.path)
+        ..execute('PRAGMA key = "x\'${keystore[databaseKeyName]}\'"')
+        ..execute('PRAGMA cache_size = 1')
+        ..execute('BEGIN')
+        ..execute(
+          'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) '
+          "INSERT INTO notes SELECT printf('%0500d', i) FROM n",
+        );
+      // What the disk holds if the process dies now.
+      final torn = file.readAsBytesSync();
+      final journal = File('${file.path}-journal').readAsBytesSync();
+      writer
+        ..execute('ROLLBACK')
+        ..close();
+      file.writeAsBytesSync(torn);
+      File('${file.path}-journal').writeAsBytesSync(journal);
+
+      await expectRefused(isA<DatabaseEncryptionException>());
+      expect(files(), ['rewizyta.sqlite', 'rewizyta.sqlite-journal']);
+    });
+  });
 }

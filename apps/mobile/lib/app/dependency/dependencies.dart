@@ -37,7 +37,9 @@ final class Dependencies._() extends DependencyProvider {
   @override
   Future<void> get reset => super.reset.whenComplete(() => _isInitialized = false);
 
-  Future<void> init({required AppConfig config}) async {
+  /// With [readOnly] the database is opened for reading only; everything else is
+  /// the same, and lazy.
+  Future<void> init({required AppConfig config, bool readOnly = false}) async {
     // Async so that registerSingletonAsync + allReady() can slot in later.
     await Future<void>.value();
     DependencyProvider.instance = this;
@@ -45,7 +47,7 @@ final class Dependencies._() extends DependencyProvider {
     // Tier 0 - config. The only eager registration.
     registerSingleton<AppConfig>(config);
 
-    _registerDatabases();
+    _registerDatabases(readOnly: readOnly);
     _registerObservers();
     _registerNetwork();
     _registerRepositories();
@@ -58,10 +60,12 @@ final class Dependencies._() extends DependencyProvider {
   }
 
   /// Tier 1 - the local database, the deepest resource.
-  void _registerDatabases() {
+  void _registerDatabases({required bool readOnly}) {
     registerLazySingleton<AppDatabase>(
-      () => AppDatabase(openEncryptedDatabase()),
-      dispose: (db) => db.close(),
+      () => AppDatabase(readOnly ? openEncryptedDatabaseForReading() : openEncryptedDatabase()),
+      // Closing a database that failed to open rethrows why, which would stop
+      // the reset halfway; there is nothing to close then.
+      dispose: (db) => db.close().onError<DatabaseEncryptionException>((_, _) {}),
     );
   }
 
@@ -204,6 +208,9 @@ final class Dependencies._() extends DependencyProvider {
         online: get<AppConfig>().hasSupabase ? isOnline(Connectivity()) : const Stream.empty(),
       ),
       dispose: (service) => service.dispose(),
+    );
+    registerLazySingleton<SyncOwnerService>(
+      () => SyncOwnerServiceImpl(get<SyncStateRepository>()),
     );
     registerLazySingleton<AccountService>(
       () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
