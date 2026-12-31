@@ -1408,6 +1408,14 @@ that the portal shows a card on the technician's instruction.
   Android 11, to an app that declares it), and no call-log or phone-state
   permission. A call from a number in the phone's contacts is screened only
   while the app holds `READ_CONTACTS`.
+  - The first run's caller card step asks for both, and only on a tap, on
+    Android 11 or later. `CallerCardRole.kt` behind the channel
+    `org.rsapps.rewizyta/caller_card_role` (`access`, `request`,
+    `openSettings`; `AndroidCallerCardRoleService` in Dart) opens
+    `RoleManager.createRequestRoleIntent`; once the role is given the contacts
+    are asked through `ContactsService.requestPermission`. After two refusals
+    Android may open no dialog; the phone's default apps are then the way. The
+    app cannot give the role back: the card is switched off there too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as
     its only argument, so it works with the app closed. It runs no `bootstrap`:
@@ -1455,7 +1463,8 @@ that the portal shows a card on the technician's instruction.
   (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
-  the first tap of "Wybierz z kontaktów", never at start; iOS hands them over
+  the first tap of "Wybierz z kontaktów" or on the first run's caller card
+  step, never at start; iOS hands them over
   without a permission. The contact import reads the whole contact book on the
   phone and stores only the ticked contacts; for it iOS asks for permission
   too (`NSContactsUsageDescription`). The device contact id is not stored.
