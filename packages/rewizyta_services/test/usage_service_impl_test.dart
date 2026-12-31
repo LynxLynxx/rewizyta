@@ -13,6 +13,8 @@ class MockRemindersService() extends Mock implements RemindersService;
 
 class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
 
+class MockSyncOwnerService() extends Mock implements SyncOwnerService;
+
 Reminder reminder(ReminderStatus status) => Reminder(
   id: status.name,
   clientId: 'c',
@@ -192,6 +194,20 @@ void main() {
       when(
         () => reminders.watchAll(),
       ).thenAnswer((_) => Stream.error(StateError('database is locked')));
+      await signIn('u1');
+      await agree();
+
+      expect(analytics.names, ['app_opened']);
+      expect(analytics.events.single.properties, isEmpty);
+    });
+
+    test('S356: a failed owner read sends the event without the property', () async {
+      final broken = MockSyncOwnerService();
+      when(broken.read).thenThrow(StateError('database is locked'));
+      owner = broken;
+      await service.dispose();
+      service = UsageServiceImpl(analytics, consent, reminders, owner, session, now: () => now)
+        ..init();
       await signIn('u1');
       await agree();
 

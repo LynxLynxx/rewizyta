@@ -66,7 +66,8 @@ final class UsageServiceImpl(
     try {
       // Local rows are not keyed by user: until the sync wipes them they can be
       // another account's. The owner first: it only changes to the signed-in
-      // account, and a change of that drops the event below.
+      // account (a change of that drops the event below) or, when a deleted
+      // account is wiped with its rows, to null.
       final owner = await _owner.read();
       if (owner == null || owner == userId) {
         reminderSent = (await _reminders.watchAll().first).any(
