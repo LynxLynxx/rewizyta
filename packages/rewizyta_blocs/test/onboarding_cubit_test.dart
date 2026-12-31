@@ -11,6 +11,8 @@ class MockCatalogService() extends Mock implements CatalogService;
 
 class MockProfileService() extends Mock implements ProfileService;
 
+class MockAccountService() extends Mock implements AccountService;
+
 void main() {
   final now = DateTime.utc(2026);
   final chimney = Trade(id: 't1', template: TradeTemplate.chimney, createdAt: now, updatedAt: now);
@@ -37,6 +39,7 @@ void main() {
 
   late MockCatalogService catalogService;
   late MockProfileService profileService;
+  late MockAccountService accountService;
   late OnboardingCubit cubit;
   late List<OnboardingSignal> signals;
   late List<Object> errors;
@@ -48,7 +51,8 @@ void main() {
     when(() => catalogService.copyDefaults(any())).thenAnswer((_) async {});
     profileService = MockProfileService();
     when(profileService.watch).thenAnswer((_) => Stream.value(null));
-    cubit = OnboardingCubit(catalogService, profileService);
+    accountService = MockAccountService();
+    cubit = OnboardingCubit(catalogService, profileService, accountService);
     signals = [];
     errors = [];
     cubit.signalStream.listen(signals.add);
@@ -358,7 +362,7 @@ void main() {
       ),
       () => catalogService.copyDefaults({TradeTemplate.gas}),
     ]);
-    expect(cubit.state.step, OnboardingStep.source);
+    expect(cubit.state.step, OnboardingStep.promo);
   });
 
   test('all three fields may stay blank', () async {
@@ -372,7 +376,7 @@ void main() {
     await flush();
 
     verify(save).called(1);
-    expect(cubit.state.step, OnboardingStep.source);
+    expect(cubit.state.step, OnboardingStep.promo);
   });
 
   test('an invalid phone stays on the field until the next edit', () async {
@@ -447,5 +451,174 @@ void main() {
 
     verifyNever(save);
     expect(signals, [OnboardingSignal.finished]);
+  });
+
+  final paidUntil = DateTime.utc(2027, 3, 31);
+  const code = 'rewi 2222 2222';
+
+  /// On the promo step, with [typed] in the field.
+  Future<void> onPromo([String typed = code]) async {
+    has(profile);
+    when(save).thenAnswer((_) async => profile);
+    owns([chimney]);
+    await cubit.init();
+    await cubit.submit();
+    cubit.update(promoCode: typed);
+  }
+
+  test(
+    'S259: with a profile there are three steps, and submit, next and back go by them',
+    () async {
+      has(profile);
+      when(save).thenAnswer((_) async => profile);
+      owns([chimney]);
+      await cubit.init();
+      expect(cubit.state.steps, OnboardingStep.values);
+
+      cubit.back();
+      expect(cubit.state.step, OnboardingStep.profile);
+      await cubit.submit();
+      expect(cubit.state.step, OnboardingStep.promo);
+      cubit.next();
+      expect(cubit.state.step, OnboardingStep.source);
+      cubit.next();
+      expect(cubit.state.step, OnboardingStep.source);
+      cubit.back();
+      expect(cubit.state.step, OnboardingStep.promo);
+      cubit.back();
+      expect(cubit.state.step, OnboardingStep.profile);
+      verifyZeroInteractions(accountService);
+    },
+  );
+
+  test('S259: without a profile there are two steps', () async {
+    owns([chimney]);
+    await cubit.init();
+    expect(cubit.state.steps, [OnboardingStep.profile, OnboardingStep.source]);
+
+    await cubit.submit();
+    expect(cubit.state.step, OnboardingStep.source);
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.profile);
+    cubit.next();
+    expect(cubit.state.step, OnboardingStep.source);
+  });
+
+  test('S260: success keeps the date the service returned, and is not sent again', () async {
+    when(() => accountService.redeemPromo(any())).thenAnswer((_) async => paidUntil);
+    await onPromo();
+
+    await cubit.redeem();
+
+    expect(cubit.state.promo, PromoRedeemed(paidUntil));
+    expect(cubit.state.isSaving, isFalse);
+    // A profile edit on the way back does not bring the field back.
+    cubit
+      ..back()
+      ..update(phone: '601 234 567')
+      ..next();
+    await cubit.redeem();
+    expect(cubit.state.promo, PromoRedeemed(paidUntil));
+    verify(() => accountService.redeemPromo(code)).called(1);
+  });
+
+  for (final refusal in PromoRefusal.values) {
+    test('S260: ${refusal.name} stays under the field until the code is edited', () async {
+      when(() => accountService.redeemPromo(any())).thenThrow(PromoRefusedException(refusal));
+      await onPromo();
+
+      await cubit.redeem();
+      await flush();
+
+      expect(cubit.state.promo, PromoRefused(refusal));
+      expect(cubit.state.promoCode, code);
+      expect(cubit.state.isSaving, isFalse);
+      expect(errors, isEmpty);
+      cubit.update(phone: '601 234 567');
+      expect(cubit.state.promo, PromoRefused(refusal));
+      cubit.update(promoCode: 'rewi 3333');
+      expect(cubit.state.promo, const PromoTyping());
+    });
+  }
+
+  test('S260: a blank code and a call on another step send nothing', () async {
+    await onPromo('   ');
+    expect(cubit.state.canRedeem, isFalse);
+    await cubit.redeem();
+
+    cubit
+      ..update(promoCode: code)
+      ..next();
+    await cubit.redeem();
+
+    verifyZeroInteractions(accountService);
+  });
+
+  test('S260: while a call runs a second one, next and back do nothing', () async {
+    final call = Completer<DateTime>();
+    when(() => accountService.redeemPromo(any())).thenAnswer((_) => call.future);
+    await onPromo();
+
+    final first = cubit.redeem();
+    expect(cubit.state.isSaving, isTrue);
+    await cubit.redeem();
+    cubit
+      ..next()
+      ..back();
+    expect(cubit.state.step, OnboardingStep.promo);
+    call.complete(paidUntil);
+    await first;
+
+    verify(() => accountService.redeemPromo(any())).called(1);
+    expect(cubit.state.promo, PromoRedeemed(paidUntil));
+  });
+
+  for (final (name, answer) in [
+    ('a date', (Completer<DateTime> call) => call.complete(DateTime.utc(2027))),
+    (
+      'a refusal',
+      (Completer<DateTime> call) =>
+          call.completeError(const PromoRefusedException(PromoRefusal.codeUsed)),
+    ),
+  ]) {
+    test('S260: $name after close() changes nothing', () async {
+      final call = Completer<DateTime>();
+      when(() => accountService.redeemPromo(any())).thenAnswer((_) => call.future);
+      await onPromo();
+      final redeem = cubit.redeem();
+
+      await cubit.close();
+      answer(call);
+      await redeem;
+
+      expect(cubit.state.promo, const PromoTyping());
+    });
+  }
+
+  test('S261: a failed call goes to the error channel and the code can be sent again', () async {
+    when(
+      () => accountService.redeemPromo(any()),
+    ).thenThrow(const AccountFailedException(AccountFailure.server));
+    await onPromo();
+
+    await cubit.redeem();
+    await flush();
+
+    expect(errors.single, isA<LocalizedAccountFailedException>());
+    expect(cubit.state.promoCode, code);
+    expect(cubit.state.promo, const PromoTyping());
+    expect(cubit.state.canRedeem, isTrue);
+    await cubit.redeem();
+    verify(() => accountService.redeemPromo(code)).called(2);
+  });
+
+  test('S264: toString holds neither the code nor the typed details', () async {
+    await onPromo();
+
+    final text = cubit.state.toString();
+
+    for (final secret in [code, '601', 'Kominiarstwo Testowe', 'Anna']) {
+      expect(text, isNot(contains(secret)));
+    }
   });
 }
