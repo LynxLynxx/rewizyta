@@ -143,6 +143,11 @@ revoke all on function public.purge_deleted() from public, anon, authenticated, 
 revoke all on function public.call_reminder_job(text) from public, anon, authenticated, service_role;
 revoke all on function public.check_reminder_jobs() from public, anon, authenticated, service_role;
 
+-- The check's stored result, as fixed text: anon, so the workflow that reads it
+-- needs no secret of its own.
+revoke all on function public.reminder_jobs_status() from public, anon, authenticated, service_role;
+grant execute on function public.reminder_jobs_status() to anon;
+
 -- The daily reminder job's functions: they name any account and hand back
 -- decrypted data, so the service role only.
 revoke all on function public.due_reminder_accounts() from public, anon, authenticated;

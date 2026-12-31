@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/account/account_page.dart';
+import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -15,6 +20,10 @@ void main() {
   setUp(() {
     cubit = MockAccountCubit();
     when(() => cubit.signOut()).thenAnswer((_) async {});
+    when(() => cubit.errorStream).thenAnswer((_) => const Stream.empty());
+    when(
+      () => cubit.setAnalyticsGranted(granted: any(named: 'granted')),
+    ).thenAnswer((_) async {});
   });
 
   Widget subject() => BlocProvider<AccountCubit>.value(value: cubit, child: const AccountView());
@@ -74,5 +83,72 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => cubit.signOut()).called(1);
+  });
+
+  for (final (consent, on) in [
+    (AnalyticsConsent.granted, true),
+    (AnalyticsConsent.refused, false),
+    (AnalyticsConsent.undecided, false),
+  ]) {
+    testWidgets('S195: with $consent the switch is ${on ? 'on' : 'off'}; a tap calls the cubit', (
+      tester,
+    ) async {
+      when(() => cubit.state).thenReturn(AccountState(consent: consent));
+
+      await tester.pumpApp(subject());
+
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, on);
+      expect(find.text('Statystyki użycia'), findsOneWidget);
+      expect(
+        find.text(
+          'Pomagają nam ulepszać aplikację. Bez danych Twoich klientów. '
+          'Możesz to zmienić w każdej chwili.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getBottomLeft(find.byType(SwitchListTile)).dy,
+        lessThan(tester.getTopLeft(find.byType(OutlinedButton)).dy),
+      );
+
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+
+      verify(() => cubit.setAnalyticsGranted(granted: !on)).called(1);
+      // The switch follows the state, not the tap.
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, on);
+    });
+  }
+
+  testWidgets('S195: unavailable leaves no switch, no hint and no gap', (tester) async {
+    when(() => cubit.state).thenReturn(const AccountState());
+
+    await tester.pumpApp(subject());
+
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.text('Statystyki użycia'), findsNothing);
+    expect(find.textContaining('Pomagają nam'), findsNothing);
+    expect(tester.getSize(find.byType(AnalyticsSwitch)).height, 0);
+    expect(find.text('Wyloguj się'), findsOneWidget);
+  });
+
+  testWidgets('S196: a failed write shows a snackbar and the switch stays', (tester) async {
+    final errors = StreamController<Object>.broadcast();
+    addTearDown(errors.close);
+    when(() => cubit.errorStream).thenAnswer((_) => errors.stream);
+    when(
+      () => cubit.state,
+    ).thenReturn(const AccountState(consent: AnalyticsConsent.granted));
+    when(() => cubit.setAnalyticsGranted(granted: false)).thenAnswer((_) async {
+      // What a failed database write turns into.
+      errors.add(LocalizedException.create(Exception('disk')));
+    });
+
+    await tester.pumpApp(subject());
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(SnackBar, 'Coś poszło nie tak'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isTrue);
   });
 }
