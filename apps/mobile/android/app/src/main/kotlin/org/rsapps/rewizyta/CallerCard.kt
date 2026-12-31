@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View.MeasureSpec
 import android.view.WindowInsets
@@ -20,13 +21,13 @@ import android.view.WindowManager
  * The card over a ringing phone: an overlay window as large as the card, which never takes focus,
  * so the phone's own call screen keeps every touch outside it.
  *
- * It goes with its close button, with a new call, when the call ends and, only while the phone
- * rings, when the screen turns off. The end comes from [PostCallActivity] and from the audio
+ * It opens when [CallerLookup] finds the client; [CallerSlots] says which call has it. It goes
+ * with its close button, with a new call from a client, when the call ends and, only while the
+ * phone rings, when the screen turns off. The end comes from [PostCallActivity] and from the audio
  * mode, neither of which needs a permission. A silent ringer leaves the mode normal, so should
  * Telecom stay quiet too, [RINGING_LIMIT_MILLIS] closes a card whose call was never answered.
  */
 object CallerCard {
-    private const val DELAY_MILLIS = 3_000L
     private const val RINGING_LIMIT_MILLIS = 60_000L
     private const val POLL_MILLIS = 500L
 
@@ -37,63 +38,83 @@ object CallerCard {
     private class Ringing(
         val context: Context,
         val number: Uri,
-        val caller: Caller,
         val watch: CallWatch,
     ) {
+        var lookup: CallerLookup? = null
+
+        /** Null while the client is looked up. */
+        var caller: Caller? = null
         var phase = Phase.RINGING
         var view: DraggableFrame? = null
         var screenOff: BroadcastReceiver? = null
         var turned: ComponentCallbacks? = null
+        val expire = Runnable { end(this) }
     }
 
-    private var current: Ringing? = null
+    private val slots = CallerSlots<Ringing>()
 
     fun ring(context: Context, number: Uri) {
-        val caller = sampleCaller() ?: return
-        // A new call replaces the card of the previous one.
-        dismiss()
         val audio = context.getSystemService(AudioManager::class.java)
-        val ringing = Ringing(context, number, caller, CallWatch(audio.mode))
-        current = ringing
+        val call = Ringing(context, number, CallWatch(audio.mode))
+        // An open card stays until this call's own client is found.
+        slots.ring(call)?.let(::end)
         // Already talking: start small, the other call's controls must stay free.
-        if (ringing.watch.waiting) answered(ringing)
-        follow(ringing)
-        // The lookup of the client will come first, and by then the system has let go of the
-        // service. The wait proves that the card still opens then; #189 removes it.
-        handler.postDelayed({ open(ringing) }, DELAY_MILLIS)
+        if (call.watch.waiting) answered(call)
+        follow(call)
+        call.lookup = CallerLookup(context, number.schemeSpecificPart) { found(call, it) }
     }
 
     /** A call to or from [number] is over. */
     fun ended(number: Uri) {
         // Another number is another call, such as the one hung up to take the card's caller.
-        if (current?.number == number) dismiss()
+        listOfNotNull(slots.lookedUp, slots.shown).filter { it.number == number }.forEach(::end)
     }
 
-    private fun dismiss() {
-        handler.removeCallbacksAndMessages(null)
-        val ended = current ?: return
-        current = null
-        remove(ended)
-        ended.screenOff?.let(ended.context::unregisterReceiver)
-        ended.turned?.let(ended.context::unregisterComponentCallbacks)
+    private fun found(call: Ringing, caller: Caller?) {
+        if (caller == null || !slots.holds(call)) return end(call)
+        // The mode now, ahead of the next poll.
+        val mode = call.context.getSystemService(AudioManager::class.java).mode
+        // Held: a next call or follow() drops it with the call's other posts.
+        if (call.watch.mayBeOver(mode)) return post(call, POLL_MILLIS) { found(call, caller) }
+        val previous = slots.shown
+        if (!slots.found(call)) return end(call)
+        previous?.let(::end)
+        // Never a quiet poll here, so reading early only brings the answer forward.
+        if (call.watch.read(mode) == CallWatch.Event.ANSWERED) answered(call)
+        call.caller = caller
+        open(call)
     }
 
-    private fun follow(ringing: Ringing) {
-        val audio = ringing.context.getSystemService(AudioManager::class.java)
-        when (ringing.watch.read(audio.mode)) {
-            CallWatch.Event.ANSWERED -> answered(ringing)
-            CallWatch.Event.ENDED -> return dismiss()
+    private fun end(call: Ringing) {
+        slots.end(call)
+        handler.removeCallbacksAndMessages(call)
+        call.lookup?.cancel()
+        remove(call)
+        call.screenOff?.let(call.context::unregisterReceiver)
+        call.screenOff = null
+        call.turned?.let(call.context::unregisterComponentCallbacks)
+        call.turned = null
+    }
+
+    /** Under the call's own token, so that ending one call does not stop following the other. */
+    private fun post(call: Ringing, delay: Long, action: Runnable) {
+        handler.postAtTime(action, call, SystemClock.uptimeMillis() + delay)
+    }
+
+    private fun follow(call: Ringing) {
+        val audio = call.context.getSystemService(AudioManager::class.java)
+        when (call.watch.read(audio.mode)) {
+            CallWatch.Event.ANSWERED -> answered(call)
+            CallWatch.Event.ENDED -> return end(call)
             null -> Unit
         }
-        // Answering redraws, and a redraw without the permission dismisses.
-        if (current !== ringing) return
-        handler.postDelayed({ follow(ringing) }, POLL_MILLIS)
+        // Answering redraws, and a redraw without the permission ends the call.
+        if (!slots.holds(call)) return
+        post(call, POLL_MILLIS) { follow(call) }
     }
 
-    private val expire = Runnable { dismiss() }
-
     private fun answered(answered: Ringing) {
-        handler.removeCallbacks(expire)
+        handler.removeCallbacks(answered.expire)
         answered.phase = when (behaviour(answered.context)) {
             AfterAnswer.STRIP -> Phase.STRIP
             AfterAnswer.FULL -> Phase.OPEN
@@ -101,23 +122,23 @@ object CallerCard {
         if (answered.view != null) render(answered)
     }
 
-    private fun open(ringing: Ringing) {
-        render(ringing)
-        if (current !== ringing) return
-        ringing.screenOff = object : BroadcastReceiver() {
+    private fun open(call: Ringing) {
+        render(call)
+        if (!slots.holds(call)) return
+        call.screenOff = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 val mode = context.getSystemService(AudioManager::class.java).mode
-                if (ringing.watch.closesOnScreenOff(mode)) dismiss()
+                if (call.watch.closesOnScreenOff(mode)) end(call)
             }
-        }.also { ringing.context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        }.also { call.context.registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         // Turning the phone, the font size or the theme: draw it again.
-        ringing.turned = object : ComponentCallbacks {
-            override fun onConfigurationChanged(newConfig: Configuration) = render(ringing)
+        call.turned = object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) = render(call)
 
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() = Unit
-        }.also(ringing.context::registerComponentCallbacks)
-        if (ringing.phase == Phase.RINGING) handler.postDelayed(expire, RINGING_LIMIT_MILLIS)
+        }.also(call.context::registerComponentCallbacks)
+        if (call.phase == Phase.RINGING) post(call, RINGING_LIMIT_MILLIS, call.expire)
     }
 
     private fun remove(shown: Ringing) {
@@ -127,10 +148,13 @@ object CallerCard {
     }
 
     private fun render(shown: Ringing) {
+        // A touch queued before the window went can still ask for a redraw after the end.
+        if (slots.shown !== shown) return
+        val caller = shown.caller ?: return
         remove(shown)
         val context = shown.context
         // Checked at every draw: it can be taken away while the card is up.
-        if (!Settings.canDrawOverlays(context)) return dismiss()
+        if (!Settings.canDrawOverlays(context)) return end(shown)
         val windows = context.getSystemService(WindowManager::class.java)
         val screen = windows.currentWindowMetrics
         val bars = screen.windowInsets.getInsetsIgnoringVisibility(
@@ -150,9 +174,9 @@ object CallerCard {
         lateinit var view: DraggableFrame
         val content = callerCardContent(
             context,
-            shown.caller,
+            caller,
             strip = shown.phase == Phase.STRIP,
-            onClose = ::dismiss,
+            onClose = { end(shown) },
             onSwitch = if (CAN_SWITCH_BEHAVIOUR) ({ switchBehaviour(shown) }) else null,
         )
         fun moveTo(top: Int) {
@@ -180,6 +204,9 @@ object CallerCard {
         val below = wide && shown.phase != Phase.STRIP
         val share = preferences.getFloat(place, if (below) 1f else CardPlace.DEFAULT_SHARE)
         params.y = CardPlace.top(share, usableHeight, view.measuredHeight)
+        // Building the card takes long enough for the caller to hang up: look once more.
+        val mode = context.getSystemService(AudioManager::class.java).mode
+        if (shown.watch.mayBeOver(mode)) return post(shown, POLL_MILLIS) { render(shown) }
         windows.addView(view, params)
         shown.view = view
     }
@@ -189,7 +216,7 @@ object CallerCard {
         if (shown.phase == Phase.RINGING || behaviour(shown.context) != AfterAnswer.STRIP) return
         shown.phase = if (shown.phase == Phase.STRIP) Phase.OPEN else Phase.STRIP
         // Not from inside the touch of the view being replaced.
-        handler.post { if (current === shown) render(shown) }
+        post(shown, 0) { render(shown) }
     }
 
     private fun switchBehaviour(shown: Ringing) {
@@ -198,7 +225,7 @@ object CallerCard {
         onBehaviourSwitched(shown.context, next)
         if (shown.phase == Phase.RINGING) return
         shown.phase = if (next == AfterAnswer.STRIP) Phase.STRIP else Phase.OPEN
-        handler.post { if (current === shown) render(shown) }
+        post(shown, 0) { render(shown) }
     }
 
     private fun behaviour(context: Context) =

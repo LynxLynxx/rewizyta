@@ -599,6 +599,12 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+   - The server creates a row only on the day of sending, so the app works out
+     the later days (the next 30) with the same rule, in
+     `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
+     goes into both. Three differences: the phone uses its own time zone, it
+     does not work out today, and it sees only a client's earliest open booking,
+     so a client left with two may be listed although the server skips them.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
@@ -647,8 +653,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
    many errors, so only our own fault asks for a repeat. The answer is `OK` as
    text (also for an unknown id), 405 for anything but `GET`, 401 for a wrong
    secret, and 500 when the database failed for a report, after the others are
-   stored. The app pulls the rows like any other and is to show the status in
-   the client's history (#114).
+   stored. The app pulls the rows like any other and shows the status in the
+   client's history.
 4. **Entitlement.** The claim checks it, with `p_billing` taken from
    `BILLING_ENABLED`. A reminder is taken only when `profiles.paid_until` is not
    before the reminder's day (`due_on - offset_days`; the last day counts, no
@@ -835,9 +841,12 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app calls it through
+   onboarding (the step after the trades, shown only with a profile on the phone).
+   The app calls it through
    `AccountService.redeemPromo`, with a sync before (a waiting profile edit
-   would make the pull skip the new date) and after. It sends `POST {"code": "<as
+   would make the pull skip the new date) and after. The first sync gets 15
+   seconds: when it runs out, or it ended without a connection, the code is not
+   sent and the app reports that it is offline. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
    function checks the caller itself and takes the user id from the token).
    Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
@@ -875,7 +884,8 @@ and set no cookies.
 ## Account export and deletion
 
 GDPR asks for both without undue delay; a self-hoster should not have to
-write them, so they are server functions called from Settings.
+write them, so they are server functions. The export is called from the Account
+screen (`/more/account`), where the deletion will be too.
 
 Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
 calls them with the user's session. `verify_jwt` is on for both, but the
@@ -921,7 +931,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
   portal lets a client write.
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
-- The app saves the ZIP through the system share sheet.
+- The app saves the ZIP through the system share sheet. It writes it to
+  `<temporary directory>/export/rewizyta-YYYY-MM-DD.zip` (the phone's date);
+  on Android `share_plus` copies it to `<temporary directory>/share_plus`. Both
+  stay until the next export or app start, whichever comes first, because the
+  receiving app may still be reading; then `clearExports` deletes them.
+  An export that ends while the app is not resumed keeps the ZIP in memory and
+  opens the sheet after the return (Android may block a sheet opened from the
+  background); a screen left by then drops it.
 - On the phone, `AccountApi` (`SupabaseAccountApi` in
   `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
   calls both functions, each with a 60-second limit. A failure is an
@@ -1479,8 +1496,9 @@ that the portal shows a card on the technician's instruction.
 
 - **Caller card (MVP, M7, Android).** `CallerCardService`, a
   `CallScreeningService`, lets every call through at once and, for an incoming
-  call with a number on Android 11 or later, draws the card as an overlay window
-  (`TYPE_APPLICATION_OVERLAY`) as large as the card, which never takes focus.
+  call from a client's number on Android 11 or later, draws the card as an
+  overlay window (`TYPE_APPLICATION_OVERLAY`) as large as the card, which never
+  takes focus.
   It is not an activity: Android puts a full-screen input sink under every
   activity, so on a locked phone the gesture that answers the call never reaches
   the call screen. It is not a full-screen notification either. It needs the
@@ -1488,7 +1506,32 @@ that the portal shows a card on the technician's instruction.
   Android 11, to an app that declares it), and no call-log or phone-state
   permission. A call from a number in the phone's contacts is screened only
   while the app holds `READ_CONTACTS`.
-  - The card closes on its button, with a new call and when the call ends.
+  - The client is looked up in Dart, in a second `FlutterEngine` without a view
+    (`CallerLookup`), which runs the entry point `callerCard` with the number as
+    its only argument, so it works with the app closed. It runs no `bootstrap`:
+    no Supabase, no sync, no reporting. It answers once on the channel
+    `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
+    texts (`name`, and optionally `status` with `tag`, `equipment`,
+    `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
+    one client has the number), or null for no card. Kotlin ends the engine,
+    after the answer or after 10 seconds without one.
+  - The lookup opens the encrypted database read-only and never creates a key,
+    migrates or writes; a missing file or key or another schema version means no
+    card, so after an app update that changes the schema there is none until the
+    app has been opened. After the app was killed mid-write there is none either
+    until it is next opened, as a read-only open cannot roll the journal back. In a build with a backend it needs a stored session
+    whose user is the account the database holds. The database is closed before
+    the answer is sent.
+  - At most one call is being looked up and at most one has the card
+    (`CallerSlots`). A second call takes over the lookup. An open card stays
+    until the new call's own client is found, then the new card replaces it; an
+    unknown number, a failure or a timeout changes nothing on the screen. A call
+    that ends during its lookup gets no card, and one answered during it opens
+    as after an answer. The limit: Android reports an end a moment late, so
+    when the caller hangs up in the fraction of a second before the card opens,
+    it can still appear for up to about half a second (seen in 2 of 40 timed
+    runs on the emulator).
+  - The card closes on its button, with a new call from a client and when the call ends.
     While the phone rings, the screen turning off closes it too; after the
     answer it does not, as the proximity sensor turns the screen off at the ear.
     The end comes from `ACTION_POST_CALL`, which Telecom sends to the screening
@@ -1505,8 +1548,6 @@ that the portal shows a card on the technician's instruction.
     that ask for it (the emulator's contact editor does); the heads-up call
     banner lies over a card dragged under it. In landscape the card starts at the
     bottom edge, below the banner.
-  - Until the client lookup is built it shows sample data, in debug builds only;
-    profile and release builds show no card.
   - Play review needs the privacy policy URL and a declaration form. iOS gets no
     overlay; CallKit's caller-ID directory extension can show a label at most.
 - **Background sync** on Android via `workmanager`; on iOS it is opportunistic

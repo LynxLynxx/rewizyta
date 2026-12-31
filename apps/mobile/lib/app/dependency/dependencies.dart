@@ -37,7 +37,9 @@ final class Dependencies._() extends DependencyProvider {
   @override
   Future<void> get reset => super.reset.whenComplete(() => _isInitialized = false);
 
-  Future<void> init({required AppConfig config}) async {
+  /// With [readOnly] the database is opened for reading only; everything else is
+  /// the same, and lazy.
+  Future<void> init({required AppConfig config, bool readOnly = false}) async {
     // Async so that registerSingletonAsync + allReady() can slot in later.
     await Future<void>.value();
     DependencyProvider.instance = this;
@@ -45,7 +47,7 @@ final class Dependencies._() extends DependencyProvider {
     // Tier 0 - config. The only eager registration.
     registerSingleton<AppConfig>(config);
 
-    _registerDatabases();
+    _registerDatabases(readOnly: readOnly);
     _registerObservers();
     _registerNetwork();
     _registerRepositories();
@@ -58,10 +60,12 @@ final class Dependencies._() extends DependencyProvider {
   }
 
   /// Tier 1 - the local database, the deepest resource.
-  void _registerDatabases() {
+  void _registerDatabases({required bool readOnly}) {
     registerLazySingleton<AppDatabase>(
-      () => AppDatabase(openEncryptedDatabase()),
-      dispose: (db) => db.close(),
+      () => AppDatabase(readOnly ? openEncryptedDatabaseForReading() : openEncryptedDatabase()),
+      // Closing a database that failed to open rethrows why, which would stop
+      // the reset halfway; there is nothing to close then.
+      dispose: (db) => db.close().onError<DatabaseEncryptionException>((_, _) {}),
     );
   }
 
@@ -205,6 +209,9 @@ final class Dependencies._() extends DependencyProvider {
       ),
       dispose: (service) => service.dispose(),
     );
+    registerLazySingleton<SyncOwnerService>(
+      () => SyncOwnerServiceImpl(get<SyncStateRepository>()),
+    );
     registerLazySingleton<AccountService>(
       () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
     );
@@ -288,7 +295,7 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>()),
+      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>(), get<AccountService>()),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
@@ -303,6 +310,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsService>(),
         get<AppointmentsService>(),
         get<ProfileService>(),
+        get<RemindersService>(),
       ),
     );
     registerFactory<BookingCubit>(
@@ -332,10 +340,23 @@ final class Dependencies._() extends DependencyProvider {
         get<ProfileService>(),
       ),
     );
-    registerFactory<RemindersCubit>(() => RemindersCubit(get<ProfileService>()));
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
     registerFactory<AccountCubit>(
-      () => AccountCubit(get<AuthService>(), get<SyncService>(), get<AnalyticsConsentService>()),
+      () => AccountCubit(
+        get<AuthService>(),
+        get<SyncService>(),
+        get<AnalyticsConsentService>(),
+        get<AccountService>(),
+      ),
     );
     registerFactory<MonthSummaryCubit>(
       () => MonthSummaryCubit(

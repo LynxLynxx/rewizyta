@@ -17,3 +17,9 @@ String? normalizePhone(String? phone) {
   if (_nationalNumber.hasMatch(compact)) return '+48$compact';
   return compact;
 }
+
+final _polishNumber = RegExp(r'^\+48[0-9]{9}$');
+
+/// Whether the SMS job sends to [e164]: `+48` and nine digits, as
+/// `claim_due_sms` checks it.
+bool isPolishNumber(String e164) => _polishNumber.hasMatch(e164);

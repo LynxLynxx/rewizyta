@@ -12,6 +12,10 @@ final class AccountServiceImpl(
   final SyncService _sync,
   final SyncRepository _outbox,
 ) implements AccountService {
+  /// How long [redeemPromo] waits for the sync before it gives up: the screen is locked
+  /// meanwhile. The code is not sent yet, so trying again is safe.
+  static const _redeemSyncLimit = Duration(seconds: 15);
+
   @override
   Future<Uint8List> fetchExport({String? clientId, bool ignoreUnsent = false}) async {
     await _sync.sync();
@@ -25,7 +29,9 @@ final class AccountServiceImpl(
   Future<DateTime> redeemPromo(String code) async {
     // A profile edit that still waits gets the same `updated_at` on both sides once it is
     // pushed, and the pull would then skip the new `paid_until`. So push it before the call.
-    await _sync.sync();
+    const offline = AccountFailedException(AccountFailure.offline);
+    await _sync.sync().timeout(_redeemSyncLimit, onTimeout: () => throw offline);
+    if (_sync.status.lastError == SyncFailure.offline) throw offline;
     final paidUntil = await _api.redeemPromo(code);
     unawaited(_sync.sync());
     return paidUntil;

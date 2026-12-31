@@ -12,6 +12,10 @@ abstract interface class ClientsService() {
 
   Future<Client> getClient(String id);
 
+  /// Every live client with this number, typed any way [saveClient] takes it,
+  /// in Polish alphabetical order; empty when it is not a phone number.
+  Future<List<Client>> findByPhone(String phone);
+
   /// Creates (no [id]) or updates a client. The phone is typed the way people
   /// write it (`601 234 567`, `0048 601…`, `+48 601…`) and stored as E.164.
   /// Throws [ClientValidationException] when the name is empty or the phone

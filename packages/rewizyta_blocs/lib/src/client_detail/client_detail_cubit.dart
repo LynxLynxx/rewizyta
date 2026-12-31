@@ -7,16 +7,17 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
-/// The client card and its visit history. Watches the rows, so an edit
-/// shows up when the form or the visit sheet closes, and the profile, whose
-/// SMS template the SMS sheet starts from.
+/// The client card and its history of visits and SMS reminders. Watches the
+/// rows, so an edit shows up when the form or the visit sheet closes, and the
+/// profile, whose SMS template the SMS sheet starts from.
 class ClientDetailCubit(
   final ClientsService _clientsService,
   final EquipmentService _equipmentService,
   final CatalogService _catalogService,
   final VisitsService _visitsService,
   final AppointmentsService _appointmentsService,
-  final ProfileService _profileService, {
+  final ProfileService _profileService,
+  final RemindersService _remindersService, {
   DateTime Function()? now,
 }) extends Cubit<ClientDetailState>
     with
@@ -35,6 +36,8 @@ class ClientDetailCubit(
   Appointment? _booking;
   bool _hasProfileState = false;
   Profile? _profile;
+  bool _hasReminderState = false;
+  List<Reminder>? _reminders;
 
   void init(String id) {
     subscribe(#client, _clientsService.watchClient(id), (client) {
@@ -82,6 +85,21 @@ class ClientDetailCubit(
         _emitClient();
       },
     );
+    // Reminders that fail to read cost their rows, never the card, which says so.
+    subscribe(
+      #reminders,
+      _remindersService.watchByClient(id),
+      (reminders) {
+        _hasReminderState = true;
+        _reminders = reminders;
+        _emitClient();
+      },
+      onError: (Object _, StackTrace _) {
+        _hasReminderState = true;
+        _reminders = null;
+        _emitClient();
+      },
+    );
   }
 
   /// The "Cofnij" after a visit is deleted on the visit sheet.
@@ -107,6 +125,7 @@ class ClientDetailCubit(
       cancelSubscription(#visitItems);
       cancelSubscription(#booking);
       cancelSubscription(#profile);
+      cancelSubscription(#reminders);
       emitSignal(ClientDetailSignal.deleted);
     } on Exception catch (error) {
       emitError(LocalizedException.create(error));
@@ -127,7 +146,8 @@ class ClientDetailCubit(
         visits == null ||
         visitItems == null ||
         !_hasBookingState ||
-        !_hasProfileState) {
+        !_hasProfileState ||
+        !_hasReminderState) {
       return;
     }
     emit(
@@ -140,6 +160,7 @@ class ClientDetailCubit(
           visitItems: visitItems,
           booking: _booking,
           profile: _profile,
+          reminders: _reminders,
           today: calendarDay(_now()),
         ),
       ),

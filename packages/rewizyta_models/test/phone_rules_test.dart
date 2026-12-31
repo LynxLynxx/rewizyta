@@ -32,4 +32,11 @@ void main() {
     expect(isE164('+123456'), isFalse);
     expect(isE164('+1234567890123456'), isFalse);
   });
+
+  test('isPolishNumber: +48 and nine digits, nothing else', () {
+    expect(isPolishNumber('+48601234567'), isTrue);
+    for (final phone in ['+4930123456', '+4860123456', '+486012345678', '601234567', '']) {
+      expect(isPolishNumber(phone), isFalse, reason: phone);
+    }
+  });
 }

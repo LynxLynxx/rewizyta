@@ -301,11 +301,11 @@
   },
   "clientHistory": "Historia",
   "@clientHistory": {
-    "description": "Heading of the visit history on the client card."
+    "description": "Heading of the history (visits and SMS reminders) on the client card."
   },
   "clientHistoryEmpty": "Nie ma jeszcze wizyt. Pierwszą zapiszesz przyciskiem „Zapisz wizytę”.",
   "@clientHistoryEmpty": {
-    "description": "Empty history on the client card; names the sticky button below."
+    "description": "History with no visit and no SMS reminder on the client card; names the sticky button below."
   },
   "todayTitle": "Dziś",
   "@todayTitle": {
@@ -531,6 +531,22 @@
   "smsStatusFailed": "SMS nie dotarł",
   "@smsStatusFailed": {
     "description": "Status tag of an SMS reminder that never went out or did not arrive."
+  },
+  "smsFailedForeign": "Numer spoza Polski.",
+  "@smsFailedForeign": {
+    "description": "Reason under a failed SMS in the client history: the number is not Polish."
+  },
+  "smsFailedTooLong": "Wiadomość była za długa.",
+  "@smsFailedTooLong": {
+    "description": "Reason under a failed SMS in the client history: the text was too long."
+  },
+  "smsFailedExpired": "Nie wyszedł na czas.",
+  "@smsFailedExpired": {
+    "description": "Reason under a failed SMS in the client history: it did not go out in time."
+  },
+  "smsFailedUndelivered": "Nie dotarł do klienta.",
+  "@smsFailedUndelivered": {
+    "description": "Reason under a failed SMS in the client history: sent, not delivered."
   },
   "dueOverdueSection": "Po terminie · {count}",
   "@dueOverdueSection": {
@@ -775,6 +791,31 @@
   "accountAnalyticsHint": "Pomagają nam ulepszać aplikację. Bez danych Twoich klientów. Możesz to zmienić w każdej chwili.",
   "@accountAnalyticsHint": {
     "description": "Account screen: the text under the usage statistics switch."
+  },
+  "accountExport": "Eksportuj dane",
+  "@accountExport": {
+    "description": "Account screen: the button that exports the account data; also the screen reader label of its progress."
+  },
+  "accountExportLead": "Dostaniesz plik ZIP z danymi konta: klientami, urządzeniami, wizytami i SMS-ami.",
+  "@accountExportLead": {
+    "description": "Account screen: what the exported file holds, under the export button."
+  },
+  "accountExportUnsentQuestion": "Eksportować bez ostatnich zmian?",
+  "@accountExportUnsentQuestion": {
+    "description": "Title of the confirmation shown before an export when changes have not reached the server."
+  },
+  "accountExportUnsent": "{count, plural, one{1 zmiana czeka na wysłanie.} few{{count} zmiany czekają na wysłanie.} many{{count} zmian czeka na wysłanie.} other{{count} zmiany czeka na wysłanie.}} Nie będzie ich w pliku.",
+  "@accountExportUnsent": {
+    "description": "Body of the export confirmation: {count} changes are missing from the file.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountExportAnyway": "Eksportuj mimo to",
+  "@accountExportAnyway": {
+    "description": "Confirmation button: export although changes are unsent."
   },
   "accountSignOut": "Wyloguj się",
   "@accountSignOut": {
@@ -1159,7 +1200,7 @@
   },
   "weekdayDate": "{weekday} {date}",
   "@weekdayDate": {
-    "description": "A day by weekday and date ('pn 29.09') in the booking sheet's picker and a Tydzień card's header; {weekday} is weekdayShort.",
+    "description": "A day by weekday and date ('pn 29.09') in the booking sheet's picker, a Tydzień card's header and a row of the reminders screen; {weekday} is weekdayShort.",
     "placeholders": {
       "weekday": {
         "type": "String"
@@ -1348,6 +1389,10 @@
   "@errorAuthUnknown": {
     "description": "Snackbar: any other auth failure."
   },
+  "errorSessionExpired": "Sesja wygasła. Zaloguj się ponownie.",
+  "@errorSessionExpired": {
+    "description": "Snackbar: the server no longer accepts the session."
+  },
   "errorOffline": "Wymaga internetu.",
   "@errorOffline": {
     "description": "Snackbar: the action needs the server and there is no connection."
@@ -1535,6 +1580,51 @@
       }
     }
   },
+  "onboardingPromoTitle": "Masz kod z listy oczekujących?",
+  "@onboardingPromoTitle": {
+    "description": "First run: heading of the promo code step."
+  },
+  "onboardingPromoHint": "Z kodem przypomnienia SMS są darmowe przez 90 dni od dziś. Możesz go też wpisać później: Więcej, Pierwsze uruchomienie.",
+  "@onboardingPromoHint": {
+    "description": "First run: under the promo code heading, what the code gives and where it can be typed later."
+  },
+  "onboardingPromoCode": "Kod",
+  "@onboardingPromoCode": {
+    "description": "First run: label of the promo code field."
+  },
+  "onboardingPromoCodeHint": "np. REWI-7K3M-9QZT",
+  "@onboardingPromoCodeHint": {
+    "description": "First run: placeholder of the promo code field."
+  },
+  "onboardingPromoUse": "Użyj kodu",
+  "@onboardingPromoUse": {
+    "description": "First run: button that sends the promo code."
+  },
+  "onboardingPromoDone": "Kod działa. Przypomnienia masz do {date}.",
+  "@onboardingPromoDone": {
+    "description": "First run: replaces the field after a redeemed code.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "promoUnknownCode": "Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.",
+  "@promoUnknownCode": {
+    "description": "Under the promo code field: no such code."
+  },
+  "promoCodeUsed": "Ten kod został już wykorzystany.",
+  "@promoCodeUsed": {
+    "description": "Under the promo code field: another account has used the code."
+  },
+  "promoAccountRedeemed": "Na tym koncie użyto już kodu. Drugi nie zadziała.",
+  "@promoAccountRedeemed": {
+    "description": "Under the promo code field: the account has already used a code."
+  },
+  "promoRateLimited": "Za dużo prób. Spróbuj za godzinę.",
+  "@promoRateLimited": {
+    "description": "Under the promo code field: too many tries in an hour."
+  },
   "onboardingSourceTitle": "Skąd weźmiemy klientów?",
   "@onboardingSourceTitle": {
     "description": "First run: heading of the step choosing how to add clients."
@@ -1655,5 +1745,25 @@
   "remindersOpenSettings": "Zmień w Ustawieniach",
   "@remindersOpenSettings": {
     "description": "Reminders screen: button that opens Settings."
+  },
+  "remindersUpcoming": "Najbliższe 30 dni",
+  "@remindersUpcoming": {
+    "description": "Reminders screen: label over the SMS of the next 30 days."
+  },
+  "remindersNoneUpcoming": "W najbliższych 30 dniach nikt nie dostanie SMS-a.",
+  "@remindersNoneUpcoming": {
+    "description": "Reminders screen: no SMS in the next 30 days."
+  },
+  "remindersRecent": "Ostatnie 30 dni",
+  "@remindersRecent": {
+    "description": "Reminders screen: label over the SMS of the last 30 days."
+  },
+  "remindersAfterPeriod": "Po końcu okresu wysyłania. SMS nie wyjdzie.",
+  "@remindersAfterPeriod": {
+    "description": "Reminders screen: a planned SMS falls after the paid period."
+  },
+  "remindersForeignNumber": "Numer spoza Polski. SMS nie wyjdzie.",
+  "@remindersForeignNumber": {
+    "description": "Reminders screen: a planned SMS to a number that is not Polish."
   }
 }

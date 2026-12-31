@@ -15,7 +15,7 @@ import 'package:rewizyta/router/routes/routing/today_route.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 
-/// First run (`/onboarding`): business details and trades, then
+/// First run (`/onboarding`): business details and trades, the promo code, then
 /// where the clients come from. Skipping takes all of the trades and opens the Today tab.
 class const OnboardingPage({super.key}) extends StatelessWidget {
   @override
@@ -50,7 +50,7 @@ class _OnboardingViewState()
     }
   }
 
-  /// `onboardingStart` on the second step: to the import or to the new-client form.
+  /// `onboardingStart` on the last step: to the import or to the new-client form.
   Future<void> _start() async {
     switch (context.read<OnboardingCubit>().state.source) {
       case OnboardingSource.manual:
