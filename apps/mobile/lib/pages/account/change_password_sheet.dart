@@ -38,8 +38,13 @@ class const ChangePasswordSheetView({super.key}) extends StatelessWidget {
               child: Text(l10n.accountChangePassword, style: context.textTheme.headlineSmall),
             ),
             const SizedBox(height: AppSpacing.md),
-            const ChangePasswordCurrentField(),
-            const ChangePasswordNewField(),
+            // One group, so a password manager can offer to save the new password.
+            const AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [ChangePasswordCurrentField(), ChangePasswordNewField()],
+              ),
+            ),
             const ChangePasswordFailureText(),
             const ChangePasswordSubmitButton(),
             const SizedBox(height: AppSpacing.sm),

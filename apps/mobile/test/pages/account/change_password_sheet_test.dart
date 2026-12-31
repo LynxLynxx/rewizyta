@@ -111,6 +111,8 @@ void main() {
       [AutofillHints.password],
       [AutofillHints.newPassword],
     ]);
+    // One group of their own, so the new password is saved with the current one.
+    expect(fields().evaluate().map(AutofillGroup.maybeOf).toSet(), [isNotNull]);
   });
 
   testWidgets('the fields update the cubit; the keyboard does not submit', (tester) async {
