@@ -34,7 +34,8 @@ class const OnboardingProfileField({
         textCapitalization: textCapitalization,
         textInputAction: TextInputAction.next,
         style: isMono ? context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono) : null,
-        decoration: InputDecoration(hintText: hint, errorText: errorText),
+        // A server's refusal is a sentence or two: never cut off.
+        decoration: InputDecoration(hintText: hint, errorText: errorText, errorMaxLines: 3),
       ),
     );
   }

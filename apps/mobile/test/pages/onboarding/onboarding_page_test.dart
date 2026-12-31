@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -599,6 +600,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tapAt(use);
     verify(cubit.next).called(1);
+  });
+
+  testWidgets('a long refusal wraps on a narrow phone instead of being cut off', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpView(tester, promo.copyWith(promo: const PromoRefused(PromoRefusal.unknownCode)));
+    await tester.pumpAndSettle();
+
+    final error = tester.renderObject<RenderParagraph>(
+      find.text('Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
+    );
+    expect(error.didExceedMaxLines, isFalse);
   });
 
   testWidgets('the keyboard neither corrects nor learns the code', (tester) async {
