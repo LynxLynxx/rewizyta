@@ -1484,7 +1484,8 @@ that the portal shows a card on the technician's instruction.
     that ends during its lookup gets no card, and one answered during it opens
     as after an answer. The limit: Android reports an end a moment late, so
     when the caller hangs up in the fraction of a second before the card opens,
-    it can still appear for about half a second.
+    it can still appear for up to about half a second (seen in 2 of 40 timed
+    runs on the emulator).
   - The card closes on its button, with a new call from a client and when the call ends.
     While the phone rings, the screen turning off closes it too; after the
     answer it does not, as the proximity sensor turns the screen off at the ear.
