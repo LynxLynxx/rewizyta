@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -20,6 +22,16 @@ import '../../helpers/pump_app.dart';
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
 class MockGoRouter() extends Mock implements GoRouter;
+
+class MockCatalogService() extends Mock implements CatalogService;
+
+class MockProfileService() extends Mock implements ProfileService;
+
+class MockAccountService() extends Mock implements AccountService;
+
+class MockCallerCardRoleService() extends Mock implements CallerCardRoleService;
+
+class MockContactsService() extends Mock implements ContactsService;
 
 class MockContactsImportCubit()
     extends MockCubit<ContactsImportState>
@@ -47,6 +59,9 @@ void main() {
     when(() => cubit.signalStream).thenAnswer((_) => signals.stream);
     when(cubit.submit).thenAnswer((_) async {});
     when(cubit.skip).thenAnswer((_) async {});
+    when(cubit.requestCallerCard).thenAnswer((_) async {});
+    when(cubit.refreshCallerCard).thenAnswer((_) async {});
+    when(cubit.openCallerCardSettings).thenAnswer((_) async {});
   });
 
   tearDown(() async {
@@ -478,4 +493,404 @@ void main() {
       if (toast != null) expect(find.text(toast), findsOneWidget);
     });
   }
+
+  const promo = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    ownedTrades: {TradeTemplate.gas},
+    step: OnboardingStep.promo,
+  );
+  const code = 'REWI-2222-2222';
+
+  FilledButton useButton(WidgetTester tester) =>
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Użyj kodu'));
+
+  TextButton skipButton(WidgetTester tester) =>
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Pomiń'));
+
+  testWidgets('S262: the promo step asks for the code', (tester) async {
+    await pumpView(tester, promo);
+
+    for (final text in [
+      'Masz kod z listy oczekujących?',
+      'Z kodem przypomnienia SMS są darmowe przez 90 dni od dziś. Możesz go też wpisać później: Więcej, Pierwsze uruchomienie.',
+      'Kod',
+      'np. REWI-7K3M-9QZT',
+      'Użyj kodu',
+      'Pomiń',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(useButton(tester).onPressed, isNull);
+    await expectFieldWiring(tester, {'': (value) => cubit.update(promoCode: value)});
+
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.next).called(1);
+    verifyNever(cubit.skip);
+  });
+
+  testWidgets('S262: a typed code is sent, and a running call blocks the step', (tester) async {
+    final semantics = tester.ensureSemantics();
+    when(cubit.redeem).thenAnswer((_) async {});
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+
+    await tester.tap(find.text('Użyj kodu'));
+    verify(cubit.redeem).called(1);
+
+    states.add(promo.copyWith(promoCode: code, isSaving: true));
+    await tester.pump();
+
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.bySemanticsLabel('Użyj kodu'), findsOneWidget);
+    expect(skipButton(tester).onPressed, isNull);
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    expect(find.text(code), findsOneWidget);
+    semantics.dispose();
+  });
+
+  for (final (refusal, text) in [
+    (PromoRefusal.unknownCode, 'Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
+    (PromoRefusal.codeUsed, 'Ten kod został już wykorzystany.'),
+    (PromoRefusal.accountRedeemed, 'Na tym koncie użyto już kodu. Drugi nie zadziała.'),
+    (PromoRefusal.rateLimited, 'Za dużo prób. Spróbuj za godzinę.'),
+  ]) {
+    testWidgets('S262: ${refusal.name} stands under the field', (tester) async {
+      final states = emitStates(cubit, promo);
+      await tester.pumpApp(view());
+
+      states.add(promo.copyWith(promo: PromoRefused(refusal)));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: find.byType(TextFormField), matching: find.text(text)),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('S262: the result replaces the field with its date and buttons', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+
+    states.add(promo.copyWith(promo: PromoRedeemed(DateTime.utc(2027, 3, 31))));
+    await tester.pumpAndSettle();
+
+    const done = 'Kod działa. Przypomnienia masz do 31.03.2027.';
+    expect(tester.getSemantics(find.text(done)), isSemantics(label: done, isLiveRegion: true));
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Użyj kodu'), findsNothing);
+    expect(find.text('Pomiń'), findsNothing);
+    // The buttons changed places: past the tap guard.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Dalej'));
+    verify(cubit.next).called(1);
+    await tester.tap(find.text('Wstecz'));
+    verify(cubit.back).called(1);
+    semantics.dispose();
+  });
+
+  testWidgets('a tap meant for the old button does not leave as the result arrives', (
+    tester,
+  ) async {
+    when(cubit.redeem).thenAnswer((_) async {});
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+    final use = tester.getCenter(find.text('Użyj kodu'));
+    final skip = tester.getCenter(find.text('Pomiń'));
+
+    states.add(promo.copyWith(promo: PromoRedeemed(DateTime.utc(2027, 3, 31))));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('Dalej')), use);
+    expect(tester.getCenter(find.text('Wstecz')), skip);
+    await tester.tapAt(use);
+    await tester.tapAt(skip);
+
+    verifyNever(cubit.next);
+    verifyNever(cubit.back);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(use);
+    verify(cubit.next).called(1);
+  });
+
+  testWidgets('a long refusal wraps on a narrow phone instead of being cut off', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpView(tester, promo.copyWith(promo: const PromoRefused(PromoRefusal.unknownCode)));
+    await tester.pumpAndSettle();
+
+    final error = tester.renderObject<RenderParagraph>(
+      find.text('Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
+    );
+    expect(error.didExceedMaxLines, isFalse);
+  });
+
+  testWidgets('the keyboard neither corrects nor learns the code', (tester) async {
+    await pumpView(tester, promo);
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.autocorrect, isFalse);
+    expect(field.enableSuggestions, isFalse);
+  });
+
+  testWidgets('S262: with a profile the steps are counted to three', (tester) async {
+    final states = emitStates(cubit, withProfile);
+    await tester.pumpApp(view());
+
+    expect(find.text('KROK 1 Z 3'), findsOneWidget);
+    expect(bars(tester), hasLength(3));
+    states.add(promo);
+    await tester.pump();
+    expect(find.text('KROK 2 Z 3'), findsOneWidget);
+    states.add(promo.copyWith(step: OnboardingStep.source));
+    await tester.pump();
+    expect(find.text('KROK 3 Z 3'), findsOneWidget);
+  });
+
+  testWidgets('S262: system back leaves the promo step for the one before', (tester) async {
+    await pumpView(tester, promo);
+
+    await tester.binding.handlePopRoute();
+
+    verify(cubit.back).called(1);
+  });
+
+  testWidgets('S263: offline the code cannot be sent but the step can be left', (tester) async {
+    when(cubit.redeem).thenAnswer((_) async {});
+    final connection = connectionCubit();
+    final connections = emitStates(connection, const AppConnectionState(isOffline: true));
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    when(cubit.next).thenAnswer((_) => states.add(promo.copyWith(step: OnboardingStep.source)));
+    await tester.pumpApp(view(), connection: connection);
+
+    expect(useButton(tester).onPressed, isNull);
+    expect(find.text('Wymaga internetu.'), findsOneWidget);
+
+    connections.add(const AppConnectionState());
+    await tester.pump();
+    expect(find.text('Wymaga internetu.'), findsNothing);
+    await tester.tap(find.text('Użyj kodu'));
+    verify(cubit.redeem).called(1);
+
+    connections.add(const AppConnectionState(isOffline: true));
+    await tester.pump();
+    await tester.tap(find.text('Pomiń'));
+    await tester.pump();
+    expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+  });
+
+  const caller = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    callerCardAccess: CallerCardAccess.off,
+    step: OnboardingStep.callerCard,
+  );
+  const enable = 'Włącz kartę';
+  const settings = 'Otwórz ustawienia telefonu';
+  const contactsButton = 'Zezwól na kontakty';
+  const refusedText =
+      'Karta jest wyłączona. Możesz ją włączyć też w ustawieniach telefonu, w aplikacjach domyślnych.';
+  const noContactsText =
+      'Karta jest włączona, ale nie pokaże klientów zapisanych w kontaktach telefonu.';
+  const onText = 'Karta jest włączona.';
+
+  testWidgets('S286: the step explains the card; off asks for it or skips', (tester) async {
+    await pumpView(tester, caller);
+
+    for (final text in [
+      'Zobacz, kto dzwoni',
+      'Gdy zadzwoni klient, pokażemy jego nazwisko, termin, urządzenia, ostatnią wizytę i adres. Także na zablokowanym telefonie.',
+      'Android zapyta o rozpoznawanie połączeń i o kontakty. Bez kontaktów karta nie pokaże klientów zapisanych w telefonie. Wrócisz tu później: Więcej, Pierwsze uruchomienie.',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    for (final text in [refusedText, noContactsText, onText, settings, contactsButton]) {
+      expect(find.text(text), findsNothing);
+    }
+    await tester.tap(find.text(enable));
+    verify(cubit.requestCallerCard).called(1);
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.next).called(1);
+    verifyNever(cubit.skip);
+  });
+
+  for (final (name, state, text, button, primary, second) in [
+    (
+      'refused',
+      caller.copyWith(callerCardRefused: true),
+      refusedText,
+      settings,
+      enable,
+      'Pomiń',
+    ),
+    (
+      'without contacts',
+      caller.copyWith(callerCardAccess: CallerCardAccess.withoutContacts),
+      noContactsText,
+      contactsButton,
+      'Dalej',
+      'Wstecz',
+    ),
+    (
+      'on',
+      caller.copyWith(callerCardAccess: CallerCardAccess.on),
+      onText,
+      settings,
+      'Dalej',
+      'Wstecz',
+    ),
+  ]) {
+    testWidgets('S286: $name shows its text and buttons and is read out', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpView(tester, state);
+
+      expect(tester.getSemantics(find.text(text)), isSemantics(label: text, isLiveRegion: true));
+      expect(find.text(primary), findsOneWidget);
+      await tester.tap(find.text(button));
+      if (button == contactsButton) {
+        verify(cubit.requestCallerCard).called(1);
+        verifyNever(cubit.openCallerCardSettings);
+      } else {
+        verify(cubit.openCallerCardSettings).called(1);
+        verifyNever(cubit.requestCallerCard);
+      }
+      await tester.tap(find.text(primary));
+      await tester.tap(find.text(second));
+      if (primary == enable) {
+        verify(cubit.requestCallerCard).called(1);
+        verify(cubit.next).called(1);
+      } else {
+        verify(cubit.next).called(1);
+        verify(cubit.back).called(1);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('S286: $name, an open dialog disables every button', (tester) async {
+      await pumpView(tester, state.copyWith(isSaving: true));
+
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed, isNull);
+      expect(tester.widget<TextButton>(find.byType(TextButton)).onPressed, isNull);
+    });
+  }
+
+  testWidgets('S286: a tap meant for the old button is swallowed as the access changes', (
+    tester,
+  ) async {
+    final states = emitStates(cubit, caller);
+    await tester.pumpApp(view());
+    final primary = tester.getCenter(find.text(enable));
+
+    states.add(caller.copyWith(callerCardAccess: CallerCardAccess.withoutContacts));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tapAt(primary);
+    await tester.tap(find.text(contactsButton), warnIfMissed: false);
+    verifyNever(cubit.next);
+    verifyNever(cubit.requestCallerCard);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    states.add(caller.copyWith(callerCardAccess: CallerCardAccess.on));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text(settings), warnIfMissed: false);
+    verifyNever(cubit.openCallerCardSettings);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text(settings));
+    verify(cubit.openCallerCardSettings).called(1);
+  });
+
+  for (final (permission, opens) in [
+    (ContactsPermission.blocked, true),
+    (ContactsPermission.refused, false),
+  ]) {
+    testWidgets('S383: the contacts button, ${permission.name}', (tester) async {
+      final catalog = MockCatalogService();
+      final profiles = MockProfileService();
+      final role = MockCallerCardRoleService();
+      final contacts = MockContactsService();
+      when(catalog.watchTrades).thenAnswer((_) => Stream.value(const []));
+      when(profiles.watch).thenAnswer((_) => Stream.value(null));
+      when(role.access).thenAnswer((_) async => CallerCardAccess.withoutContacts);
+      when(role.request).thenAnswer((_) async => CallerCardAccess.withoutContacts);
+      when(contacts.requestPermissionAgain).thenAnswer((_) async => permission);
+      when(contacts.openPermissionSettings).thenAnswer((_) async {});
+      final real = OnboardingCubit(catalog, profiles, MockAccountService(), role, contacts);
+      addTearDown(real.close);
+      await real.init();
+      real.next();
+      await tester.pumpApp(
+        InheritedGoRouter(
+          goRouter: router,
+          child: BlocProvider<OnboardingCubit>.value(value: real, child: const OnboardingView()),
+        ),
+      );
+
+      await tester.tap(find.text(contactsButton));
+      await tester.pumpAndSettle();
+
+      verify(contacts.requestPermissionAgain).called(1);
+      if (opens) {
+        verify(contacts.openPermissionSettings).called(1);
+      } else {
+        verifyNever(contacts.openPermissionSettings);
+      }
+    });
+  }
+
+  testWidgets('S286: skip opens the source step', (tester) async {
+    final states = emitStates(cubit, caller);
+    when(cubit.next).thenAnswer((_) => states.add(caller.copyWith(step: OnboardingStep.source)));
+    await tester.pumpApp(view());
+
+    await tester.tap(find.text('Pomiń'));
+    await tester.pump();
+
+    expect(find.text('Skąd weźmiemy klientów?'), findsOneWidget);
+  });
+
+  testWidgets('S286: a resume reads the access again', (tester) async {
+    await pumpView(tester, caller);
+
+    // The listener asserts each step, so go through every state, out and back.
+    const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ].forEach(tester.binding.handleAppLifecycleStateChanged);
+
+    verify(cubit.refreshCallerCard).called(1);
+  });
+
+  testWidgets('S286: the card step is counted, with and without the promo code', (tester) async {
+    final states = emitStates(cubit, caller);
+    await tester.pumpApp(view());
+
+    expect(find.text('KROK 3 Z 4'), findsOneWidget);
+    expect(bars(tester), hasLength(4));
+    states.add(caller.copyWith(hasProfile: false));
+    await tester.pump();
+    expect(find.text('KROK 2 Z 3'), findsOneWidget);
+  });
+
+  testWidgets('no step count while loading, with its space kept', (tester) async {
+    final states = emitStates(cubit, const OnboardingState());
+    await tester.pumpApp(view());
+
+    // Laid out, but neither painted nor hit.
+    expect(find.text('KROK 1 Z 2').hitTestable(), findsNothing);
+    final top = tester.getTopLeft(find.byType(SingleChildScrollView)).dy;
+    states.add(loaded);
+    await tester.pump();
+
+    expect(find.text('KROK 1 Z 2').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(SingleChildScrollView)).dy, top);
+  });
 }

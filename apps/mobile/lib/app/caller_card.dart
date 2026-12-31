@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Where `CallerLookup.kt` waits for the card of one call.
 const _channel = MethodChannel('org.rsapps.rewizyta/caller_card');
@@ -56,5 +58,15 @@ Future<Map<String, String>?> _lookUp(AppConfig config, String number) async {
   }
   final clients = await Dependencies.instance.get<ClientsService>().findByPhone(number);
   if (clients.isEmpty) return null;
-  return {'name': clients.map((client) => client.name).join(', ')};
+  final today = calendarDay(DateTime.now());
+  final l10n = lookupAppLocalizations(const Locale('pl'));
+  if (clients.length > 1) return CallerViewModel.fromDomain(clients, today: today).toCard(l10n);
+  final id = clients.single.id;
+  return CallerViewModel.fromDomain(
+    clients,
+    equipment: await Dependencies.instance.get<EquipmentService>().findByClient(id),
+    serviceTypes: await Dependencies.instance.get<CatalogService>().watchServiceTypes().first,
+    visits: await Dependencies.instance.get<VisitsService>().watchByClient(id).first,
+    today: today,
+  ).toCard(l10n);
 }

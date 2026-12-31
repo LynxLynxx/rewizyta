@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 
-/// Swallows taps on [child] for a moment after [step] changes: the next step's
-/// buttons sit where the last one's did, so a double tap would press them.
+/// Swallows taps on [child] for a moment after [buttons] changes: the new
+/// buttons sit where the old ones did, so a tap meant for those would press them.
 class const OnboardingTapGuard({
   super.key,
-  required final OnboardingStep step,
+  required final Object buttons,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -21,7 +20,7 @@ class _OnboardingTapGuardState() extends State<OnboardingTapGuard> {
   @override
   void didUpdateWidget(OnboardingTapGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.step == widget.step) return;
+    if (oldWidget.buttons == widget.buttons) return;
     // A build follows in this frame, so no setState.
     _absorbing = true;
     _timer?.cancel();

@@ -9,29 +9,52 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 /// Pierwsze uruchomienie: the trades whose default services the catalogue
 /// gets. It only adds; removing belongs to Usługi i cykle. It also saves the
-/// business details, when the phone has a profile.
+/// business details, when the phone has a profile, redeems a promo code and
+/// asks for what the caller card needs.
 class OnboardingCubit(
   final CatalogService _catalogService,
   final ProfileService _profileService,
+  final AccountService _accountService,
+  final CallerCardRoleService _callerCardRoleService,
+  final ContactsService _contactsService,
 ) extends Cubit<OnboardingState>
     with
         BlocErrorEmitterMixin<OnboardingState>,
         BlocSignalEmitterMixin<OnboardingSignal, OnboardingState> {
   this : super(const OnboardingState());
 
-  /// Reads the trades the user already has and the profile, once.
+  /// The business details as loaded or last saved.
+  (String, String, String)? _savedDetails;
+
+  (String, String, String) get _typedDetails => (state.businessName, state.ownerName, state.phone);
+
+  /// Reads the trades the user already has, what the phone allows the caller
+  /// card and the profile, once. The access is in before loading ends, so the
+  /// number of steps stays.
   Future<void> init() async {
-    final Set<TradeTemplate> owned;
+    Set<TradeTemplate>? owned;
+    Exception? tradesError;
     try {
       final trades = await _catalogService.watchTrades().first;
       owned = {for (final trade in trades) ?trade.template};
     } on Exception catch (error) {
-      if (isClosed) return;
-      emit(state.copyWith(isLoading: false, pickedTrades: const {}, tradesFailed: true));
-      emitError(LocalizedException.create(error));
-      return;
+      tradesError = error;
     }
     if (isClosed) return;
+    final access = await _callerCardRoleService.access();
+    if (isClosed) return;
+    if (tradesError != null) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          pickedTrades: const {},
+          tradesFailed: true,
+          callerCardAccess: access,
+        ),
+      );
+      emitError(LocalizedException.create(tradesError));
+      return;
+    }
     Profile? profile;
     try {
       profile = await _profileService.watch().first;
@@ -50,17 +73,22 @@ class OnboardingCubit(
         businessName: profile?.businessName ?? '',
         ownerName: profile?.ownerName ?? '',
         phone: phone == null ? '' : formatPhone(phone),
+        callerCardAccess: access,
       ),
     );
+    _savedDetails = _typedDetails;
   }
 
-  void update({String? businessName, String? ownerName, String? phone}) {
+  void update({String? businessName, String? ownerName, String? phone, String? promoCode}) {
     emit(
       state.copyWith(
         businessName: businessName,
         ownerName: ownerName,
         phone: phone,
         error: const Optional.empty(),
+        promoCode: promoCode,
+        // Only an edit of the code takes its refusal away.
+        promo: promoCode != null && state.promo is PromoRefused ? const PromoTyping() : null,
       ),
     );
   }
@@ -77,7 +105,7 @@ class OnboardingCubit(
   }
 
   /// Saves the business details, copies the newly picked trades, then moves to
-  /// [OnboardingStep.source] with them owned.
+  /// the next step with them owned.
   Future<void> submit() async {
     if (!state.canSubmit) return;
     // Only the new ones: a copy restores the deleted services of its trade.
@@ -92,7 +120,7 @@ class OnboardingCubit(
         isSaving: false,
         ownedTrades: state.ownedTrades.union(added),
         pickedTrades: const {},
-        step: OnboardingStep.source,
+        step: _stepBy(1),
       ),
     );
   }
@@ -106,10 +134,96 @@ class OnboardingCubit(
 
   void selectSource(OnboardingSource source) => emit(state.copyWith(source: source));
 
-  void back() => emit(state.copyWith(step: OnboardingStep.profile));
+  /// Sends the code once: ignored while a call runs and after a success.
+  Future<void> redeem() async {
+    if (state.step != OnboardingStep.promo || !state.canRedeem) return;
+    final code = state.promoCode;
+    late final DateTime paidUntil;
+    final redeemed = await _save(() async {
+      paidUntil = await _accountService.redeemPromo(code);
+    });
+    if (!redeemed) return;
+    emit(state.copyWith(isSaving: false, promo: PromoRedeemed(paidUntil)));
+  }
 
-  /// The three typed values; everything else as the profile is now.
+  /// Asks for the call-screening role and, once it is given, for the contacts.
+  /// Asked again with the role held, a refusal without a dialog opens the app's
+  /// settings. Ignored while a call or a dialog is open.
+  Future<void> requestCallerCard() async {
+    if (state.isSaving) return;
+    final asksAgain = state.callerCardAccess == CallerCardAccess.withoutContacts;
+    emit(state.copyWith(isSaving: true));
+    CallerCardAccess? access;
+    try {
+      access = await _callerCardRoleService.request();
+      if (isClosed) return;
+      if (access == CallerCardAccess.withoutContacts) {
+        if (asksAgain) {
+          final permission = await _contactsService.requestPermissionAgain();
+          if (isClosed) return;
+          if (permission == ContactsPermission.blocked) {
+            await _contactsService.openPermissionSettings();
+          }
+        } else {
+          await _contactsService.requestPermission();
+        }
+        if (isClosed) return;
+        final after = await _callerCardRoleService.access();
+        if (after != CallerCardAccess.unsupported) access = after;
+      }
+    } on Exception catch (error) {
+      if (isClosed) return;
+      emitError(LocalizedException.create(error));
+    }
+    if (isClosed) return;
+    emit(_withCallerCard(access, isRequest: true).copyWith(isSaving: false));
+  }
+
+  /// Reads the access again, after the phone's settings. Ignored while a dialog
+  /// is open, which resumes the app as it closes, and on a phone without the step.
+  Future<void> refreshCallerCard() async {
+    if (state.isSaving || state.callerCardAccess == CallerCardAccess.unsupported) return;
+    final access = await _callerCardRoleService.access();
+    if (isClosed || state.isSaving) return;
+    emit(_withCallerCard(access));
+  }
+
+  Future<void> openCallerCardSettings() => _callerCardRoleService.openSettings();
+
+  /// [state] after reading [read]. `unsupported` after loading is a failed read:
+  /// the access stays, so the current step is never dropped. A request that
+  /// leaves the role missing is a refusal.
+  OnboardingState _withCallerCard(CallerCardAccess? read, {bool isRequest = false}) {
+    if (read == null) return state;
+    final access = read == CallerCardAccess.unsupported ? state.callerCardAccess : read;
+    return state.copyWith(
+      callerCardAccess: access,
+      callerCardRefused: isRequest && access == CallerCardAccess.off ? true : null,
+    );
+  }
+
+  /// Leaves the step as it is. Ignored while a call runs.
+  void next() => _move(1);
+
+  /// Ignored while a call runs.
+  void back() => _move(-1);
+
+  void _move(int offset) {
+    if (state.isSaving) return;
+    emit(state.copyWith(step: _stepBy(offset)));
+  }
+
+  /// The step [offset] places from the current one, staying inside the list.
+  OnboardingStep _stepBy(int offset) {
+    final steps = state.steps;
+    return steps[(steps.indexOf(state.step) + offset).clamp(0, steps.length - 1)];
+  }
+
+  /// The three typed values; everything else as the profile is now. Nothing is
+  /// written, or uploaded, when they were not changed.
   Future<void> _saveDetails() async {
+    final details = _typedDetails;
+    if (details == _savedDetails) return;
     final profile = await _profileService.watch().first;
     if (profile == null) throw const ProfileNotFoundException();
     await _profileService.save(
@@ -125,6 +239,7 @@ class OnboardingCubit(
       travelSpeedKmh: profile.travelSpeedKmh,
       home: PlannerSettings.fromProfile(profile).home,
     );
+    _savedDetails = details;
   }
 
   /// True when [save] went through and the cubit is still open; [state] is then
@@ -136,7 +251,11 @@ class OnboardingCubit(
       return !isClosed;
     } on Exception catch (error) {
       if (isClosed) return false;
-      // Only the phone has a field to show its verdict under.
+      if (error case PromoRefusedException(:final refusal)) {
+        emit(state.copyWith(isSaving: false, promo: PromoRefused(refusal)));
+        return false;
+      }
+      // Of the profile's verdicts only the phone's has a field to sit under.
       if (error case ProfileValidationException(error: ProfileValidationError.phoneInvalid)) {
         emit(
           state.copyWith(

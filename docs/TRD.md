@@ -285,6 +285,7 @@ self-hoster can build without any account:
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
+| `CallerCardRoleService` | Android's call-screening role (platform API, no key) | none (`NoopCallerCardRoleService`: the first run has no caller card step) | `…/android_caller_card_role_service.dart` |
 
 `AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
 also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`
@@ -599,6 +600,12 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+   - The server creates a row only on the day of sending, so the app works out
+     the later days (the next 30) with the same rule, in
+     `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
+     goes into both. Three differences: the phone uses its own time zone, it
+     does not work out today, and it sees only a client's earliest open booking,
+     so a client left with two may be listed although the server skips them.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
@@ -835,9 +842,12 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app calls it through
+   onboarding (the step after the trades, shown only with a profile on the phone).
+   The app calls it through
    `AccountService.redeemPromo`, with a sync before (a waiting profile edit
-   would make the pull skip the new date) and after. It sends `POST {"code": "<as
+   would make the pull skip the new date) and after. The first sync gets 15
+   seconds: when it runs out, or it ended without a connection, the code is not
+   sent and the app reports that it is offline. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
    function checks the caller itself and takes the user id from the token).
    Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
@@ -1002,8 +1012,30 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      auth server instead, and the retry gets 401, because the user is gone. So
      a 401 after a sent delete also means "deleted".
    - A retry after the 5-minute window fails at the sign-in instead, because
-     the password no longer works. The app should read a refused sign-in after
-     a sent delete as "deleted".
+     the password no longer works. The app reads that refusal as "deleted" only
+     for the password of the unconfirmed attempt, before a restart (table
+     below).
+   - What the app (`AccountService.deleteAccount`) makes of each answer. A
+     marker in `sync_state` says that a deletion was sent.
+
+     | Answer | First attempt | A deletion was already sent |
+     |---|---|---|
+     | Sign-in: `invalidCredentials` | wrong password | deleted, if it is the password of the unconfirmed attempt and no sync has shown the account since |
+     | Sign-in: any other failure | shown | shown |
+     | Delete: success | deleted | deleted |
+     | Delete: `unauthorized` | refused | deleted |
+     | Delete: `reauthenticationRequired`, `notFound` | refused | refused |
+     | Delete: `offline`, `server` | unconfirmed | unconfirmed |
+
+     `server` is unconfirmed because a gateway error after the commit and an
+     unreadable success look the same. Refused removes the marker and switches
+     analytics back on if this attempt switched it off. Unconfirmed keeps the
+     marker, the session and the data, leaves analytics off, and keeps the
+     password in memory only; after a restart a refused password is a wrong
+     password, and the phone is wiped when the server ends the session.
+   - Deletions and password changes of `AccountService` run one at a time.
+   - While the request is out, no sign-in and no sign-out runs
+     (`AuthService.holdSession`), so it stays with the account it started for.
 5. A concurrent push from another phone cannot leave a row behind. Its foreign
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
@@ -1082,10 +1114,15 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      - A much larger account, or a much longer audit table on a slower hosted
        CPU, would reach the limit. Those indexes and the nightly 30-day audit
        purge came with `purge_deleted()` (2026-12-03).
-8. The phone wipes SQLite and secure storage, deletes the push token and
-   returns to the login screen.
-   - Other devices logged into the account are signed out by the auth
-     deletion, and wipe on their next start.
+8. The phone signs out, wipes the account's data and returns to the sign-in
+   screen.
+   - The rows of the database go; the encrypted file and its key stay and are
+     used again.
+   - The session leaves the keystore with the sign-out.
+   - There is no push token to delete until a push vendor exists.
+   - Other phones are signed out by the auth deletion but keep their data
+     behind the sign-in screen until another account signs in. They do not wipe
+     on their next start.
    - Their access tokens stay valid until they expire (1 hour), but nothing is
      left to reach: `sync_push` fails per row, and `sync_pull` and the export
      return empty tables.
@@ -1342,7 +1379,13 @@ banner.
   posts to the `waitlist-signup` edge function (rate-limited, decoy field),
   which inserts into `waitlist_signups`, sends the confirmation mail and returns
   the promo code. `/potwierdz/` and `/wypisz/` carry the buttons the mail links
-  to; `/prywatnosc/` is the privacy notice. The site has no Supabase key; the
+  to; `/prywatnosc/` is the privacy notice. The sign-up closes on the launch
+  date and the static pages cannot know that date, so the texts of the mail
+  pages are true both before and after the launch, and their cards offer no new
+  sign-up (the header link that every page shows changes at launch, #130). An
+  old copy of the form, sent after the sign-up closed, gets 410 `signup_closed`
+  and shows that the sign-up has ended and the app is out, with a link that
+  loads the home page again. The site has no Supabase key; the
   functions' URLs are public and the table is written only through the
   functions' service role. (The client portal, after MVP, is the first page to
   carry the publishable key, which is public by design; see "Client portal".)
@@ -1492,15 +1535,25 @@ that the portal shows a card on the technician's instruction.
   Android 11, to an app that declares it), and no call-log or phone-state
   permission. A call from a number in the phone's contacts is screened only
   while the app holds `READ_CONTACTS`.
+  - The first run's caller card step asks for both, and only on a tap, on
+    Android 11 or later. `CallerCardRole.kt` behind the channel
+    `org.rsapps.rewizyta/caller_card_role` (`access`, `request`,
+    `openSettings`; `AndroidCallerCardRoleService` in Dart) opens
+    `RoleManager.createRequestRoleIntent`; once the role is given the contacts
+    are asked through `ContactsService.requestPermission`. After two refusals
+    Android may open no dialog. For the role, the phone's default apps are then
+    the way; for the contacts, `onboardingCallerContacts`
+    (`requestPermissionAgain`) opens the app's own page in the settings. The
+    app cannot give the role back: the card is switched off in the default apps too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as
     its only argument, so it works with the app closed. It runs no `bootstrap`:
     no Supabase, no sync, no reporting. It answers once on the channel
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
-    `lastVisitLabel` with `lastVisit`, `address`; only `name` is sent so far),
-    or null for no card. Kotlin ends the engine, after the answer or after 10
-    seconds without one.
+    `lastVisitLabel` with `lastVisit`, `address`, `clientId` with `openLabel`;
+    everything but `name` only when one client has the number), or null for no card. Kotlin ends the engine,
+    after the answer or after 10 seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
     card, so after an app update that changes the schema there is none until the
@@ -1530,6 +1583,32 @@ that the portal shows a card on the technician's instruction.
     screen height, upright and sideways apart. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
     long press on the app's name switches the two.
+  - On an unlocked phone the open card of one client ends with a button, outside
+    the part that scrolls, with the text of `callerCardOpen`; the strip has none.
+    Locking has no broadcast, so the half-second poll of the call also reads
+    `isKeyguardLocked` and draws the card again; the tap reads it once more.
+    A tap starts `MainActivity` by its class, with the client's id in the extra
+    `clientId`, and only then closes the card: Android 15 lets an app start a
+    screen from the background only while its overlay is visible. The intent has
+    the launcher's action and category and `CLEAR_TOP` with `SINGLE_TOP`, so the
+    running activity takes it and no second one (with a second engine) is made.
+    The call goes on.
+  - `MainActivity` is exported, so the extra is not trusted: nothing but a UUID
+    is taken, in Kotlin and again in Dart, and a request only shows a screen.
+    The embedding's own extras are not read either, as `MainActivity` overrides
+    their getters: `dart_entrypoint`, `dart_entrypoint_args`, `route`,
+    `cached_engine_id`, `cached_engine_group_id`,
+    `destroy_engine_with_activity`, `enable_state_restoration` and
+    `background_mode`; Flutter deep linking is off, and so is the `--route` of
+    `flutter run`. Debug and profile builds still read engine flags from extras,
+    which `flutter run` needs, and the app bundle path of an `ACTION_RUN` intent;
+    a release build ignores both. The activity keeps the id until Dart
+    calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
+    `open`; a restarted activity and a return from the recent apps repeat their
+    old intent, which is ignored. `OpenClientRequests` pushes the client card
+    only while the session gate is ready (there is none without a backend), drops
+    the request otherwise, and does nothing when that card is already on top.
+    The id is never logged.
   - Android hides overlays over Settings, permission dialogs and other screens
     that ask for it (the emulator's contact editor does); the heads-up call
     banner lies over a card dragged under it. In landscape the card starts at the
@@ -1540,8 +1619,8 @@ that the portal shows a card on the technician's instruction.
   (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
-  the first tap of "Wybierz z kontaktów", never at start; iOS hands them over
-  without a permission. The contact import reads the whole contact book on the
+  the first tap of `clientFormPickContact` or on the first run's caller card
+  step, never at start; iOS hands them over without a permission. The contact import reads the whole contact book on the
   phone and stores only the ticked contacts; for it iOS asks for permission
   too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never

@@ -33,6 +33,8 @@ class MockTodayCubit() extends MockCubit<TodayState> implements TodayCubit;
 
 class MockSignInCubit() extends MockCubit<SignInState> implements SignInCubit;
 
+class MockAccountService() extends Mock implements AccountService;
+
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
 class MockCatalogService() extends Mock implements CatalogService;
@@ -287,7 +289,15 @@ void main() {
       });
       final profiles = MockProfileService();
       when(profiles.watch).thenAnswer((_) => Stream.value(null));
-      _TestDependencies().factory<OnboardingCubit>(() => OnboardingCubit(catalog, profiles));
+      _TestDependencies().factory<OnboardingCubit>(
+        () => OnboardingCubit(
+          catalog,
+          profiles,
+          MockAccountService(),
+          const NoopCallerCardRoleService(),
+          const NoopContactsService(),
+        ),
+      );
       final router = await pumpRouter(tester, session: sessionCubit(persisted: user));
       await tester.pump();
 

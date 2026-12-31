@@ -1,10 +1,12 @@
 # Journey 9 in docs/APP_FLOW.md, the manual branch: `moreTitle` →
-# `moreOnboarding`, pick the gas trade, `onboardingNext`,
+# `moreOnboarding`, pick the gas trade, `onboardingNext`, `onboardingSkip` on
+# the caller card step (Android 11 and later shows it),
 # `onboardingSourceManual`, `onboardingStart`.
 # The new-client form then offers the gas service and not the chimney one.
 # Starts from an empty database, and the client form is not opened before the
 # first run: it seeds every default into an empty catalogue.
-# The contact import, `onboardingSkip` and going back are left to widget tests.
+# The contact import, skipping the whole first run, going back and Android's
+# dialogs are left to widget tests and QA.
 # ASCII input only; a choice card is read as one node, so it is matched by its
 # first line (see clients.yaml).
 appId: org.rsapps.rewizyta
@@ -22,6 +24,13 @@ name: Onboarding - pick a trade, add clients by hand
     element: "Serwisant gazowy"
 - tapOn: "Serwisant gazowy"
 - tapOn: "Dalej"
+- assertVisible: "Zobacz, kto dzwoni"
+# A new step's buttons swallow taps for 300 ms, and the assert does not wait that
+# long: let the screen come to rest, and tap again if nothing changed.
+- waitForAnimationToEnd
+- tapOn:
+    text: "Pomiń"
+    retryTapIfNoChange: true
 - assertVisible: "Skąd weźmiemy klientów\\?"
 - tapOn: "(?s)Wpiszę ręcznie.*"
 - tapOn: "Zaczynamy"

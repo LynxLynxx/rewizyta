@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:rewizyta/app/config/app_config.dart';
+import 'package:rewizyta/app/integrations/android_caller_card_role_service.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
 import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
@@ -11,6 +12,7 @@ import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta/app/integrations/supabase_account_api.dart';
 import 'package:rewizyta/app/integrations/supabase_auth_api.dart';
 import 'package:rewizyta/app/integrations/supabase_sync_api.dart';
+import 'package:rewizyta/common/share_export.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -132,7 +134,8 @@ final class Dependencies._() extends DependencyProvider {
   /// itself, and it reports skipped rows through ReportingService (tier 6).
   void _registerSyncManagers() {}
 
-  /// Tier 6 - analytics, crash reporting, push, contacts, geocoding. Vendor
+  /// Tier 6 - analytics, crash reporting, push, contacts, geocoding, the
+  /// call-screening role. Vendor
   /// adapters are chosen here and nowhere else; an empty key in AppConfig
   /// means the no-op. Contacts and the platform geocoder need no key, so their
   /// plugins are always on.
@@ -157,6 +160,11 @@ final class Dependencies._() extends DependencyProvider {
     registerLazySingleton<PushNotificationsService>(NoopPushNotificationsService.new);
     registerLazySingleton<ContactsService>(FlutterContactsService.new);
     registerLazySingleton<GeocodingService>(PlatformGeocodingService.new);
+    registerLazySingleton<CallerCardRoleService>(
+      () => defaultTargetPlatform == TargetPlatform.android
+          ? const AndroidCallerCardRoleService()
+          : const NoopCallerCardRoleService(),
+    );
   }
 
   /// Tier 7 - domain services, the only tier cubits may inject.
@@ -213,7 +221,14 @@ final class Dependencies._() extends DependencyProvider {
       () => SyncOwnerServiceImpl(get<SyncStateRepository>()),
     );
     registerLazySingleton<AccountService>(
-      () => AccountServiceImpl(get<AccountApi>(), get<SyncService>(), get<SyncRepository>()),
+      () => AccountServiceImpl(
+        get<AccountApi>(),
+        get<SyncService>(),
+        get<SyncRepository>(),
+        get<AuthService>(),
+        get<AnalyticsConsentService>(),
+        clearExports: clearExports,
+      ),
     );
     registerLazySingleton<RemindersService>(
       () => RemindersServiceImpl(get<RemindersRepository>(), get<TransactionRunner>()),
@@ -295,7 +310,13 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>()),
+      () => OnboardingCubit(
+        get<CatalogService>(),
+        get<ProfileService>(),
+        get<AccountService>(),
+        get<CallerCardRoleService>(),
+        get<ContactsService>(),
+      ),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
@@ -340,7 +361,15 @@ final class Dependencies._() extends DependencyProvider {
         get<ProfileService>(),
       ),
     );
-    registerFactory<RemindersCubit>(() => RemindersCubit(get<ProfileService>()));
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
     registerFactory<AccountCubit>(
       () => AccountCubit(

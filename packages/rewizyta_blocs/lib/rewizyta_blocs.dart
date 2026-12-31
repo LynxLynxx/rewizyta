@@ -2,6 +2,8 @@
 library;
 
 export 'package:flutter_bloc/flutter_bloc.dart';
+// Part of OnboardingState: pages do not import the services.
+export 'package:rewizyta_services/rewizyta_services.dart' show CallerCardAccess;
 
 export 'src/account/account_cubit.dart';
 export 'src/account/account_signal.dart';
