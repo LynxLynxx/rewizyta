@@ -107,6 +107,20 @@ select public.call_reminder_job('send-pending-sms');
 
 pg_net keeps the answers for 6 hours in `net._http_response`.
 
+At 08:47 UTC the workflow `check-reminder-night.yml` reads the result of the
+check and fails when it is not fine, which sends a mail. After such a mail, read
+the failed checks (the query above), fix the cause and start the job by hand
+before 20:00 local time. The workflow reads the stored result, so it stays red
+until the next night's check. When the log says the check did not run or did
+not finish, or the project did not answer, the query shows nothing: look in the
+dashboard that the project is up and the `check-reminder-jobs` cron job is
+active. Start the workflow by hand in the repository's Actions tab,
+or with:
+
+```bash
+gh workflow run check-reminder-night.yml
+```
+
 ## Changing the schema
 
 Edit `schemas/`, then let the CLI write the migration. Remote databases only
@@ -151,8 +165,8 @@ migrations with it.
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and
-`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive job
-reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
+`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive and
+`check-reminder-night` jobs read `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
 `production-keepalive`. Nothing is
 stored at repository level. Function secrets are set once per project by hand; `functions/.env.example`
 lists and explains every name:
@@ -253,6 +267,26 @@ address as mailed.
   to `waitlist_release_launch_mail()` (only if the provider shows no mail to it).
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
+
+## The launch date
+
+The privacy notice promises that the waitlist is deleted 12 months after the
+launch. On the day the app is launched, set that date (a date in Europe/Warsaw),
+once on each project, as its `postgres` (`supabase login` first); the same
+command corrects a wrong date:
+
+```bash
+supabase db query --linked --project-ref <ref> \
+  "insert into public.waitlist_launch (launched_on) values ('<YYYY-MM-DD>')
+   on conflict (id) do update set launched_on = excluded.launched_on"
+```
+
+Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
+is set, only unsubscribed rows are purged. From the day 12 months after it, the
+nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
+codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
+had unsubscribed stay as hashes. A deleted row does not come back, so read the
+date before you run the command. A date before 2027 is refused.
 
 ## Self-hosting (Docker Compose on Hetzner)
 
@@ -506,7 +540,7 @@ We promise it within a month, and the data is gone from backups within 30 days
    (`supabase login` first, with an access token for the project):
 
    ```bash
-   supabase db query --project-ref <ref> \
+   supabase db query --linked --project-ref <ref> \
      "select public.delete_account_by_email('<address>', '<YYYY-MM-DD the request arrived>')"
    ```
 
@@ -520,9 +554,9 @@ We promise it within a month, and the data is gone from backups within 30 days
      - records the hash of its id with both dates in `account_deletions`.
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.
-   - Locally, use `--local` in place of `--project-ref <ref>`.
+   - Locally, use `--local` in place of `--linked --project-ref <ref>`.
    - So far the command has only been run with `--local`. The
-     `--project-ref` form goes through the Management API (CLI 2.118). Confirm
+     `--linked` form goes through the Management API (CLI 2.118). Confirm
      it on staging with the privilege check below before the first real
      request.
 4. If the project uses PostHog, delete the person and its events, which the
@@ -548,7 +582,7 @@ Before the first deletion on a project, by e-mail or from the app, check that
 All three hold on the local stack. This should return `true`:
 
 ```bash
-supabase db query --project-ref <ref> \
+supabase db query --linked --project-ref <ref> \
   "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
      and has_table_privilege('auth.audit_log_entries', 'delete')"
 ```

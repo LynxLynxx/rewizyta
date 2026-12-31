@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The caller card. The values are the app's tokens (docs/DESIGN_BRIEF.md). -->
+    <color name="card_background">#FFFFFF</color>
+    <color name="card_border">#1D1C1A</color>
+    <color name="card_text">#1D1C1A</color>
+    <color name="card_text2">#3E3B36</color>
+    <color name="card_muted">#5E5A53</color>
+    <color name="card_line">#DAD5CB</color>
+    <color name="card_overdue_background">#F7D9D3</color>
+    <color name="card_overdue_text">#8E2A1B</color>
+    <color name="card_soon_background">#FBE3CF</color>
+    <color name="card_soon_text">#8A3F0C</color>
+    <color name="card_later_background">#ECE8E0</color>
+    <color name="card_later_text">#3E3B36</color>
+</resources>
