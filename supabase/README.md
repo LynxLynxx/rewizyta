@@ -225,7 +225,8 @@ address as mailed.
 
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail
-  without a proper answer (that address stays marked), or the run had taken 100
+  without a proper answer or did not answer in
+  10 seconds (that address stays marked), or the run had taken 100
   seconds. Read the function log and call again later; it goes on where it
   stopped.
 - Three refused addresses next to each other are the exception: they stop every
@@ -528,7 +529,7 @@ We promise it within a month, and the data is gone from backups within 30 days
    SQL command does not. The key is the one of `POSTHOG_PERSONAL_API_KEY`:
 
    ```bash
-   curl -X POST https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/ \
+   curl -i -X POST https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/ \
      -H 'Authorization: Bearer <POSTHOG_PERSONAL_API_KEY>' \
      -H 'Content-Type: application/json' \
      -d '{"distinct_ids": ["<account id>"], "delete_events": true}'

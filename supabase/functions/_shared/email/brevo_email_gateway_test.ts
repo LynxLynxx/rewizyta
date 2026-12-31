@@ -104,11 +104,23 @@ Deno.test('BrevoEmailGateway sends with a timeout, and a timeout is final, since
     signal = init?.signal;
     return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
   };
-  const error = await assertRejects(
-    () => new BrevoEmailGateway('k', timedOut).send(message),
-    EmailGatewayError,
-    'may have been sent',
-  );
+  const timeout = AbortSignal.timeout;
+  const asked: number[] = [];
+  AbortSignal.timeout = (ms) => {
+    asked.push(ms);
+    return new AbortController().signal;
+  };
+  let error: EmailGatewayError;
+  try {
+    error = await assertRejects(
+      () => new BrevoEmailGateway('k', timedOut).send(message),
+      EmailGatewayError,
+      'may have been sent',
+    );
+  } finally {
+    AbortSignal.timeout = timeout;
+  }
+  assertEquals(asked, [10_000]);
   assertInstanceOf(signal, AbortSignal);
   assertEquals([error.retryable, error.maybeSent], [false, true]);
 });

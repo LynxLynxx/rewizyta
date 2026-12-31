@@ -773,13 +773,13 @@ We keep the mailing list ourselves so no vendor owns it:
    one mail through the same adapter, after logging the row id. A run that is cut
    off leaves marked the address in flight and up to two refused ones it had not
    released yet. No address is claimed once the run has taken 100 seconds
-   (`stopped`); there is no timeout on the provider call itself. It answers
+   (`stopped`). One provider call is given up after 10 seconds. It answers
    `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
    5xx) releases the address and stops the run (`stopped`). Any other provider
    error counts in `failed`: the address stays marked if a later mail in the run
    is sent and is released if none is, and three in a row stop the run and
-   release all three. A mail the provider accepted without a message id may have
-   gone out: it counts in `failed`, stays marked and stops the run. A dropped
+   release all three. A mail the provider accepted without a message id, or did not
+   answer about in time, may have gone out: it counts in `failed`, stays marked and stops the run. A dropped
    connection or a 5xx after the provider accepted a mail cannot be told apart
    from one before, so that address can get the mail twice. Releases happen after the last claim, or a released
    address would be claimed again at once. A database error answers 500, and so
@@ -965,7 +965,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/`
      with `{"distinct_ids": ["<account id>"], "delete_events": true}` and
      nothing else about the account. PostHog removes the person, and the events
-     later in a batch, not at once.
+     later in a batch, not at once. It deletes only events captured before the
+     request.
    - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
      `person:write` only, not the project key that ships in the app. Without it
      and the project id nothing is sent; with one of the two, one log line names
