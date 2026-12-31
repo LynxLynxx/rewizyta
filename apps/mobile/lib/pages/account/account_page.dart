@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/common/handlers/error_handler_state_mixin.dart';
+import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
 import 'package:rewizyta/pages/account/widgets/sign_out_button.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// Konto: what signing out keeps, and the way to do it.
+/// Account screen: what signing out keeps and the way to do it, and the analytics switch.
 class const AccountPage({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -17,7 +20,21 @@ class const AccountPage({super.key}) extends StatelessWidget {
 }
 
 @visibleForTesting
-class const AccountView({super.key}) extends StatelessWidget {
+class const AccountView({super.key}) extends StatefulWidget {
+  @override
+  State<AccountView> createState() => _AccountViewState();
+}
+
+class _AccountViewState()
+    extends State<AccountView>
+    with ErrorHandlerStateMixin<AccountCubit, AccountView> {
+  /// Shows unknown errors too: a failed database write is one, and a switch
+  /// that does not move says nothing by itself.
+  @override
+  void handleError(Object error) {
+    if (error is LocalizedException) handleLocalizedException(error);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -35,6 +52,7 @@ class const AccountView({super.key}) extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+          const AnalyticsSwitch(),
           const SignOutButton(),
         ],
       ),

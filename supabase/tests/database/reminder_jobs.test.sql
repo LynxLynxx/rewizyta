@@ -1,11 +1,12 @@
 -- pgTAP tests for the reminder jobs' schedule (supabase/migrations/
 -- *_schedule_reminder_jobs.sql): call_reminder_job(), check_reminder_jobs() and
--- the cron jobs. Run with `supabase test db`. A request is only a row in
+-- the cron jobs, and reminder_jobs_status() (*_reminder_jobs_status.sql), which
+-- reads the check's stored result. Run with `supabase test db`. A request is only a row in
 -- net.http_request_queue and the rollback removes it, so nothing goes over the
 -- network.
 begin;
 
-select plan(29);
+select plan(52);
 
 -- A local database may hold entries and answers of its own; the rollback
 -- restores them.
@@ -176,6 +177,103 @@ select lives_ok($$select public.check_reminder_jobs()$$, 'a message the gateway 
 delete from vault.secrets where name in ('reminder_jobs_url', 'reminder_jobs_secret');
 delete from net._http_response;
 select lives_ok($$select public.check_reminder_jobs()$$, 'no entry and no answer: the check passes');
+
+-- ---------------------------------------------------------------------------
+-- reminder_jobs_status (S201-S205). The history is emptied, the rollback
+-- restores it. runid is given: postgres has no usage on cron's sequence.
+-- ---------------------------------------------------------------------------
+
+delete from cron.job_run_details;
+
+create function pg_temp.run(
+  p_runid bigint, p_message text, p_status text default 'failed', p_age interval default '1 hour'
+) returns void language sql as $$
+  insert into cron.job_run_details (runid, jobid, status, return_message, start_time)
+  select p_runid, jobid, p_status, p_message, now() - p_age
+  from cron.job where jobname = 'check-reminder-jobs';
+$$;
+
+-- The only run, asked as the workflow asks.
+create function pg_temp.status_of(p_message text, p_status text default 'failed', p_age interval default '1 hour')
+returns text language plpgsql as $$
+declare
+  v_answer text;
+begin
+  delete from cron.job_run_details;
+  perform pg_temp.run(-1, p_message, p_status, p_age);
+  set local role anon;
+  v_answer := public.reminder_jobs_status();
+  reset role;
+  return v_answer;
+end;
+$$;
+
+-- S204
+select is(public.reminder_jobs_status(), 'not set up', 'no entry and no run');
+select is(pg_temp.status_of('ERROR:  send-due-reminders: accounts failed'), 'not set up', 'no entry and a failed run');
+
+select vault.create_secret('http://functions.invalid/functions/v1', 'reminder_jobs_url');
+select is(
+  pg_temp.status_of('ERROR:  reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists'),
+  'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
+  'one entry is set up: the check''s own text about it comes through'
+);
+delete from vault.secrets where name = 'reminder_jobs_url';
+select vault.create_secret('test-secret', 'reminder_jobs_secret');
+select is(
+  pg_temp.status_of('ERROR:  reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists'),
+  'reminder jobs: only one of the Vault entries reminder_jobs_url and reminder_jobs_secret exists',
+  'only the secret is set up too'
+);
+select vault.create_secret('http://functions.invalid/functions/v1', 'reminder_jobs_url');
+
+-- S201
+select is(pg_temp.status_of('1 row', 'succeeded'), 'ok', 'a succeeded run: ok, for anon');
+select pg_temp.run(-2, 'ERROR:  send-due-reminders: accounts failed', p_age => '2 hours');
+select is(public.reminder_jobs_status(), 'ok', 'an older failed run changes nothing');
+
+-- S202
+select is(
+  pg_temp.status_of(E'ERROR:  send-due-reminders: accounts failed\nCONTEXT:  PL/pgSQL function public.check_reminder_jobs() line 53 at RAISE\n'),
+  'send-due-reminders: accounts failed',
+  'the raised text only, without the context'
+);
+select is(
+  pg_temp.status_of(E'ERROR:  send-due-reminders: accounts failed; send-pending-sms: the run stopped early\nCONTEXT:  x\n'),
+  'send-due-reminders: accounts failed; send-pending-sms: the run stopped early',
+  'both reasons'
+);
+select is(
+  pg_temp.status_of(E'ERROR:  send-pending-sms: the run stopped early\r\nCONTEXT:  x'),
+  'send-pending-sms: the run stopped early',
+  'a carriage return ends the text too'
+);
+select is(pg_temp.status_of(m), 'check-reminder-jobs: failed', format('failed with %L: nothing of it is passed on', m))
+from unnest(array[
+  E'ERROR:  permission denied for table x\n',
+  '',
+  null,
+  'ERROR:  invalid input: "ERROR:  send-due-reminders: x"',
+  E'ERROR:  permission denied for table x\nERROR:  send-due-reminders: x',
+  E'ERROR:  permission denied for table x\nsend-pending-sms: x'
+]) m;
+
+-- S203
+delete from cron.job_run_details;
+select is(public.reminder_jobs_status(), 'check-reminder-jobs: did not run', 'no run');
+select is(
+  pg_temp.status_of('1 row', 'succeeded', '24 hours 1 minute'), 'check-reminder-jobs: did not run',
+  'a run of 24 hours and 1 minute ago does not count'
+);
+select is(pg_temp.status_of(null, 'running'), 'check-reminder-jobs: not finished', 'a running run');
+
+-- S205
+select is(has_function_privilege(r, 'public.reminder_jobs_status()', 'execute'), r = 'anon', format('%s and reminder_jobs_status()', r))
+from unnest(array['anon', 'authenticated', 'service_role']) r;
+set local role anon;
+select throws_ok($$select public.check_reminder_jobs()$$, '42501', null, 'anon still may not run the check');
+select throws_ok($$select * from cron.job_run_details$$, '42501', null, 'nor read the history');
+reset role;
 
 select * from finish();
 rollback;

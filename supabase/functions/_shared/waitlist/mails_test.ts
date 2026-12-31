@@ -70,3 +70,17 @@ Deno.test('the launch mail escapes the code in the HTML body', () => {
   assertStringIncludes(mail.html, '&lt;b&gt;&amp;&quot;');
   assert(!mail.html.includes('<b>&"'));
 });
+
+Deno.test('S271: only the launch mail says how long the code works', () => {
+  const sentence = 'Kod działa przez 12 miesięcy od startu aplikacji.';
+  const launch = launchMail('REWI-7K3M-9QZT', links);
+  const confirmation = confirmationMail('REWI-7K3M-9QZT', links);
+  const code = codeMail('REWI-7K3M-9QZT', { ...links, confirmPage: undefined });
+
+  for (const body of [launch.text, launch.html]) {
+    assertStringIncludes(body, sentence);
+  }
+  for (const body of [confirmation.text, confirmation.html, code.text, code.html]) {
+    assert(!body.includes(sentence));
+  }
+});

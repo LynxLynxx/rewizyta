@@ -1,0 +1,46 @@
+# Mails the owner when a night of automatic reminders went wrong, early enough to
+# run the jobs by hand the same day (supabase/README.md, "Reminder jobs").
+# tool/check_reminder_night.sh asks each project for the stored result of its
+# check-reminder-jobs run; a red run is what sends the mail.
+#
+# Why 08:47 UTC: after the database's check at 08:30, and off the busy full
+# hour. A late start does no harm, because the result is stored.
+#
+# Who gets the mail: the user who created this workflow, then whoever last
+# changed its cron line or switched it on again. That user needs mail for failed
+# runs switched on in the GitHub notification settings (Actions).
+#
+# GitHub switches off schedules in a public repository after 60 days without
+# activity; switch the workflow on again in the Actions tab.
+#
+# Secrets, per GitHub environment: SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, on
+# "staging" and "production-keepalive" (see supabase-keepalive.yml; "production"
+# needs a reviewer, which a scheduled run cannot wait for).
+name: Check the reminder night
+
+on:
+  schedule:
+    - cron: "47 8 * * *" # every day, 08:47 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [staging, production-keepalive]
+    environment: ${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the result of the check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: bash tool/check_reminder_night.sh
