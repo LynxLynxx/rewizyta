@@ -551,4 +551,172 @@ void main() {
       }
     }
   });
+
+  group('reauthenticate', () {
+    setUp(() {
+      when(() => api.currentSession).thenReturn(user);
+      when(() => api.email).thenReturn(email);
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {});
+    });
+
+    test('signs the current account in again and changes no password', () async {
+      await service.reauthenticate(password);
+
+      verify(() => api.signIn(email: email, password: password)).called(1);
+      verifyNever(() => api.updatePassword(any()));
+      verifyNever(() => api.resendSignUpCode(any()));
+    });
+
+    test('without a session it makes no call', () async {
+      when(() => api.currentSession).thenReturn(null);
+
+      await expectLater(service.reauthenticate(password), failsWith(AuthFailure.unknown));
+
+      verifyNever(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      );
+    });
+
+    test("another account's session afterwards is a failure", () async {
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {
+        when(() => api.currentSession).thenReturn(const UserSession(userId: 'user-2'));
+      });
+
+      await expectLater(service.reauthenticate(password), failsWith(AuthFailure.unknown));
+    });
+  });
+
+  group('holdSession', () {
+    setUp(() {
+      when(() => api.currentSession).thenReturn(user);
+      when(() => api.email).thenReturn(email);
+      when(api.signOut).thenAnswer((_) async {});
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {});
+    });
+
+    test('starts the action at once and returns its value', () async {
+      var started = false;
+
+      final result = service.holdSession(() async {
+        started = true;
+        return 7;
+      });
+
+      expect(started, isTrue);
+      expect(await result, 7);
+    });
+
+    for (final fails in [false, true]) {
+      test('signOut and signIn wait while held, also when the action '
+          '${fails ? 'throws' : 'succeeds'}', () async {
+        final release = Completer<void>();
+        final held = service.holdSession(() async {
+          await release.future;
+          if (fails) throw StateError('boom');
+        });
+        final outcome = expectLater(held, fails ? throwsStateError : completes);
+        final signedOut = service.signOut();
+        final signedIn = service.signIn(email: email, password: password);
+        final reauthenticated = service.reauthenticate(password);
+        await pumpEventQueue();
+        verifyNever(api.signOut);
+        verifyNever(
+          () => api.signIn(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        );
+
+        release.complete();
+        await outcome;
+        await Future.wait([signedOut, signedIn, reauthenticated]);
+
+        verify(api.signOut).called(1);
+        verify(() => api.signIn(email: email, password: password)).called(2);
+      });
+    }
+
+    test('confirmSignUp and resetPassword wait too', () async {
+      when(
+        () => api.confirmSignUp(
+          email: any(named: 'email'),
+          code: any(named: 'code'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => api.resetPassword(
+          email: any(named: 'email'),
+          code: any(named: 'code'),
+          newPassword: any(named: 'newPassword'),
+        ),
+      ).thenAnswer((_) async {});
+      final release = Completer<void>();
+      final held = service.holdSession(() => release.future);
+      final confirmed = service.confirmSignUp(email: email, code: '123456');
+      final reset = service.resetPassword(email: email, code: '123456', newPassword: password);
+      await pumpEventQueue();
+      verifyNever(
+        () => api.confirmSignUp(
+          email: any(named: 'email'),
+          code: any(named: 'code'),
+        ),
+      );
+      verifyNever(
+        () => api.resetPassword(
+          email: any(named: 'email'),
+          code: any(named: 'code'),
+          newPassword: any(named: 'newPassword'),
+        ),
+      );
+
+      release.complete();
+      await Future.wait([held, confirmed, reset]);
+
+      verify(() => api.confirmSignUp(email: email, code: '123456')).called(1);
+      verify(
+        () => api.resetPassword(email: email, code: '123456', newPassword: password),
+      ).called(1);
+    });
+
+    test('a second hold runs after the first and keeps others waiting', () async {
+      final first = Completer<void>();
+      final second = Completer<void>();
+      var secondStarted = false;
+      final one = service.holdSession(() => first.future);
+      final two = service.holdSession(() {
+        secondStarted = true;
+        return second.future;
+      });
+      final signedOut = service.signOut();
+      await pumpEventQueue();
+      expect(secondStarted, isFalse);
+
+      first.complete();
+      await pumpEventQueue();
+      expect(secondStarted, isTrue);
+      verifyNever(api.signOut);
+
+      second.complete();
+      await Future.wait([one, two, signedOut]);
+      verify(api.signOut).called(1);
+    });
+  });
 }

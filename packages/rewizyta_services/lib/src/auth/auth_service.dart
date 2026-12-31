@@ -45,6 +45,18 @@ abstract interface class AuthService() {
   /// Without a session it throws [AuthFailure.unknown].
   Future<void> changePassword({required String currentPassword, required String newPassword});
 
+  /// Signs the current account in again with [password], mailing no code; the
+  /// session does not change. Without a session, and when it is signed out or
+  /// becomes another account's while this waits, it throws [AuthFailure.unknown].
+  Future<void> reauthenticate(String password);
+
+  /// Runs [action] while no one else signs in or out: [signIn], [confirmSignUp],
+  /// [resetPassword], [reauthenticate] (so [changePassword] too) and [signOut]
+  /// wait for it. Throws what [action] throws, to this caller only. [action]
+  /// starts at once unless another hold runs, and must not call any of those:
+  /// that deadlocks.
+  Future<T> holdSession<T>(Future<T> Function() action);
+
   /// Signs out on this phone, offline too; the gate returns to Logowanie.
   /// Leaves the local data as it is. Never throws.
   Future<void> signOut();
