@@ -19,4 +19,12 @@ void main() {
     expect(SmsLength.of('${'a' * 133}ż'), const SmsLength(characters: 134, segments: 2));
     expect(SmsLength.of('${'a' * 134}ż'), const SmsLength(characters: 135, segments: 3));
   });
+
+  test('S231: too long past three SMS, from 460 plain or 202 Polish characters', () {
+    expect(SmsLength.of('a' * 459).segments, 3);
+    expect(SmsLength.of('a' * 459).isTooLong, isFalse);
+    expect(SmsLength.of('a' * 460).isTooLong, isTrue);
+    expect(SmsLength.of('${'a' * 200}ż').isTooLong, isFalse);
+    expect(SmsLength.of('${'a' * 201}ż').isTooLong, isTrue);
+  });
 }

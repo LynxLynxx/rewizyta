@@ -498,6 +498,7 @@ void main() {
         await DevicesRepositoryImpl(db).upsert(device());
         final syncState = SyncStateRepositoryImpl(db);
         await syncState.write(SyncStateKey.userId, 'u1');
+        await syncState.write(SyncStateKey.deletionSentFor, 'u1');
         await syncState.write(SyncStateKey.deviceId, 'd1');
         final settings = AppSettingsRepositoryImpl(db);
         for (final key in AppSettingKey.values) {
@@ -517,6 +518,7 @@ void main() {
           expect(await count(table), 0, reason: table);
         }
         expect(await syncState.read(SyncStateKey.userId), isNull);
+        expect(await syncState.read(SyncStateKey.deletionSentFor), isNull);
         // The devices row id is v5 of it in the user's id: per account anyway.
         expect(await syncState.read(SyncStateKey.deviceId), 'd1');
         expect(await count('sync_state'), 1);

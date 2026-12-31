@@ -140,6 +140,112 @@ void main() {
     });
   });
 
+  group('SMS status', () {
+    final items = [equipment('e1', 's1', DateTime.utc(2026, 10, 30))];
+
+    Reminder reminder({
+      String clientId = 'c1',
+      ReminderKind kind = ReminderKind.due,
+      ReminderStatus status = ReminderStatus.sent,
+      DateTime? dueOn,
+      int sentOn = 1,
+    }) => Reminder(
+      id: '$clientId$kind$status$sentOn',
+      clientId: clientId,
+      kind: kind,
+      status: status,
+      dueOn: dueOn ?? DateTime.utc(2026, 10, 30),
+      sendAt: DateTime.utc(2026, 10, sentOn),
+      phone: '+48601234567',
+      body: 'Test',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    SmsStatus? statusOf(List<Reminder> reminders, {DateTime? bookingAt}) =>
+        DueListItemViewModel.fromDomain(
+          client,
+          equipment: items,
+          serviceTypes: [chimney],
+          today: today,
+          bookingAt: bookingAt,
+          reminders: reminders,
+        )!.smsStatus;
+
+    test('S167: maps every reminder status', () {
+      expect(ReminderStatus.values.map(SmsStatus.fromDomain), [
+        SmsStatus.waiting,
+        SmsStatus.sent,
+        SmsStatus.delivered,
+        SmsStatus.failed,
+        null,
+      ]);
+    });
+
+    test('S167: ignores another kind, a cancelled one, an old date and another client', () {
+      expect(
+        statusOf([
+          reminder(kind: ReminderKind.manual),
+          reminder(kind: ReminderKind.appointment),
+          reminder(status: ReminderStatus.cancelled),
+          reminder(dueOn: DateTime.utc(2025, 10, 30)),
+          reminder(clientId: 'c2'),
+        ]),
+        isNull,
+      );
+    });
+
+    test('S167: of two offsets the later one wins, in any order', () {
+      final early = reminder(status: ReminderStatus.delivered);
+      final late = reminder(status: ReminderStatus.pending, sentOn: 20);
+
+      expect(statusOf([early, late]), SmsStatus.waiting);
+      expect(statusOf([late, early]), SmsStatus.waiting);
+    });
+
+    test('S167: a later cancelled one does not hide the one sent before it', () {
+      final sent = reminder();
+      final cancelled = reminder(status: ReminderStatus.cancelled, sentOn: 20);
+
+      expect(statusOf([sent, cancelled]), SmsStatus.sent);
+    });
+
+    test('S167: a local date matches the UTC date of the same day', () {
+      expect(statusOf([reminder(dueOn: DateTime(2026, 10, 30))]), SmsStatus.sent);
+    });
+
+    test('S168: a booking hides it', () {
+      expect(statusOf([reminder()], bookingAt: DateTime.utc(2026, 11, 5, 8)), isNull);
+    });
+
+    test('S169: an overdue client keeps the status of the reminder for that date', () {
+      final vm = DueListItemViewModel.listFrom(
+        [client],
+        equipment: items,
+        serviceTypes: [chimney],
+        bookings: const {},
+        today: today,
+        reminders: [reminder(status: ReminderStatus.failed)],
+      ).single;
+
+      expect(vm.status.kind, DueStatusKind.overdue);
+      expect(vm.smsStatus, SmsStatus.failed);
+    });
+
+    test('S174: without reminders, as on Dziś, the rows are as before', () {
+      final rows = DueListItemViewModel.listFrom(
+        [client],
+        equipment: items,
+        serviceTypes: [chimney],
+        bookings: const {},
+        today: today,
+      );
+
+      expect(rows, [build(items)]);
+      expect(rows.single.smsStatus, isNull);
+    });
+  });
+
   test('the subtitle drops what is unknown', () {
     const bare = DueListItemViewModel(
       id: 'c1',

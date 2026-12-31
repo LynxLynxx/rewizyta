@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import 'helpers/pump_app.dart';
@@ -39,6 +40,37 @@ void main() {
     expect(find.text('Pusto'), findsOneWidget);
     expect(find.byType(Text), findsOneWidget);
   });
+
+  for (final isTooLong in [false, true]) {
+    testWidgets('S232: SmsPreviewCard shows the text and count, too long: $isTooLong', (
+      tester,
+    ) async {
+      await tester.pumpApp(
+        Scaffold(
+          body: SmsPreviewCard(
+            preview: SmsPreviewViewModel(
+              text: 'Hello',
+              characters: 460,
+              segments: 4,
+              isTooLong: isTooLong,
+            ),
+          ),
+        ),
+      );
+      final l10n = tester.element(find.byType(SmsPreviewCard)).l10n;
+      final warning = find.text(l10n.smsTooLong(3));
+
+      expect(find.text('Hello'), findsOneWidget);
+      expect(find.text(l10n.settingsSmsCount(460, 4)), findsOneWidget);
+      expect(warning, isTooLong ? findsOneWidget : findsNothing);
+      if (isTooLong) {
+        expect(
+          tester.widget<Text>(warning).style?.color,
+          AppTheme.light().extension<AppColors>()!.overdueForeground,
+        );
+      }
+    });
+  }
 
   testWidgets('LabelValueRow puts the value in the mono font', (tester) async {
     await tester.pumpApp(
