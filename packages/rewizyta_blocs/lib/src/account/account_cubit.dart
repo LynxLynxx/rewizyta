@@ -10,9 +10,10 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
-/// Account screen: signs out, knows whether changes are still unsent, so the screen can
-/// warn first, changes the answer about analytics, and exports the account's
-/// data. The client card provides it too, to export one client. Not `final`: widget tests mock cubits.
+/// Account screen: signs out, knows whether changes are still unsent, so the
+/// screen can warn first, changes the answer about analytics, and exports the
+/// account's data. The client card provides it too, to export one client. Not
+/// `final`: widget tests mock cubits.
 class AccountCubit(
   final AuthService _authService,
   final SyncService _syncService,
@@ -56,10 +57,11 @@ class AccountCubit(
     }
   }
 
-  /// Fetches the account's ZIP, or the one with [clientId]'s data only, and hands it to [share]; running until that
-  /// returns, and a call made meanwhile is dropped. The ZIP never enters the
-  /// state, and a closed cubit hands it to nobody. Unsent changes end in
-  /// [AccountExportHasUnsent] instead, unless [ignoreUnsent].
+  /// Fetches the account's ZIP, or the one with [clientId]'s data only, and
+  /// hands it to [share]; running until that returns, and a call made meanwhile
+  /// is dropped. The ZIP never enters the state, and a closed cubit hands it to
+  /// nobody. Unsent changes end in [AccountExportHasUnsent] instead, unless
+  /// [ignoreUnsent].
   Future<void> exportData({
     required Future<void> Function(Uint8List zip) share,
     String? clientId,

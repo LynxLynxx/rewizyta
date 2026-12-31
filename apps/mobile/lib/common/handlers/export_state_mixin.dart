@@ -100,6 +100,9 @@ mixin ExportStateMixin<T extends StatefulWidget> on State<T> {
     if (state != null && state != AppLifecycleState.resumed) {
       await (_resumed = Completer<void>()).future;
     }
+    // shareExport clears the folder first, which would take the ZIP that
+    // another screen's export has just shared.
+    if (_isExportDropped) return;
     await shareExport(zip, isDropped: () => _isExportDropped);
   }
 

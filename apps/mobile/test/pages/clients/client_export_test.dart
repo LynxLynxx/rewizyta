@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/common/export_button.dart';
+import 'package:rewizyta/pages/account/account_page.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -234,4 +235,38 @@ void main() {
       expect(Directory('${temporary.path}/export').existsSync(), isFalse);
     });
   }
+
+  testWidgets('a dropped account export leaves the client ZIP shared after it', (tester) async {
+    final whole = Completer<Uint8List>();
+    when(service.fetchExport).thenAnswer((_) => whole.future);
+    when(fetch).thenAnswer((_) async => Uint8List(1));
+    final sync = MockSyncService();
+    when(() => sync.status).thenReturn(const SyncStatus());
+    final consent = MockAnalyticsConsentService();
+    when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
+    final accountScreen = AccountCubit(MockAuthService(), sync, consent, service);
+    addTearDown(accountScreen.close);
+
+    await tester.pumpApp(
+      BlocProvider<AccountCubit>.value(value: accountScreen, child: const AccountView()),
+    );
+    await tapExport(tester);
+    unawaited(
+      Navigator.of(tester.element(find.byType(AccountView))).push(
+        MaterialPageRoute<void>(builder: (context) => subject()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tapExport(tester);
+    await settleIo(tester, () => share.shared.isNotEmpty && !account.state.isExporting);
+    final shared = File(share.shared.single.files!.single.path);
+
+    whole.complete(Uint8List(1));
+    await settleIo(tester, () => !accountScreen.state.isExporting);
+
+    expect(accountScreen.state.isExporting, isFalse);
+    expect(share.shared, hasLength(1));
+    expect(shared.existsSync(), isTrue);
+  });
 }
