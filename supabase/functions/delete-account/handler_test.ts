@@ -375,3 +375,17 @@ Deno.test('without PostHog set up the account is deleted and nothing is started'
   assertEquals(work, []);
   assertEquals(logs, []);
 });
+
+Deno.test('a runtime that refuses all background work is still a 200 with a line for each side', async () => {
+  const { erase } = fakeEraser();
+  const { handler, logs } = setUp({
+    deletion: deleted,
+    erase,
+    background: () => {
+      throw new Error('refused');
+    },
+  });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  assertEquals(logs, [notSent, notErased]);
+});

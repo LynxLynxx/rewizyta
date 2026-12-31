@@ -66,6 +66,9 @@ Deno.test('every other answer throws, without the key or the answer in the messa
     answer(401, text),
     answer(429, text),
     answer(503, text),
+    // Dropping the unread body fails with the stream's own error.
+    () =>
+      Promise.resolve(new Response(new ReadableStream({ start: (c) => c.error(new Error(text)) }), { status: 503 })),
     () => Promise.reject(new TypeError(text)),
     () => Promise.reject(new DOMException(text, 'TimeoutError')),
     answer(202, JSON.stringify({ deletion_errors: [{ person: text }] })),

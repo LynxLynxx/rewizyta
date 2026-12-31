@@ -38,7 +38,7 @@ export function createAnalyticsEraser(
       throw new Error('posthog: request failed');
     }
     if (response.status !== 202) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => {});
       throw new Error('posthog: deletion not accepted');
     }
     const body = await response.json().catch(() => null);
