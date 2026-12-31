@@ -204,6 +204,9 @@ object CallerCard {
         val below = wide && shown.phase != Phase.STRIP
         val share = preferences.getFloat(place, if (below) 1f else CardPlace.DEFAULT_SHARE)
         params.y = CardPlace.top(share, usableHeight, view.measuredHeight)
+        // Building the card takes long enough for the caller to hang up: look once more.
+        val mode = context.getSystemService(AudioManager::class.java).mode
+        if (shown.watch.mayBeOver(mode)) return post(shown, POLL_MILLIS) { render(shown) }
         windows.addView(view, params)
         shown.view = view
     }
