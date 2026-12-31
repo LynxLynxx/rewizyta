@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/common/needs_internet.dart';
 import 'package:rewizyta/common/pop_if_current.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -13,9 +14,12 @@ class const DeleteAccountExportHint({super.key}) extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.accountDeleteExportHint),
-        TextButton(
+        NeedsInternet(
           onPressed: isEditing ? () => context.popIfCurrent(true) : null,
-          child: Text(l10n.accountExport),
+          builder: (onPressed) => Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(onPressed: onPressed, child: Text(l10n.accountExport)),
+          ),
         ),
       ],
     );

@@ -49,11 +49,16 @@ class const DeleteAccountSubmitButton({super.key}) extends StatelessWidget {
         ..clearSnackBars()
         ..removeCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(toast.l10n.accountDeleted)));
-    } else if (error != null && !(route?.isCurrent ?? false)) {
+    } else if (error != null &&
+        // A sheet being dragged down is still current, but its animation is not completed.
+        !((route?.isCurrent ?? false) && (route?.animation?.isCompleted ?? false))) {
       final text = DeleteAccountState.isRefusedPassword(error)
           ? toast.l10n.accountPasswordWrong
           : error.message(toast);
-      messenger.showSnackBar(SnackBar(content: Text(text)));
+      // Stays until closed: a sheet opened again since covers it.
+      messenger.showSnackBar(
+        SnackBar(content: Text(text), persist: true, showCloseIcon: true),
+      );
     }
   }
 }

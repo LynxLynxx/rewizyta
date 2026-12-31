@@ -138,19 +138,23 @@ void main() {
     expect(submitAction(tester), isNull);
   });
 
-  testWidgets('S327: offline submit is off and says why; online it works again', (tester) async {
+  testWidgets('S327: offline submit and export are off and say why; online they work again', (
+    tester,
+  ) async {
     final connection = connectionCubit(const AppConnectionState(isOffline: true));
     final states = emitStates(connection, const AppConnectionState(isOffline: true));
 
     await open(tester, connection: connection);
 
     expect(submitAction(tester), isNull);
-    expect(find.text('Wymaga internetu.'), findsOneWidget);
+    expect(textButton(tester, 'Eksportuj dane').onPressed, isNull);
+    expect(find.text('Wymaga internetu.'), findsNWidgets(2));
 
     states.add(const AppConnectionState());
     await tester.pumpAndSettle();
 
     expect(find.text('Wymaga internetu.'), findsNothing);
+    expect(textButton(tester, 'Eksportuj dane').onPressed, isNotNull);
     await tester.tap(find.text(submit));
     verify(cubit.submit).called(1);
   });
@@ -324,6 +328,49 @@ void main() {
       expect(snackBar(message), findsOneWidget);
     });
   }
+
+  testWidgets('S329: a failure after a swipe and a reopening stays until it can be read', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+    final first = outcome;
+    await swipe(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    first.complete(unconfirmed);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anuluj'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeleteAccountSheetView), findsNothing);
+    expect(snackBar(await unconfirmedMessage(tester)), findsOneWidget);
+  });
+
+  testWidgets('S329: a failure while the sheet is dragged down is a toast once it closes', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.text(submit));
+
+    final drag = await tester.startGesture(tester.getCenter(find.text(question)));
+    await drag.moveBy(const Offset(0, 50));
+    await drag.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(find.byType(DeleteAccountSheetView), findsOneWidget);
+    outcome.complete(unconfirmed);
+    await tester.pump();
+    await drag.moveBy(const Offset(0, 500));
+    await drag.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DeleteAccountSheetView), findsNothing);
+    expect(snackBar(await unconfirmedMessage(tester)), findsOneWidget);
+  });
 
   testWidgets('S329: a wrong password after a swipe is a toast', (tester) async {
     await open(tester);
