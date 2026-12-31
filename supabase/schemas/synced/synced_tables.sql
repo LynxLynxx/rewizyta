@@ -50,7 +50,8 @@ create table public.profiles (
   travel_speed_kmh integer not null default 40 check (travel_speed_kmh > 0),
   route_mode text not null default 'nearest_neighbour'
     check (route_mode in ('nearest_neighbour', 'manual')),
-  -- Reminders are sent while paid_until >= today. Server-written.
+  -- The last day whose reminders are sent (claim_due_sms). Starts 30 days
+  -- after sign-up. Server-written.
   paid_until date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

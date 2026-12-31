@@ -9,8 +9,15 @@ const env = (name: string) => Deno.env.get(name);
 const secret = env('REMINDER_JOBS_SECRET')?.trim();
 if (!secret) throw new Error('send-pending-sms: missing REMINDER_JOBS_SECRET');
 
+// No default: a hosted project must not send without a limit by accident.
+const billing = env('BILLING_ENABLED');
+if (billing !== 'true' && billing !== 'false') {
+  throw new Error('send-pending-sms: BILLING_ENABLED must be true or false');
+}
+
 Deno.serve(createSendPendingSmsHandler({
   store: new SupabaseReminderStore(createAdminClient(env)),
   gateway: createSmsGateway(env),
   secret,
+  billing: billing === 'true',
 }));

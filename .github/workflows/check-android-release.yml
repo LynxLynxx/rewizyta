@@ -1,5 +1,6 @@
 # Builds the Android App Bundle on pull requests that touch the release signing,
-# with a throwaway key, no backend and no secrets. Releasing is not done here:
+# with a throwaway key, no backend and no secrets, and checks the list of native
+# library licences. Releasing is not done here:
 # see docs/TRD.md, "Environments and deployment".
 name: Android release build
 
@@ -9,6 +10,8 @@ on:
       - .github/workflows/check-android-release.yml
       - apps/mobile/android/**
       - apps/mobile/pubspec.yaml
+      - apps/mobile/licenses/**
+      - pubspec.lock # a new plugin version can bring new libraries
 
 permissions:
   contents: read
@@ -91,6 +94,17 @@ jobs:
           echo "Bundle SHA256: $actual"
           if [ -z "$expected" ] || [ -z "$actual" ] || [ "$expected" != "$actual" ]; then
             echo "::error::The bundle is not signed with the given key"; exit 1
+          fi
+
+      # Limit: posthog_flutter accepts a range of versions of the PostHog Android SDK, so a
+      # new library can appear without a change in the repo. The next run here finds it.
+      - name: Check the licences of the native libraries
+        working-directory: apps/mobile/android
+        run: |
+          ./gradlew -q :app:androidLicenses
+          if ! git diff --exit-code -- ../licenses/android.txt; then
+            echo "::error::apps/mobile/licenses/android.txt is out of date. Update it with: (cd apps/mobile && flutter build apk --config-only && cd android && ./gradlew -q :app:androidLicenses), then commit it."
+            exit 1
           fi
 
       - name: Delete the key

@@ -25,6 +25,7 @@
   - [`purchases` – store receipts](#purchases--store-receipts)
   - [`waitlist_signups` – the mailing list and the promo codes](#waitlist_signups--the-mailing-list-and-the-promo-codes)
   - [`promo_redemptions` – one code per account](#promo_redemptions--one-code-per-account)
+  - [`waitlist_launch` – the launch date](#waitlist_launch--the-launch-date)
   - [`waitlist_opt_outs` – purged opt-outs](#waitlist_opt_outs--purged-opt-outs)
   - [`rate_limits` – counters for public endpoints](#rate_limits--counters-for-public-endpoints)
 - [Row Level Security](#row-level-security)
@@ -111,7 +112,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_opt_outs, rate_limits, account_deletions
+ remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_launch, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -136,7 +137,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `sms_template` | `text` not null | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
 | `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
 | `reminders_enabled` | `boolean` not null default true | Automatic reminders. When false, the daily job creates no due reminders for this account. |
-| `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
+| `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass or the trial is active). Only the server changes it. |
 | `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
 | `home_lat`, `home_lng` | `double precision` **enc** | Where the day starts and ends; null = first stop. Usually the technician's home, so encrypted as text like `clients.lat/lng`. |
 | `work_start`, `work_end` | `time` | Default `08:00`–`16:00`. |
@@ -144,7 +145,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `slot_minutes` | `integer` | Default 60, `> 0`. Length of one visit slot. |
 | `travel_speed_kmh` | `integer` | Default 40, `> 0`. Turns straight-line distance into a travel estimate. |
 | `route_mode` | `text` not null | `nearest_neighbour` (default), `manual`. |
-| `paid_until` | `date` | Reminders are sent while `paid_until >= today`. `redeem-promo` moves it to the later of its value and today + 90 days, today being the date in `Europe/Warsaw`; `verify-purchase` (passes, not built yet) will extend it too. Only the server changes it. |
+| `paid_until` | `date` | The last day whose reminders are sent (`claim_due_sms`, with billing on). Starts at sign-up: today in `Europe/Warsaw` + 30. `redeem-promo` moves it to the later of its value and today + 90 days, today being the date in `Europe/Warsaw`; `verify-purchase` (passes, not built yet) will extend it too. Only the server changes it. |
 | `portal_enabled` | `boolean` default true | Whether the client portal may show this technician's cards at all (see `client_links`). The switch in Settings. Not built: comes with the portal's migration. |
 | `created_at, updated_at, deleted_at` | | |
 
@@ -391,10 +392,15 @@ queue.
 
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
-and the sending job through `settle_due_sms()`, `claim_due_sms()`,
+and the sending job through `settle_due_sms()`, `claim_due_sms(p_billing boolean default true)`,
 `finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
 the delivery webhook through `record_sms_delivery(id, provider_message_id,
 error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+A claim sets `failed` with `error` `unreadable` and, when `p_billing` is true
+(or omitted), `unsupported_number` (not `+48` and nine digits) or `too_long`
+(more than three SMS). The index `reminders (user_id, sent_at) where sent_at is
+not null` serves its count of the month's messages.
 
 After a delivery report, `delivered` means the SMS reached the phone; it
 replaces every other status and clears `error`. `failed` means it did not, and
@@ -598,6 +604,18 @@ e-mail, code or address. RLS enabled and forced with no policy, and every grant
 to `anon` and `authenticated` revoked. Not synced, so it is not in the account
 export.
 
+### `waitlist_launch` – the launch date
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `boolean` PK default `true`, `check (id)` | Keeps it to one row. |
+| `launched_on` | `date` not null | The day the app was launched, in Europe/Warsaw. A check refuses a date before 2027-01-01, because a mistyped year would delete the whole list the next night. |
+
+No row means not launched yet; no migration inserts one. The owner sets it by
+hand on each project (`supabase/README.md`, "The launch date"). RLS enabled and
+forced with no policy, every grant to `anon` and `authenticated` revoked, and
+`service_role` may only read it.
+
 ### `waitlist_opt_outs` – purged opt-outs
 
 | Column | Type | Notes |
@@ -606,10 +624,15 @@ export.
 | `created_at` | `timestamptz` default `now()` | When the row was purged. |
 
 `waitlist_purge()` runs daily at 02:30 UTC (`pg_cron` job `waitlist-purge`): it
-deletes every `waitlist_signups` row unsubscribed 30 or more days ago, writes
-its hash here, and deletes `rate_limits` windows older than a day. Executable by
-nobody but the job's owner. Both tables are service role only, like
-`waitlist_signups`.
+deletes every `waitlist_signups` row unsubscribed 30 or more days ago and, from
+the day `waitlist_launch.launched_on` plus 12 months (that day included, today
+being the date in Europe/Warsaw), every row. It writes the hash of each deleted
+unsubscribed address here and nothing for the others, and deletes `rate_limits`
+windows older than a day. It never deletes from this table or from
+`promo_redemptions`. A promo code not used by the 12-month deletion is gone with
+its row, and `redeem_promo()` answers `unknown_code`. Executable by nobody but
+the job's owner. `waitlist_opt_outs` and `waitlist_opt_out_key` are service role
+only, like `waitlist_signups`.
 
 ### `rate_limits` – counters for public endpoints
 
@@ -655,17 +678,18 @@ soft and the physical ones (purge, account deletion) run as the server.
 full set, which hosted projects stopped doing by default for new tables on
 2026-10-30.
 
-`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions` and `rate_limits` get RLS with no policy.
+`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions`, `waitlist_launch` and `rate_limits` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
 only through the `portal_*` functions described under `client_links`.
-`public.keepalive()` is the one function granted to `anon`; it stamps the
+`anon` may run two functions, `public.keepalive()` and
+`reminder_jobs_status()` (see "Reminder jobs"). `keepalive()` stamps the
 `keepalive` row (security definer, its only write) and returns `'ok'`. It
 exists only so the scheduled workflow can keep a free-tier project awake.
 The API roles never get `bypassrls`, table ownership or superuser.
 `tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
 RLS or has a policy that is `true`, if `anon` or `authenticated` may execute
 a function in `public` (triggers aside) that is not on its allowlist (by role
-and signature: `keepalive()` for both; `sync_push`, `sync_pull`,
+and signature: `keepalive()` for both; `reminder_jobs_status` for `anon`; `sync_push`, `sync_pull`,
 `sync_decrypt`, `sync_watermark`, `pii_encrypt` and `pii_decrypt` for
 `authenticated`), or if a `security definer` function in `public` does not set
 `search_path`. A new function callable through the Data API goes on the list
@@ -751,6 +775,11 @@ account in one transaction. It is `security definer`, because Vault, the hard
 delete and the `auth` schema need the owner, and only `service_role` may
 execute it. The `delete-account` edge function calls it.
 
+It returns the account's address when this call deleted the account, otherwise
+null: a repeat, an unknown id, an account without an address. The address comes
+from the `delete` of step 3 itself (`returning`), so of two calls at the same
+time only one gets it.
+
 1. It sets every `pending` reminder of the user to `cancelled`.
 2. It deletes the Vault secret `pii_key:<user id>`, so no ciphertext of the
    user's left in the live database can be decrypted. A backup taken before
@@ -788,6 +817,13 @@ function named by the job; `check-reminder-jobs` (`30 8 * * *`) runs
 `check_reminder_jobs()`; `cron-history-purge` (`40 3 * * *`) deletes
 `cron.job_run_details` rows that ended more than 30 days ago. No API role may run
 either function (`docs/TRD.md`, "SMS on the server").
+
+`reminder_jobs_status()` (`stable`, `security definer`) returns the newest
+`check-reminder-jobs` run of the last 24 hours as fixed text: `ok`, `not set up`
+(neither Vault entry), the text `check_reminder_jobs()` raised, or that the job
+did not run, failed or has not finished. `anon` may run it, so that
+`check-reminder-night.yml` needs no secret of its own; `authenticated` and the
+service role may not.
 
 ## Personal data, encryption and retention
 
@@ -838,8 +874,9 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 - `waitlist_signups` rows are deleted 12 months after launch or 30 days after
   unsubscribing, whichever comes first; the unsubscribed e-mail is kept as a
   keyed hash only (`waitlist_opt_outs`), to honour the opt-out. `/prywatnosc/`
-  and `/wypisz/` state this to the reader. The 30-day rule is the daily
-  `waitlist_purge()`; the 12-month rule is not built yet (it needs the launch date).
+  and `/wypisz/` state this to the reader. Both rules are the daily
+  `waitlist_purge()`; the 12-month one starts once the owner sets the date in
+  `waitlist_launch`.
 - `rate_limits` rows (keyed hashes of IP addresses, and for `redeem_promo()` the
   account's id) live for one day; every call to `rate_limit_hit` and the daily
   `waitlist_purge()` delete the older ones.

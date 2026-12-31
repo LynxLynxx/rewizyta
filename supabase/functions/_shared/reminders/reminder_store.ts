@@ -43,8 +43,8 @@ export interface ClaimedSms {
 export interface SmsQueueStore {
   /** Cancels what no longer applies and fails what is too late. */
   settleDueSms(): Promise<void>;
-  /** Marks one reminder sent and returns it; null when none is left. */
-  claimDueSms(): Promise<ClaimedSms | null>;
+  /** Marks one reminder sent and returns it; null when none may go out. [billing] applies the paid period and the monthly limit. */
+  claimDueSms(billing: boolean): Promise<ClaimedSms | null>;
   /** Stores the gateway's id, or, with [error], marks the reminder failed. */
   finishDueSms(id: string, providerMessageId: string | null, error: string | null): Promise<void>;
   /** Back to pending. */

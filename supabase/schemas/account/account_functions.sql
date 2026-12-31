@@ -20,12 +20,15 @@
 -- Security definer: Vault, the hard delete and the auth schema need the owner.
 -- Only the service role may call it (account_security.sql); it trusts
 -- p_user_id, which the edge function takes from the caller's verified token.
+--
+-- Returns the account's address when this call deleted the account, otherwise
+-- null (also for an account without an address).
 create function public.delete_account(
   p_user_id uuid,
   p_reason text default null,
   p_requested_at timestamptz default now()
 )
-returns void
+returns text
 language plpgsql
 volatile
 security definer
@@ -33,6 +36,7 @@ set search_path = ''
 as $$
 declare
   v_email text;
+  v_deleted_email text;
 begin
   if p_user_id is null then
     raise exception 'delete_account: no user id' using errcode = '22004';
@@ -53,7 +57,9 @@ begin
   -- transaction that touches these rows (a login, a refresh), so one already
   -- running makes this wait and is committed by the time the purge reads, and
   -- one that starts later fails on the deleted rows.
-  delete from auth.users where id = p_user_id;
+  -- The returned address comes from this delete and not from the read above:
+  -- of two calls at the same time, only the one that deleted the row gets it.
+  delete from auth.users where id = p_user_id returning email into v_deleted_email;
 
   -- The audit log names a user by id and by address: actor_id and
   -- actor_username on the user's own events (sign-up, login, token refresh,
@@ -79,6 +85,8 @@ begin
     p_reason
   )
   on conflict (user_id_hash) do nothing;
+
+  return nullif(v_deleted_email, '');
 end;
 $$;
 

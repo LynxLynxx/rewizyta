@@ -35,6 +35,13 @@ those dates and appointments today and tomorrow. Never seed a hosted project:
 `db reset --linked` does unless given `--no-seed`. Dates count from the day of
 the reset. A reset ends the app's session; clear the app's data and sign in again.
 
+To test that account on the QA emulator, without any `.env` file (needs Docker,
+`supabase start` and `supabase db reset`):
+
+```bash
+bash tool/qa_start.sh --supabase   # builds against the local stack; stop with tool/qa_stop.sh
+```
+
 Edge functions read their secrets from `functions/.env` (git-ignored):
 
 ```bash
@@ -100,6 +107,20 @@ select public.call_reminder_job('send-pending-sms');
 
 pg_net keeps the answers for 6 hours in `net._http_response`.
 
+At 08:47 UTC the workflow `check-reminder-night.yml` reads the result of the
+check and fails when it is not fine, which sends a mail. After such a mail, read
+the failed checks (the query above), fix the cause and start the job by hand
+before 20:00 local time. The workflow reads the stored result, so it stays red
+until the next night's check. When the log says the check did not run or did
+not finish, or the project did not answer, the query shows nothing: look in the
+dashboard that the project is up and the `check-reminder-jobs` cron job is
+active. Start the workflow by hand in the repository's Actions tab,
+or with:
+
+```bash
+gh workflow run check-reminder-night.yml
+```
+
 ## Changing the schema
 
 Edit `schemas/`, then let the CLI write the migration. Remote databases only
@@ -144,8 +165,8 @@ migrations with it.
 
 The workflow runs `supabase link`, `supabase db push` and `supabase functions
 deploy`. It needs `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF` and
-`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive job
-reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
+`SUPABASE_DB_PASSWORD` as secrets on the GitHub environment; the keepalive and
+`check-reminder-night` jobs read `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and
 `production-keepalive`. Nothing is
 stored at repository level. Function secrets are set once per project by hand; `functions/.env.example`
 lists and explains every name:
@@ -155,8 +176,18 @@ supabase secrets set --project-ref <ref> \
   EMAIL_PROVIDER=brevo BREVO_API_KEY=xkeysib-... \
   WAITLIST_SITE_URL=https://<waitlist-domain> WAITLIST_FROM_EMAIL=<sender on a verified domain> \
   WAITLIST_IP_SALT="$(openssl rand -base64 32)" \
-  WAITLIST_LAUNCH_SECRET=<secret>
+  WAITLIST_LAUNCH_SECRET=<secret> \
+  BILLING_ENABLED=true
 ```
+
+`delete-account` mails a confirmation when `ACCOUNT_FROM_EMAIL` (a sender on a
+verified domain) is set next to the mail provider; `ACCOUNT_REPLY_TO` says where
+replies go. Both are optional: without the first the account is deleted and no
+mail goes out.
+
+`BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
+without it. With `true` it sends only within an account's paid period and 300
+messages a month.
 
 `<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
 secret cannot be read back, and you send it with every launch-mail batch.
@@ -230,6 +261,26 @@ address as mailed.
   to `waitlist_release_launch_mail()` (only if the provider shows no mail to it).
   `claim failed` may hide one marked row: the one with a recent
   `last_mailed_at` whose id has no `sending` line in the log.
+
+## The launch date
+
+The privacy notice promises that the waitlist is deleted 12 months after the
+launch. On the day the app is launched, set that date (a date in Europe/Warsaw),
+once on each project, as its `postgres` (`supabase login` first); the same
+command corrects a wrong date:
+
+```bash
+supabase db query --linked --project-ref <ref> \
+  "insert into public.waitlist_launch (launched_on) values ('<YYYY-MM-DD>')
+   on conflict (id) do update set launched_on = excluded.launched_on"
+```
+
+Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
+is set, only unsubscribed rows are purged. From the day 12 months after it, the
+nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
+codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
+had unsubscribed stay as hashes. A deleted row does not come back, so read the
+date before you run the command. A date before 2027 is refused.
 
 ## Self-hosting (Docker Compose on Hetzner)
 
@@ -390,9 +441,10 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | Function | Reads |
 |---|---|
 | `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
-| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
+| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`) and `BILLING_ENABLED` (`false` when you pay your own gateway: no paid period and no monthly limit; `true` applies both); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
 | `sms-webhook` | required: `SMS_WEBHOOK_SECRET` (`openssl rand -hex 32`; letters, digits, `-` and `_`), the last part of its path; without it the function does not start. SMSAPI calls it with a `GET`, so it must be reachable from the internet |
-| `export-account`, `delete-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `export-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
+| `delete-account` | all optional, and it verifies the caller the same way. For the confirmation mail: `ACCOUNT_FROM_EMAIL`, `ACCOUNT_REPLY_TO`, `EMAIL_PROVIDER` and, for `brevo`, `BREVO_API_KEY`. Without them the account is deleted and no mail goes out |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |
 | `waitlist-confirm`, `waitlist-unsubscribe` | the same `WAITLIST_*`, no mail provider |
 | `waitlist-launch-mail` | the same `WAITLIST_*` and mail provider as `waitlist-signup`, and `WAITLIST_LAUNCH_SECRET`. Call it at `https://api.example.com/functions/v1/waitlist-launch-mail` ("Sending the launch mail", above) |
@@ -474,7 +526,7 @@ We promise it within a month, and the data is gone from backups within 30 days
    (`supabase login` first, with an access token for the project):
 
    ```bash
-   supabase db query --project-ref <ref> \
+   supabase db query --linked --project-ref <ref> \
      "select public.delete_account_by_email('<address>', '<YYYY-MM-DD the request arrived>')"
    ```
 
@@ -488,9 +540,9 @@ We promise it within a month, and the data is gone from backups within 30 days
      - records the hash of its id with both dates in `account_deletions`.
    - The address matches whatever its case. An error
      `no account has this address` (P0002) means nothing was deleted.
-   - Locally, use `--local` in place of `--project-ref <ref>`.
+   - Locally, use `--local` in place of `--linked --project-ref <ref>`.
    - So far the command has only been run with `--local`. The
-     `--project-ref` form goes through the Management API (CLI 2.118). Confirm
+     `--linked` form goes through the Management API (CLI 2.118). Confirm
      it on staging with the privilege check below before the first real
      request.
 3. Reply that it is done. Keep no other record: `account_deletions` holds the
@@ -501,7 +553,7 @@ Before the first deletion on a project, by e-mail or from the app, check that
 All three hold on the local stack. This should return `true`:
 
 ```bash
-supabase db query --project-ref <ref> \
+supabase db query --linked --project-ref <ref> \
   "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
      and has_table_privilege('auth.audit_log_entries', 'delete')"
 ```

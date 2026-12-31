@@ -81,5 +81,11 @@ void main() {
       const LocalizedAuthFailedException(AuthFailure.offline).message(context),
       'Wymaga internetu.',
     );
+    // S311
+    expect(
+      const LocalizedAuthFailedException(AuthFailure.passwordUnconfirmed).message(context),
+      'Nie wiemy, czy hasło się zmieniło. Spróbuj ponownie. '
+      'Jeśli obecne hasło nie pasuje, działa już nowe.',
+    );
   });
 }

@@ -190,4 +190,93 @@ void main() {
       }
     });
   });
+
+  const code = ' rewi-abcd 1234 ';
+
+  http.Response redeemed(Object? paidUntil, {String status = 'redeemed'}) =>
+      answer(jsonEncode({'status': status, 'paid_until': paidUntil}));
+
+  test('S255: redeemPromo posts the code as typed and returns the UTC date', () async {
+    final api = apiAnswering((_) async => redeemed('2027-03-31'));
+
+    expect(await api.redeemPromo(code), DateTime.utc(2027, 3, 31));
+
+    final request = requests.single;
+    expect(request.method, 'POST');
+    expect(request.url.path, '/functions/v1/redeem-promo');
+    expect(jsonDecode(request.body), {'code': code});
+  });
+
+  test('S255: a success without a readable paid_until is a server failure', () async {
+    for (final response in [
+      answer('{"status": "redeemed"}'),
+      redeemed(null),
+      redeemed(20270331),
+      redeemed(''),
+      redeemed('31.03.2027'),
+      redeemed('2027-3-31'),
+      redeemed('2027-03-31T00:00:00Z'),
+      redeemed('2027-13-01'),
+      redeemed('2027-02-30'),
+      redeemed('2027-03-31', status: 'pending'),
+      answer('redeemed', type: 'text/plain'),
+    ]) {
+      final api = apiAnswering((_) async => response);
+
+      await expectLater(api.redeemPromo(code), failsWith(AccountFailure.server));
+    }
+  });
+
+  group('S256: redeemPromo failures', () {
+    /// An answer that echoes the code, which must not reach the exception.
+    http.Response refused(int status, String error) =>
+        answer(jsonEncode({'error': error, 'code': code}), status: status);
+
+    for (final (status, error, refusal) in [
+      (404, 'unknown_code', PromoRefusal.unknownCode),
+      (409, 'code_used', PromoRefusal.codeUsed),
+      (409, 'account_redeemed', PromoRefusal.accountRedeemed),
+      (429, 'rate_limited', PromoRefusal.rateLimited),
+    ]) {
+      test('$status $error is ${refusal.name}', () async {
+        final api = apiAnswering((_) async => refused(status, error));
+
+        await expectLater(
+          api.redeemPromo(code),
+          throwsA(
+            isA<PromoRefusedException>()
+                .having((e) => e.refusal, 'refusal', refusal)
+                .having((e) => '$e', 'toString', 'PromoRefusedException($refusal)'),
+          ),
+        );
+      });
+    }
+
+    for (final (status, error, failure) in [
+      (404, 'not_found', AccountFailure.notFound),
+      (401, 'unauthorized', AccountFailure.unauthorized),
+      (409, 'conflict', AccountFailure.server),
+      (429, 'too_many', AccountFailure.server),
+      (400, 'invalid_request', AccountFailure.server),
+      (500, 'server_error', AccountFailure.server),
+    ]) {
+      test('$status $error is ${failure.name}', () async {
+        final api = apiAnswering((_) async => refused(status, error));
+
+        await expectLater(api.redeemPromo(code), failsWith(failure));
+      });
+    }
+
+    test('no connection is offline', () async {
+      final api = apiAnswering((_) async => throw const SocketException('Failed host lookup'));
+
+      await expectLater(api.redeemPromo(code), failsWith(AccountFailure.offline));
+    });
+
+    test('a refusal answered to the export or the deletion is not one', () async {
+      await expectBothFail((_) async => refused(404, 'unknown_code'), AccountFailure.notFound);
+      await expectBothFail((_) async => refused(409, 'code_used'), AccountFailure.server);
+      await expectBothFail((_) async => refused(429, 'rate_limited'), AccountFailure.server);
+    });
+  });
 }
