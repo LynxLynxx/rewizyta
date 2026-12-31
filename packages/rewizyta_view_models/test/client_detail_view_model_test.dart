@@ -201,12 +201,153 @@ void main() {
     expect(vm.equipment.map((e) => e.label), ['Kuchnia']);
     expect(vm.status?.kind, DueStatusKind.later);
     expect(vm.history.map((v) => v.id), ['new', 'old']);
-    final latest = vm.history.first;
+    final latest = vm.history.first as ClientVisitViewModel;
     expect(latest.dateLabel, '02.10.2026');
     expect(latest.work.map((e) => e.label), ['Kuchnia', 'Piwnica']);
     expect(latest.priceLabel, '180,50');
     expect(latest.note, 'Sadza');
-    expect(vm.history.last.work, isEmpty);
-    expect(vm.history.last.priceLabel, isNull);
+    expect((vm.history.last as ClientVisitViewModel).work, isEmpty);
+    expect((vm.history.last as ClientVisitViewModel).priceLabel, isNull);
+  });
+
+  group('history with SMS reminders', () {
+    final client = Client(id: '1', name: 'Jan', createdAt: now, updatedAt: now);
+
+    // Built from local times, so the day is the same in every time zone.
+    DateTime local(int month, int day, [int hour = 8, int minute = 0]) =>
+        DateTime(2026, month, day, hour, minute).toUtc();
+
+    Visit visit(String id, int month, int day) => Visit(
+      id: id,
+      clientId: '1',
+      doneAt: DateTime.utc(2026, month, day),
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    Reminder reminder(
+      String id,
+      DateTime sendAt, {
+      ReminderStatus status = ReminderStatus.pending,
+      ReminderKind kind = ReminderKind.due,
+      DateTime? sentAt,
+      String? error,
+    }) => Reminder(
+      id: id,
+      clientId: '1',
+      kind: kind,
+      sendAt: sendAt,
+      sentAt: sentAt,
+      error: error,
+      status: status,
+      phone: '+48601234567',
+      body: 'body',
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    ClientDetailViewModel card({
+      List<Visit> visits = const [],
+      List<Reminder>? reminders = const [],
+    }) => ClientDetailViewModel.fromDomain(
+      client,
+      visits: visits,
+      reminders: reminders,
+      today: now,
+    );
+
+    List<String> ids(ClientDetailViewModel vm) => [for (final entry in vm.history) entry.id];
+
+    test('mixes them newest day first, visits before reminders on a day', () {
+      final vm = card(
+        visits: [visit('v-old', 3, 1), visit('v-b', 5, 2), visit('v-a', 5, 2)],
+        reminders: [
+          reminder('r-morning', local(5, 2)),
+          reminder('r-june', local(6, 1), kind: ReminderKind.manual),
+          reminder('r-evening', local(5, 2, 20), kind: ReminderKind.appointment),
+          reminder('r-april', local(4, 1)),
+        ],
+      );
+
+      // The two visits of 2 May keep the order they came in.
+      expect(ids(vm), ['r-june', 'v-b', 'v-a', 'r-evening', 'r-morning', 'r-april', 'v-old']);
+      expect(vm.remindersFailed, isFalse);
+    });
+
+    test('takes the local day of sentAt, or of sendAt without one', () {
+      final vm = card(
+        visits: [visit('v', 5, 2)],
+        reminders: [
+          reminder('sent', local(5, 1), sentAt: local(5, 3, 0, 30)),
+          reminder('planned', local(5, 1, 23, 30)),
+        ],
+      );
+
+      expect(ids(vm), ['sent', 'v', 'planned']);
+      expect((vm.history.first as ClientReminderViewModel).dateLabel, '03.05.2026');
+      expect((vm.history.last as ClientReminderViewModel).dateLabel, '01.05.2026');
+    });
+
+    test('shows each status and leaves a cancelled one out', () {
+      final vm = card(
+        reminders: [
+          for (final (index, status) in ReminderStatus.values.indexed)
+            reminder(status.name, local(5, 20 - index), status: status),
+        ],
+      );
+
+      expect(ids(vm), ['pending', 'sent', 'delivered', 'failed']);
+      expect(
+        [for (final entry in vm.history) (entry as ClientReminderViewModel).status],
+        SmsStatus.values,
+      );
+    });
+
+    test('null reminders keep the visits and set remindersFailed', () {
+      final vm = card(visits: [visit('v', 5, 2)], reminders: null);
+
+      expect(ids(vm), ['v']);
+      expect(vm.remindersFailed, isTrue);
+      expect(vm, isNot(card(visits: [visit('v', 5, 2)])));
+    });
+
+    final sent = local(5, 2);
+    for (final (error, sentAt, failure) in [
+      ('unsupported_number', null, SmsFailure.foreignNumber),
+      ('too_long', null, SmsFailure.tooLong),
+      ('expired', null, SmsFailure.expired),
+      // The error wins over sentAt.
+      ('expired', sent, SmsFailure.expired),
+      (null, sent, SmsFailure.undelivered),
+      (null, null, null),
+      ('smsapi: 405 UNDELIVERED', sent, SmsFailure.undelivered),
+      ('smsapi: 101 AUTH', null, null),
+    ]) {
+      test('a failed reminder with error $error, sentAt $sentAt gives $failure', () {
+        final vm = card(
+          reminders: [
+            reminder(
+              'r',
+              local(5, 1),
+              status: ReminderStatus.failed,
+              error: error,
+              sentAt: sentAt,
+            ),
+          ],
+        );
+
+        expect((vm.history.single as ClientReminderViewModel).failure, failure);
+      });
+    }
+
+    test('a reminder that did not fail has no reason', () {
+      final vm = card(
+        reminders: [
+          reminder('r', sent, status: ReminderStatus.sent, sentAt: sent, error: 'expired'),
+        ],
+      );
+
+      expect((vm.history.single as ClientReminderViewModel).failure, isNull);
+    });
   });
 }

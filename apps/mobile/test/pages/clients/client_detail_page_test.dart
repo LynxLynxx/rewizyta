@@ -9,10 +9,12 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/booking/booking_sheet.dart';
 import 'package:rewizyta/pages/clients/client_detail_page.dart';
+import 'package:rewizyta/pages/clients/widgets/client_reminder_card.dart';
 import 'package:rewizyta/pages/directions/directions_sheet.dart';
 import 'package:rewizyta/pages/sms/sms_sheet.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -475,12 +477,129 @@ void main() {
             priceLabel: '180,50',
             note: 'Sadza w kominie',
           ),
+          ClientReminderViewModel(id: 'r1', dateLabel: '01.10.2026', status: SmsStatus.delivered),
+          ClientReminderViewModel(
+            id: 'r0',
+            dateLabel: '01.09.2026',
+            status: SmsStatus.failed,
+            failure: SmsFailure.undelivered,
+          ),
           ClientVisitViewModel(id: 'v0', dateLabel: '03.03.2025'),
         ],
       ),
     );
 
+    final l10n = lookupAppLocalizations(const Locale('pl'));
+
+    /// Tall enough for the lazy list to build every row.
+    void tall(WidgetTester tester, {double width = 800}) {
+      tester.view
+        ..physicalSize = Size(width, 2000)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    ClientDetailState stateWith(List<ClientHistoryEntry> history, {bool failed = false}) =>
+        ClientDetailState(
+          client: ClientDetailViewModel(
+            id: 'c1',
+            name: 'Jan',
+            phone: null,
+            phoneLabel: null,
+            addressLabel: null,
+            note: null,
+            history: history,
+            remindersFailed: failed,
+          ),
+        );
+
+    Finder inReminder(String text) =>
+        find.descendant(of: find.byType(ClientReminderCard), matching: find.text(text));
+
+    testWidgets('shows a delivered and a failed reminder between the visits', (tester) async {
+      tall(tester);
+      when(() => cubit.state).thenReturn(withHistory);
+
+      await tester.pumpApp(subject());
+
+      double top(String date) => tester.getTopLeft(find.text(date)).dy;
+      final tops = [
+        for (final d in ['02.10.2026', '01.10.2026', '01.09.2026', '03.03.2025']) top(d),
+      ];
+      expect(tops, [...tops]..sort());
+      expect(find.byType(ClientReminderCard), findsNWidgets(2));
+      expect(inReminder(l10n.clientSms), findsNWidgets(2));
+      expect(inReminder(l10n.smsStatusDelivered), findsOneWidget);
+      expect(inReminder(l10n.smsStatusFailed), findsOneWidget);
+      expect(inReminder(l10n.smsFailedUndelivered), findsOneWidget);
+      expect(find.byKey(const ValueKey('r1')), findsOneWidget);
+      // One item for a screen reader, and not a button.
+      expect(
+        tester.getSemantics(inReminder(l10n.smsStatusFailed)),
+        isSemantics(
+          label:
+              '01.09.2026\n${l10n.clientSms}\n${l10n.smsStatusFailed}\n'
+              '${l10n.smsFailedUndelivered}',
+          hasTapAction: false,
+        ),
+      );
+    });
+
+    testWidgets('a reminder fits a narrow phone at large text', (tester) async {
+      tall(tester, width: 320);
+      when(() => cubit.state).thenReturn(
+        stateWith(const [
+          ClientReminderViewModel(id: 'r', dateLabel: '01.10.2026', status: SmsStatus.waiting),
+        ]),
+      );
+
+      await tester.pumpApp(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: subject(),
+        ),
+      );
+
+      expect(find.byType(ClientReminderCard), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('only reminders and no visit is not an empty history', (tester) async {
+      when(() => cubit.state).thenReturn(
+        stateWith(const [
+          ClientReminderViewModel(id: 'r', dateLabel: '01.10.2026', status: SmsStatus.sent),
+        ]),
+      );
+
+      await tester.pumpApp(subject());
+
+      expect(inReminder(l10n.smsStatusSent), findsOneWidget);
+      expect(find.text(l10n.clientHistoryEmpty), findsNothing);
+      expect(find.text(l10n.listLoadFailed), findsNothing);
+    });
+
+    testWidgets('a failed read says so instead of an empty history', (tester) async {
+      when(() => cubit.state).thenReturn(stateWith(const [], failed: true));
+
+      await tester.pumpApp(subject());
+
+      expect(find.text(l10n.listLoadFailed), findsOneWidget);
+      expect(find.text(l10n.clientHistoryEmpty), findsNothing);
+    });
+
+    testWidgets('a failed read keeps the visits', (tester) async {
+      when(() => cubit.state).thenReturn(
+        stateWith(const [ClientVisitViewModel(id: 'v', dateLabel: '02.10.2026')], failed: true),
+      );
+
+      await tester.pumpApp(subject());
+
+      expect(find.text(l10n.listLoadFailed), findsOneWidget);
+      expect(find.text('02.10.2026'), findsOneWidget);
+    });
+
     testWidgets('lists each visit with its work, price and note', (tester) async {
+      tall(tester);
       when(() => cubit.state).thenReturn(withHistory);
 
       await tester.pumpApp(subject());

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/clients/widgets/client_card_header.dart';
 import 'package:rewizyta/pages/clients/widgets/client_equipment_card.dart';
-import 'package:rewizyta/pages/clients/widgets/client_visit_card.dart';
+import 'package:rewizyta/pages/clients/widgets/client_history_section.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
@@ -75,31 +75,7 @@ class const _ClientCard({
                     ),
                   ],
                 ),
-              SliverList.list(
-                children: [
-                  SectionLabel(
-                    text: l10n.clientHistory,
-                    color: muted,
-                    padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
-                  ),
-                  if (client.history.isEmpty)
-                    Text(
-                      l10n.clientHistoryEmpty,
-                      style: textTheme.bodyMedium?.copyWith(color: muted),
-                    ),
-                ],
-              ),
-              SliverList.builder(
-                itemCount: client.history.length,
-                itemBuilder: (context, index) {
-                  final visit = client.history[index];
-                  return ClientVisitCard(
-                    key: ValueKey(visit.id),
-                    clientId: client.id,
-                    visit: visit,
-                  );
-                },
-              ),
+              SliverClientHistory(client: client),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.lg),

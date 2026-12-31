@@ -301,11 +301,11 @@
   },
   "clientHistory": "Historia",
   "@clientHistory": {
-    "description": "Heading of the visit history on the client card."
+    "description": "Heading of the history (visits and SMS reminders) on the client card."
   },
   "clientHistoryEmpty": "Nie ma jeszcze wizyt. Pierwszą zapiszesz przyciskiem „Zapisz wizytę”.",
   "@clientHistoryEmpty": {
-    "description": "Empty history on the client card; names the sticky button below."
+    "description": "History with no visit and no SMS reminder on the client card; names the sticky button below."
   },
   "todayTitle": "Dziś",
   "@todayTitle": {
@@ -470,6 +470,22 @@
   "smsStatusFailed": "SMS nie dotarł",
   "@smsStatusFailed": {
     "description": "Status tag of an SMS reminder that never went out or did not arrive."
+  },
+  "smsFailedForeign": "Numer spoza Polski.",
+  "@smsFailedForeign": {
+    "description": "Reason under a failed SMS in the client history: the number is not Polish."
+  },
+  "smsFailedTooLong": "Wiadomość była za długa.",
+  "@smsFailedTooLong": {
+    "description": "Reason under a failed SMS in the client history: the text was too long."
+  },
+  "smsFailedExpired": "Nie wyszedł na czas.",
+  "@smsFailedExpired": {
+    "description": "Reason under a failed SMS in the client history: it did not go out in time."
+  },
+  "smsFailedUndelivered": "Nie dotarł do klienta.",
+  "@smsFailedUndelivered": {
+    "description": "Reason under a failed SMS in the client history: sent, not delivered."
   },
   "dueOverdueSection": "Po terminie",
   "@dueOverdueSection": {
