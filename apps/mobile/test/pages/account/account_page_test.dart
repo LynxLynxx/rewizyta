@@ -442,12 +442,19 @@ void main() {
       setLifecycle(tester, toBackground);
       var isDone = false;
       unawaited(hand(Uint8List(1)).whenComplete(() => isDone = true));
+      // Frames are off while paused, so only an inactive app can take the page down.
+      setLifecycle(tester, [AppLifecycleState.hidden, AppLifecycleState.inactive]);
       navigator(tester).pop();
-      setLifecycle(tester, toForeground);
       await tester.pumpAndSettle();
       await settleIo(tester, () => isDone);
 
+      // The disposed screen ends the wait itself, still in the background.
       expect(isDone, isTrue);
+      expectNothingShared();
+
+      setLifecycle(tester, [AppLifecycleState.resumed]);
+      await tester.pump();
+
       expectNothingShared();
     });
 
