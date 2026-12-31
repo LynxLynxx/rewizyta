@@ -792,7 +792,8 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app calls it through
+   onboarding (the step after the trades, shown only with a profile on the phone).
+   The app calls it through
    `AccountService.redeemPromo`, with a sync before (a waiting profile edit
    would make the pull skip the new date) and after. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
