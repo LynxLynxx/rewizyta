@@ -303,6 +303,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsService>(),
         get<AppointmentsService>(),
         get<ProfileService>(),
+        get<RemindersService>(),
       ),
     );
     registerFactory<BookingCubit>(

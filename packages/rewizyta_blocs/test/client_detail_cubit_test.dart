@@ -20,6 +20,8 @@ class MockAppointmentsService() extends Mock implements AppointmentsService;
 
 class MockProfileService() extends Mock implements ProfileService;
 
+class MockRemindersService() extends Mock implements RemindersService;
+
 void main() {
   final now = DateTime.utc(2026);
   final jan = Client(id: 'c1', name: 'Jan', phone: '+48601234567', createdAt: now, updatedAt: now);
@@ -46,6 +48,7 @@ void main() {
   late MockVisitsService visitsService;
   late MockAppointmentsService appointmentsService;
   late MockProfileService profileService;
+  late MockRemindersService remindersService;
   late StreamController<Client> client;
   late StreamController<List<Equipment>> equipment;
   late StreamController<List<ServiceType>> serviceTypes;
@@ -60,6 +63,7 @@ void main() {
     visitsService,
     appointmentsService,
     profileService,
+    remindersService,
     now: () => today,
   );
 
@@ -97,6 +101,7 @@ void main() {
     visitsService = MockVisitsService();
     appointmentsService = MockAppointmentsService();
     profileService = MockProfileService();
+    remindersService = MockRemindersService();
     client = StreamController<Client>.broadcast();
     equipment = StreamController<List<Equipment>>.broadcast();
     serviceTypes = StreamController<List<ServiceType>>.broadcast();
@@ -113,6 +118,8 @@ void main() {
     when(() => appointmentsService.watchOpenBooking('c1')).thenAnswer((_) => booking.stream);
     // No profile pulled yet, unless a test says otherwise.
     when(profileService.watch).thenAnswer((_) => Stream.value(null));
+    // No reminders, unless a test says otherwise.
+    when(() => remindersService.watchByClient('c1')).thenAnswer((_) => Stream.value(const []));
   });
 
   tearDown(() async {
@@ -256,7 +263,7 @@ void main() {
     },
     expect: () => [
       isA<ClientDetailState>().having(
-        (s) => s.client?.history.single.work.single.id,
+        (s) => (s.client?.history.single as ClientVisitViewModel?)?.work.single.id,
         'serviced',
         'e1',
       ),
@@ -335,6 +342,119 @@ void main() {
           'template',
           'Dzień dobry {imie}. {firma}',
         ),
+      ],
+    );
+  });
+
+  group('reminders', () {
+    Reminder reminder(ReminderStatus status) => Reminder(
+      id: 'r1',
+      clientId: 'c1',
+      kind: ReminderKind.due,
+      sendAt: DateTime(2026, 11, 3, 8).toUtc(),
+      phone: '+48601234567',
+      body: 'body',
+      status: status,
+      createdAt: now,
+      updatedAt: now,
+    );
+    late StreamController<List<Reminder>> reminders;
+
+    setUp(() {
+      reminders = StreamController<List<Reminder>>.broadcast();
+      when(() => remindersService.watchByClient('c1')).thenAnswer((_) => reminders.stream);
+    });
+
+    tearDown(() => reminders.close());
+
+    Matcher rows(List<SmsStatus> statuses, {bool failed = false}) => isA<ClientDetailState>()
+        .having(
+          (s) => [
+            for (final entry in s.client!.history) (entry as ClientReminderViewModel).status,
+          ],
+          'statuses',
+          statuses,
+        )
+        .having((s) => s.client!.remindersFailed, 'remindersFailed', failed);
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'the card waits for the reminders',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        await Future<void>.delayed(Duration.zero);
+      },
+      expect: () => <ClientDetailState>[],
+      verify: (_) => verify(() => remindersService.watchByClient('c1')).called(1),
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'a changed status changes the row',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        reminders.add([reminder(ReminderStatus.pending)]);
+        await Future<void>.delayed(Duration.zero);
+        reminders.add([reminder(ReminderStatus.delivered)]);
+      },
+      expect: () => [
+        rows([SmsStatus.waiting]),
+        rows([SmsStatus.delivered]),
+      ],
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'a failed read opens the card with remindersFailed, and a later read recovers',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        await Future<void>.delayed(Duration.zero);
+        reminders.addError(StateError('unknown status'));
+        await Future<void>.delayed(Duration.zero);
+        reminders.add([reminder(ReminderStatus.sent)]);
+      },
+      expect: () => [
+        rows(const [], failed: true),
+        rows([SmsStatus.sent]),
+      ],
+      errors: () => isEmpty,
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'a read that fails before the client arrives still opens the card',
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        reminders.addError(StateError('unknown status'));
+        await Future<void>.delayed(Duration.zero);
+        loadRest();
+        client.add(jan);
+      },
+      expect: () => [rows(const [], failed: true)],
+    );
+
+    blocTest<ClientDetailCubit, ClientDetailState>(
+      'nothing more is emitted after the client is deleted',
+      setUp: () => when(() => service.deleteClient('c1')).thenAnswer((_) async {}),
+      build: build,
+      act: (cubit) async {
+        cubit.init('c1');
+        loadRest();
+        client.add(jan);
+        reminders.add([reminder(ReminderStatus.pending)]);
+        await Future<void>.delayed(Duration.zero);
+        await cubit.deleteClient();
+        expect(reminders.hasListener, isFalse);
+        reminders.add([reminder(ReminderStatus.cancelled)]);
+      },
+      expect: () => [
+        rows([SmsStatus.waiting]),
       ],
     );
   });
