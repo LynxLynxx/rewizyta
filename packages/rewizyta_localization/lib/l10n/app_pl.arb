@@ -115,6 +115,10 @@
   "@clientSaved": {
     "description": "Snackbar after editing a client."
   },
+  "callerCardOpen": "Otwórz klienta",
+  "@callerCardOpen": {
+    "description": "Button on the incoming-call card that opens the client in the app."
+  },
   "clientFormNewTitle": "Nowy klient",
   "@clientFormNewTitle": {
     "description": "Title of the add-client form."

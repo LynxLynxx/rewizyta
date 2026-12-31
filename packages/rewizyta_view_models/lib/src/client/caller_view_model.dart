@@ -10,6 +10,9 @@ import 'package:rewizyta_view_models/src/formatters/date_formatter.dart';
 final class const CallerViewModel({
   required final String name,
 
+  /// Null when several clients have the number: the card opens none of them.
+  final String? clientId,
+
   /// Null for a client with no equipment.
   final DueStatusViewModel? status,
 
@@ -43,6 +46,7 @@ final class const CallerViewModel({
     ]..sort();
     return CallerViewModel(
       name: name,
+      clientId: client.id,
       status: DueStatusViewModel.ofClient(live, today),
       equipment: [
         for (final item in live) ClientEquipmentViewModel.fromDomain(item, serviceTypes, today),
@@ -91,9 +95,10 @@ final class const CallerViewModel({
         'lastVisit': date,
       },
       'address': ?addressLabel,
+      if (clientId case final id?) ...{'clientId': id, 'openLabel': l10n.callerCardOpen},
     };
   }
 
   @override
-  List<Object?> get props => [name, status, equipment, lastVisitLabel, addressLabel];
+  List<Object?> get props => [name, clientId, status, equipment, lastVisitLabel, addressLabel];
 }
