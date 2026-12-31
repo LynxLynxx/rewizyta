@@ -253,6 +253,7 @@ final class _Phone(
     serviceTypesRepo,
     appointmentsRepo,
     transaction,
+    const NoopAnalyticsService(),
   );
   late final appointments = AppointmentsServiceImpl(
     appointmentsRepo,
@@ -266,6 +267,7 @@ final class _Phone(
     transaction,
     _FakeGeocoder(),
     RemindersServiceImpl(remindersRepo, transaction),
+    const NoopAnalyticsService(),
   );
 
   /// bootstrap.dart's order: auth, sync, devices.
