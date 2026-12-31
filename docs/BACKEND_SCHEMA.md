@@ -25,6 +25,7 @@
   - [`purchases` – store receipts](#purchases--store-receipts)
   - [`waitlist_signups` – the mailing list and the promo codes](#waitlist_signups--the-mailing-list-and-the-promo-codes)
   - [`promo_redemptions` – one code per account](#promo_redemptions--one-code-per-account)
+  - [`waitlist_launch` – the launch date](#waitlist_launch--the-launch-date)
   - [`waitlist_opt_outs` – purged opt-outs](#waitlist_opt_outs--purged-opt-outs)
   - [`rate_limits` – counters for public endpoints](#rate_limits--counters-for-public-endpoints)
 - [Row Level Security](#row-level-security)
@@ -111,7 +112,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_opt_outs, rate_limits, account_deletions
+ remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_launch, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -500,9 +501,11 @@ Key/value. Keys: `last_pulled_at` (server time from the last successful pull),
 syncs, stored by the first sync), `incomplete_equipment` (equipment whose
 history a pull skipped, whose cache the sync never recomputes),
 `purged_default_ids` (default-catalogue ids the server purged, so a default
-copied again takes a v4 id). A sign-in by
-another account wipes every key but `device_id` with the previous account's
-rows (`SyncRepository.wipe()`). The device id stays: the `devices` row id is
+copied again takes a v4 id), `deletion_sent_for` (the user id of an account
+whose deletion was sent; removed once the account proves to be there, see TRD,
+"Triggers"). A sign-in by another account, and the end of a session after a
+deletion was sent, wipe every key but `device_id` with the account's rows
+(`SyncRepository.wipe()`). The device id stays: the `devices` row id is
 its UUID v5 in the user's id, so it is per account anyway (see "devices").
 
 ### `profiles` on the phone
@@ -579,7 +582,7 @@ executable by `service_role` alone:
 
 | Function | Does |
 |---|---|
-| `waitlist_signup(email, trade, source, answers, phone, consent)` | Inserts or finds the address and says which mail to send: `confirm` (new, pending or re-subscribing), `code` (already confirmed) or none (throttled). Anyone can type any address, so a repeat changes none of the stored data (answers, phone, consent, trade, source); it only issues a confirmation link when needed. A re-subscription stays opted out until that link is used; an address in `waitlist_opt_outs` comes back as a new row that is already unsubscribed (`status = resubscribed`). The phone is stored only with consent. The last three arguments default to null/false, so the three-argument call still works. |
+| `waitlist_signup(email, trade, source, answers, phone, consent)` | From the day in `waitlist_launch` on (today being the date in Europe/Warsaw) it returns `status = closed` with the other four fields null and writes nothing, the same for every address. Before that it inserts or finds the address and says which mail to send: `confirm` (new, pending or re-subscribing), `code` (already confirmed) or none (throttled). Anyone can type any address, so a repeat changes none of the stored data (answers, phone, consent, trade, source); it only issues a confirmation link when needed. A re-subscription stays opted out until that link is used; an address in `waitlist_opt_outs` comes back as a new row that is already unsubscribed (`status = resubscribed`). The phone is stored only with consent. The last three arguments default to null/false, so the three-argument call still works. |
 | `waitlist_confirm(token)` | Sets `confirmed_at`, clears the token and any opt-out (a token on an unsubscribed row came from a re-subscription), including the address's `waitlist_opt_outs` hash; false for a used or unknown token. |
 | `waitlist_unsubscribe(token)` | Sets `unsubscribed_at` (idempotent), clears any pending confirm token and the phone number (its consent is withdrawn). |
 | `waitlist_claim_launch_mail()` | Takes the next confirmed, subscribed address that has not had the launch mail (oldest `created_at`, then `id`), stamps `last_mailed_at` and returns `id`, `email`, `promo_code`, `unsubscribe_token`; no row when none is left. At most one row per call, and two runs at the same time never get the same address (`for update skip locked`). |
@@ -603,6 +606,21 @@ e-mail, code or address. RLS enabled and forced with no policy, and every grant
 to `anon` and `authenticated` revoked. Not synced, so it is not in the account
 export.
 
+### `waitlist_launch` – the launch date
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `boolean` PK default `true`, `check (id)` | Keeps it to one row. |
+| `launched_on` | `date` not null | The day the app was launched, in Europe/Warsaw. A check refuses a date before 2027-01-01, because a mistyped year would delete the whole list the next night. |
+
+No row means not launched yet; no migration inserts one. The owner sets it by
+hand on each project (`supabase/README.md`, "The launch date"). From that day on
+`waitlist_signup()` answers `closed` and writes nothing; confirming,
+unsubscribing, the launch mail and `redeem_promo()` do not look at it. A date
+moved to the future opens the sign-up again. RLS enabled and
+forced with no policy, every grant to `anon` and `authenticated` revoked, and
+`service_role` may only read it.
+
 ### `waitlist_opt_outs` – purged opt-outs
 
 | Column | Type | Notes |
@@ -611,10 +629,15 @@ export.
 | `created_at` | `timestamptz` default `now()` | When the row was purged. |
 
 `waitlist_purge()` runs daily at 02:30 UTC (`pg_cron` job `waitlist-purge`): it
-deletes every `waitlist_signups` row unsubscribed 30 or more days ago, writes
-its hash here, and deletes `rate_limits` windows older than a day. Executable by
-nobody but the job's owner. Both tables are service role only, like
-`waitlist_signups`.
+deletes every `waitlist_signups` row unsubscribed 30 or more days ago and, from
+the day `waitlist_launch.launched_on` plus 12 months (that day included, today
+being the date in Europe/Warsaw), every row. It writes the hash of each deleted
+unsubscribed address here and nothing for the others, and deletes `rate_limits`
+windows older than a day. It never deletes from this table or from
+`promo_redemptions`. A promo code not used by the 12-month deletion is gone with
+its row, and `redeem_promo()` answers `unknown_code`. Executable by nobody but
+the job's owner. `waitlist_opt_outs` and `waitlist_opt_out_key` are service role
+only, like `waitlist_signups`.
 
 ### `rate_limits` – counters for public endpoints
 
@@ -660,17 +683,18 @@ soft and the physical ones (purge, account deletion) run as the server.
 full set, which hosted projects stopped doing by default for new tables on
 2026-10-30.
 
-`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions` and `rate_limits` get RLS with no policy.
+`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions`, `waitlist_launch` and `rate_limits` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
 only through the `portal_*` functions described under `client_links`.
-`public.keepalive()` is the one function granted to `anon`; it stamps the
+`anon` may run two functions, `public.keepalive()` and
+`reminder_jobs_status()` (see "Reminder jobs"). `keepalive()` stamps the
 `keepalive` row (security definer, its only write) and returns `'ok'`. It
 exists only so the scheduled workflow can keep a free-tier project awake.
 The API roles never get `bypassrls`, table ownership or superuser.
 `tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
 RLS or has a policy that is `true`, if `anon` or `authenticated` may execute
 a function in `public` (triggers aside) that is not on its allowlist (by role
-and signature: `keepalive()` for both; `sync_push`, `sync_pull`,
+and signature: `keepalive()` for both; `reminder_jobs_status` for `anon`; `sync_push`, `sync_pull`,
 `sync_decrypt`, `sync_watermark`, `pii_encrypt` and `pii_decrypt` for
 `authenticated`), or if a `security definer` function in `public` does not set
 `search_path`. A new function callable through the Data API goes on the list
@@ -756,6 +780,11 @@ account in one transaction. It is `security definer`, because Vault, the hard
 delete and the `auth` schema need the owner, and only `service_role` may
 execute it. The `delete-account` edge function calls it.
 
+It returns the account's address when this call deleted the account, otherwise
+null: a repeat, an unknown id, an account without an address. The address comes
+from the `delete` of step 3 itself (`returning`), so of two calls at the same
+time only one gets it.
+
 1. It sets every `pending` reminder of the user to `cancelled`.
 2. It deletes the Vault secret `pii_key:<user id>`, so no ciphertext of the
    user's left in the live database can be decrypted. A backup taken before
@@ -793,6 +822,13 @@ function named by the job; `check-reminder-jobs` (`30 8 * * *`) runs
 `check_reminder_jobs()`; `cron-history-purge` (`40 3 * * *`) deletes
 `cron.job_run_details` rows that ended more than 30 days ago. No API role may run
 either function (`docs/TRD.md`, "SMS on the server").
+
+`reminder_jobs_status()` (`stable`, `security definer`) returns the newest
+`check-reminder-jobs` run of the last 24 hours as fixed text: `ok`, `not set up`
+(neither Vault entry), the text `check_reminder_jobs()` raised, or that the job
+did not run, failed or has not finished. `anon` may run it, so that
+`check-reminder-night.yml` needs no secret of its own; `authenticated` and the
+service role may not.
 
 ## Personal data, encryption and retention
 
@@ -843,8 +879,9 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 - `waitlist_signups` rows are deleted 12 months after launch or 30 days after
   unsubscribing, whichever comes first; the unsubscribed e-mail is kept as a
   keyed hash only (`waitlist_opt_outs`), to honour the opt-out. `/prywatnosc/`
-  and `/wypisz/` state this to the reader. The 30-day rule is the daily
-  `waitlist_purge()`; the 12-month rule is not built yet (it needs the launch date).
+  and `/wypisz/` state this to the reader. Both rules are the daily
+  `waitlist_purge()`; the 12-month one starts once the owner sets the date in
+  `waitlist_launch`.
 - `rate_limits` rows (keyed hashes of IP addresses, and for `redeem_promo()` the
   account's id) live for one day; every call to `rate_limit_hit` and the daily
   `waitlist_purge()` delete the older ones.

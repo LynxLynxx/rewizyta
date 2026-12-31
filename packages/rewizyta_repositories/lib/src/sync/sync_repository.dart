@@ -104,6 +104,7 @@ abstract interface class SyncRepository() {
   /// `app_settings`. The device id and device preferences such as the theme
   /// stay: the `devices` row id is UUID v5 of the device id in the user's id,
   /// so it is per account anyway, and an account that comes back reuses its
-  /// row. `SyncService` calls it when another account signs in.
+  /// row. `SyncService` calls it when another account signs in, and when a
+  /// session ends after a deletion of its account was sent.
   Future<void> wipe();
 }

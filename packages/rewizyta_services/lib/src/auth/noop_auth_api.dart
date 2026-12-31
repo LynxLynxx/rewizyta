@@ -8,6 +8,9 @@ final class const NoopAuthApi() implements AuthApi {
   UserSession? get currentSession => null;
 
   @override
+  String? get email => null;
+
+  @override
   Stream<UserSession?> watchSession() => const Stream.empty();
 
   @override
@@ -31,6 +34,9 @@ final class const NoopAuthApi() implements AuthApi {
     required String code,
     required String newPassword,
   }) async {}
+
+  @override
+  Future<void> updatePassword(String newPassword) async {}
 
   @override
   Future<void> signOut() async {}

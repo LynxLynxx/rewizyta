@@ -295,7 +295,7 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>()),
+      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>(), get<AccountService>()),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
@@ -310,6 +310,7 @@ final class Dependencies._() extends DependencyProvider {
         get<VisitsService>(),
         get<AppointmentsService>(),
         get<ProfileService>(),
+        get<RemindersService>(),
       ),
     );
     registerFactory<BookingCubit>(
@@ -335,10 +336,28 @@ final class Dependencies._() extends DependencyProvider {
         get<EquipmentService>(),
         get<CatalogService>(),
         get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
       ),
     );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
-    registerFactory<AccountCubit>(() => AccountCubit(get<AuthService>(), get<SyncService>()));
+    registerFactory<AccountCubit>(
+      () => AccountCubit(
+        get<AuthService>(),
+        get<SyncService>(),
+        get<AnalyticsConsentService>(),
+        get<AccountService>(),
+      ),
+    );
     registerFactory<MonthSummaryCubit>(
       () => MonthSummaryCubit(
         get<VisitsService>(),

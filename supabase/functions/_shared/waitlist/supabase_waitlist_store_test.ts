@@ -39,3 +39,35 @@ Deno.test('releasing passes the id', async () => {
 
   assertEquals(calls, [['waitlist_release_launch_mail', { p_id: 'a' }]]);
 });
+
+const input = { email: 'a@example.com', trade: null, source: null, answers: null, phone: null, consent: false };
+
+Deno.test('a closed sign-up is null', async () => {
+  const { store } = storeAnswering({
+    status: 'closed',
+    mail: null,
+    promo_code: null,
+    confirm_token: null,
+    unsubscribe_token: null,
+  });
+
+  assertEquals(await store.signup(input), null);
+});
+
+Deno.test('a sign-up maps the returned object', async () => {
+  const { store } = storeAnswering({
+    status: 'created',
+    mail: 'confirm',
+    promo_code: 'REWI-7K3M-9QZT',
+    confirm_token: 'confirm',
+    unsubscribe_token: 'unsubscribe',
+  });
+
+  assertEquals(await store.signup(input), {
+    status: 'created',
+    mail: 'confirm',
+    promoCode: 'REWI-7K3M-9QZT',
+    confirmToken: 'confirm',
+    unsubscribeToken: 'unsubscribe',
+  });
+});

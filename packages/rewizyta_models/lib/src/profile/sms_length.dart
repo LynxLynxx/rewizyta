@@ -16,6 +16,11 @@ final class const SmsLength({required final int characters, required final int s
     return SmsLength(characters: characters, segments: segments);
   }
 
+  /// The server does not send a reminder that needs more SMS than this.
+  static const maxSegments = 3;
+
+  bool get isTooLong => segments > maxSegments;
+
   @override
   List<Object?> get props => [characters, segments];
 }

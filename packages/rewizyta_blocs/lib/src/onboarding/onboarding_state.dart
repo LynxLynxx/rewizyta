@@ -5,6 +5,11 @@ import 'package:rewizyta_shared/rewizyta_shared.dart';
 /// The first run's steps, in order.
 enum OnboardingStep() {
   profile,
+
+  /// The promo code from the waitlist; only with a profile.
+  promo,
+
+  /// Last: it leaves the screen.
   source,
 }
 
@@ -12,6 +17,28 @@ enum OnboardingStep() {
 enum OnboardingSource() {
   contacts,
   manual,
+}
+
+/// What became of the typed promo code.
+sealed class const PromoOutcome() with Equatable {
+  @override
+  List<Object?> get props => [];
+}
+
+/// Nothing to say: not sent yet, or edited since the refusal.
+final class const PromoTyping() extends PromoOutcome;
+
+final class const PromoRefused(final PromoRefusal refusal) extends PromoOutcome {
+  @override
+  List<Object?> get props => [refusal];
+}
+
+final class const PromoRedeemed(
+  /// As the server gave it: the UTC day until which reminders are paid.
+  final DateTime paidUntil,
+) extends PromoOutcome {
+  @override
+  List<Object?> get props => [paidUntil];
 }
 
 /// The first-run screen: which default trades the user has and picks, the
@@ -36,6 +63,8 @@ final class const OnboardingState({
 
   /// The service's verdict on the last save; cleared by the next edit.
   final ProfileValidationError? error,
+  final String promoCode = '',
+  final PromoOutcome promo = const PromoTyping(),
   final OnboardingStep step = OnboardingStep.profile,
   final OnboardingSource source = OnboardingSource.contacts,
 }) with Equatable {
@@ -44,6 +73,16 @@ final class const OnboardingState({
       !tradesFailed &&
       !isSaving &&
       (ownedTrades.isNotEmpty || pickedTrades.isNotEmpty);
+
+  /// The steps of this phone, in order. Without a profile there is no account
+  /// to give a promo code's time to.
+  List<OnboardingStep> get steps => [
+    OnboardingStep.profile,
+    if (hasProfile) OnboardingStep.promo,
+    OnboardingStep.source,
+  ];
+
+  bool get canRedeem => !isSaving && promo is! PromoRedeemed && promoCode.trim().isNotEmpty;
 
   OnboardingState copyWith({
     bool? isLoading,
@@ -56,6 +95,8 @@ final class const OnboardingState({
     String? ownerName,
     String? phone,
     Optional<ProfileValidationError>? error,
+    String? promoCode,
+    PromoOutcome? promo,
     OnboardingStep? step,
     OnboardingSource? source,
   }) => OnboardingState(
@@ -69,6 +110,8 @@ final class const OnboardingState({
     ownerName: ownerName ?? this.ownerName,
     phone: phone ?? this.phone,
     error: error.dataOr(this.error),
+    promoCode: promoCode ?? this.promoCode,
+    promo: promo ?? this.promo,
     step: step ?? this.step,
     source: source ?? this.source,
   );
@@ -85,9 +128,16 @@ final class const OnboardingState({
     ownerName,
     phone,
     error,
+    promoCode,
+    promo,
     step,
     source,
   ];
+
+  /// Without the code and the typed details: AppBlocObserver logs every state.
+  @override
+  String toString() =>
+      'OnboardingState(step: $step, isLoading: $isLoading, isSaving: $isSaving, promo: $promo)';
 }
 
 enum OnboardingSignal() {

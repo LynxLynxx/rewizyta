@@ -66,6 +66,9 @@ $$;
 --           confirmed     known and confirmed
 --           resubscribed  had unsubscribed (its row may be purged since);
 --                         needs a fresh confirmation
+--           closed        the sign-up closed: the date in waitlist_launch has
+--                         come. The same for every address; nothing is
+--                         written and the other four are null
 --   mail    confirm       send the double-opt-in mail (confirm_token is set)
 --           code          send a reminder with the promo code
 --           null          throttled: a mail went out less than 15 minutes ago
@@ -100,13 +103,29 @@ as $$
 declare
   v_email constant text := lower(trim(p_email));
   v_consented_at constant timestamptz := case when p_consent then now() end;
-  v_opted_out constant boolean := exists (
-    select 1 from public.waitlist_opt_outs where email_hash = public.waitlist_email_hash(v_email)
-  );
+  v_opted_out boolean;
   v_row public.waitlist_signups;
   v_status text;
   v_mail text;
 begin
+  -- Today is the date in Europe/Warsaw, as in waitlist_purge().
+  if exists (
+    select 1 from public.waitlist_launch
+    where (now() at time zone 'Europe/Warsaw')::date >= launched_on
+  ) then
+    return jsonb_build_object(
+      'status', 'closed',
+      'mail', null,
+      'promo_code', null,
+      'confirm_token', null,
+      'unsubscribe_token', null
+    );
+  end if;
+
+  v_opted_out := exists (
+    select 1 from public.waitlist_opt_outs where email_hash = public.waitlist_email_hash(v_email)
+  );
+
   for attempt in 1..5 loop
     begin
       insert into public.waitlist_signups (
@@ -351,8 +370,12 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Keeps the retention promise of /wypisz/ and /prywatnosc/ (docs/BACKEND_SCHEMA.md,
--- "Retention and purge"): deletes a row 30 days after its opt-out, keeps the
--- keyed hash of its address, and drops rate_limits windows older than a day.
+-- "Retention and purge"): deletes a row 30 days after its opt-out, and every row
+-- from the day 12 months after waitlist_launch.launched_on (today being the date
+-- in Europe/Warsaw; no launch date, no such deletion). A deleted unsubscribed
+-- row leaves the keyed hash of its address. Also drops rate_limits windows older
+-- than a day. One effect: a promo code not used by then is gone with its row,
+-- and redeem_promo() answers unknown_code.
 create or replace function public.waitlist_purge()
 returns void
 language sql
@@ -363,10 +386,14 @@ as $$
   with purged as (
     delete from public.waitlist_signups
     where unsubscribed_at <= now() - interval '30 days'
-    returning email
+      or exists (
+        select 1 from public.waitlist_launch
+        where (now() at time zone 'Europe/Warsaw')::date >= (launched_on + interval '12 months')::date
+      )
+    returning email, unsubscribed_at
   )
   insert into public.waitlist_opt_outs (email_hash)
-  select public.waitlist_email_hash(email) from purged
+  select public.waitlist_email_hash(email) from purged where unsubscribed_at is not null
   on conflict (email_hash) do nothing;
 
   delete from public.rate_limits where window_start < now() - interval '1 day';

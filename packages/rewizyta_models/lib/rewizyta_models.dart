@@ -35,6 +35,7 @@ export 'src/profile/plain_sms.dart';
 export 'src/profile/profile.dart';
 export 'src/profile/profile_exceptions.dart';
 export 'src/profile/sms_length.dart';
+export 'src/reminder/planned_reminder.dart';
 export 'src/reminder/reminder.dart';
 export 'src/sync/sync_exceptions.dart';
 export 'src/sync/sync_status.dart';

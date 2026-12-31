@@ -12,6 +12,10 @@ class const OnboardingProfileField({
   final TextInputType? keyboardType,
   final TextCapitalization textCapitalization = TextCapitalization.none,
   final bool isMono = false,
+  final bool readOnly = false,
+
+  /// Typed as is: the keyboard neither corrects, suggests nor learns it.
+  final bool isVerbatim = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -23,11 +27,15 @@ class const OnboardingProfileField({
         // ignore: leancode_lint/avoid_context_read_in_build
         initialValue: valueOf(context.read<OnboardingCubit>().state),
         onChanged: (value) => onChanged(context.read<OnboardingCubit>(), value),
+        readOnly: readOnly,
+        autocorrect: !isVerbatim,
+        enableSuggestions: !isVerbatim,
         keyboardType: keyboardType,
         textCapitalization: textCapitalization,
         textInputAction: TextInputAction.next,
         style: isMono ? context.textTheme.bodyLarge?.copyWith(fontFamily: AppFonts.mono) : null,
-        decoration: InputDecoration(hintText: hint, errorText: errorText),
+        // A server's refusal is a sentence or two: never cut off.
+        decoration: InputDecoration(hintText: hint, errorText: errorText, errorMaxLines: 5),
       ),
     );
   }
