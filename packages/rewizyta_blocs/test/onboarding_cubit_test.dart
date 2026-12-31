@@ -721,6 +721,24 @@ void main() {
     expect(cubit.state.callerCardAccess, CallerCardAccess.off);
   });
 
+  test('S284: with trades and a profile too, the access is in before loading ends', () async {
+    owns([chimney]);
+    has(profile);
+    final read = Completer<CallerCardAccess>();
+    when(role.access).thenAnswer((_) => read.future);
+
+    final init = cubit.init();
+    await flush();
+    expect(cubit.state.isLoading, isTrue);
+    read.complete(CallerCardAccess.off);
+    await init;
+
+    expect(cubit.state.isLoading, isFalse);
+    expect(cubit.state.hasProfile, isTrue);
+    expect(cubit.state.ownedTrades, {TradeTemplate.chimney});
+    expect(cubit.state.steps, OnboardingStep.values);
+  });
+
   /// Loaded on a phone that reads [access].
   Future<void> onPhone([CallerCardAccess access = CallerCardAccess.off]) async {
     phone(access);

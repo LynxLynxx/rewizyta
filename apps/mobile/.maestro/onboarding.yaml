@@ -24,9 +24,13 @@ name: Onboarding - pick a trade, add clients by hand
     element: "Serwisant gazowy"
 - tapOn: "Serwisant gazowy"
 - tapOn: "Dalej"
-# Also waits out the moment in which the new step's buttons swallow taps.
 - assertVisible: "Zobacz, kto dzwoni"
-- tapOn: "Pomiń"
+# A new step's buttons swallow taps for 300 ms, and the assert does not wait that
+# long: let the screen come to rest, and tap again if nothing changed.
+- waitForAnimationToEnd
+- tapOn:
+    text: "Pomiń"
+    retryTapIfNoChange: true
 - assertVisible: "Skąd weźmiemy klientów\\?"
 - tapOn: "(?s)Wpiszę ręcznie.*"
 - tapOn: "Zaczynamy"
