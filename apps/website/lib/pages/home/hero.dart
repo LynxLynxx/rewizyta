@@ -17,8 +17,9 @@ class Hero extends StatelessComponent {
         h1([.text('Klient dzwoni. Ty już wiesz, kiedy u niego byłeś.')]),
         p(classes: 'hero-lead', [
           .text(
-            'Książka klientów w telefonie. Pamięta każdy termin przeglądu, sama wysyła klientom SMS '
-            'przed wizytą i pokazuje historię, gdy klient dzwoni. Działa w kotłowni, w piwnicy, bez zasięgu.',
+            'Książka klientów w telefonie. Pamięta każdy termin przeglądu i sama wysyła klientom SMS, '
+            'gdy się zbliża. Gdy klient dzwoni, widzisz, kto to i kiedy u niego byłeś. Działa w kotłowni, '
+            'w piwnicy, bez zasięgu.',
           ),
         ]),
         div(classes: 'hero-actions', [
@@ -124,40 +125,32 @@ class IncomingCallCard extends StatelessComponent {
       attributes: {
         'role': 'img',
         'aria-label':
-            'Połączenie przychodzące, a na ekranie karta klienta: adres, urządzenia, ostatnie wizyty i notatka.',
+            'Połączenie przychodzące, a na ekranie karta klienta: imię i nazwisko, termin przeglądu, '
+            'urządzenia, data ostatniej wizyty i adres.',
       },
       [
         div(classes: 'phone-screen', [
           div(classes: 'phone-status', [
             span([.text('9:41')]),
-            span([.text('brak zasięgu')]),
+            span([.text('brak internetu')]),
           ]),
           div(classes: 'phone-caller', [
             span(classes: 'phone-caller-label', [.text('Połączenie przychodzące')]),
-            span(classes: 'phone-caller-name', [.text('Henryk Wiśniewski')]),
             span(classes: 'phone-caller-number', [.text('601 234 567')]),
           ]),
           div(classes: 'client-card', [
             div(classes: 'client-card-top', [
-              span(classes: 'client-card-title', [.text('KARTA KLIENTA')]),
-              span(classes: 'client-card-due', [.text('przegląd za 12 dni')]),
+              span(classes: 'client-card-app', [.text('Rewizyta')]),
+              span(classes: 'client-card-close', [.text('×')]),
+            ]),
+            div(classes: 'client-card-name', [.text('Henryk Wiśniewski')]),
+            span(classes: 'client-card-due', [.text('za 12 dni')]),
+            div(classes: 'client-card-equipment', [.text('Komin w kuchni, kocioł gazowy')]),
+            div(classes: 'client-card-visit', [
+              span([.text('Ostatnia wizyta ')]),
+              span(classes: 'client-card-date', [.text('14.10.2025')]),
             ]),
             div(classes: 'client-card-address', [.text('ul. Leśna 12, Nowy Targ')]),
-            div(classes: 'client-card-tags', [
-              span(classes: 'tag', [.text('2 × komin')]),
-              span(classes: 'tag', [.text('kocioł gazowy')]),
-            ]),
-            div(classes: 'client-card-visits', [
-              for (final (date, note) in [
-                ('14.10.2025', 'Czyszczenie przewodów, protokół. 180 zł.'),
-                ('09.10.2024', 'Czyszczenie, wymiana wkładu.'),
-              ])
-                div(classes: 'client-card-visit', [
-                  span(classes: 'client-card-date', [.text(date)]),
-                  span([.text(note)]),
-                ]),
-            ]),
-            div(classes: 'client-card-note', [.text('Pies na podwórku. Wejście od garażu.')]),
           ]),
           div(classes: 'phone-buttons', [
             for (final (label, modifier) in [('Odrzuć', 'is-decline'), ('Odbierz', 'is-answer')])
@@ -210,15 +203,14 @@ class IncomingCallCard extends StatelessComponent {
       textAlign: .center,
     ),
     css('.phone-caller-label').styles(color: Palette.onDarkMuted, fontSize: 13.px),
-    css('.phone-caller-name').styles(color: Palette.paper, fontSize: 24.px, fontWeight: .w600),
-    css('.phone-caller-number').styles(color: Palette.onDarkMuted, fontFamily: monoFont, fontSize: 14.px),
+    css('.phone-caller-number').styles(color: Palette.paper, fontFamily: monoFont, fontSize: 24.px),
     css('.client-card').styles(
       display: .flex,
       padding: .all(16.px),
       margin: .symmetric(horizontal: 12.px),
       radius: .circular(18.px),
       flexDirection: .column,
-      gap: Gap(row: 12.px),
+      gap: Gap(row: 10.px),
       textAlign: .left,
       backgroundColor: Palette.white,
     ),
@@ -228,60 +220,33 @@ class IncomingCallCard extends StatelessComponent {
       alignItems: .center,
       gap: Gap(column: 8.px),
     ),
-    css('.client-card-title').styles(
-      color: Palette.muted,
-      fontSize: 12.px,
-      fontWeight: .w600,
-      letterSpacing: 0.04.em,
-    ),
+    css('.client-card-app').styles(color: Palette.muted, fontSize: 13.px, fontWeight: .w600),
+    css('.client-card-close').styles(fontSize: 24.px, lineHeight: 1.em),
+    css('.client-card-name').styles(fontSize: 22.px, fontWeight: .w700, lineHeight: 1.25.em),
     css('.client-card-due').styles(
       padding: .symmetric(vertical: 3.px, horizontal: 8.px),
       radius: .circular(5.px),
+      alignSelf: .start,
       color: Palette.accentOnBg,
-      fontSize: 12.px,
+      fontSize: 13.px,
       fontWeight: .w600,
       backgroundColor: Palette.accentBg,
     ),
-    css('.client-card-address').styles(fontSize: 15.px, lineHeight: 1.35.em),
-    css('.client-card-tags').styles(
-      display: .flex,
-      flexWrap: .wrap,
-      gap: Gap(row: 6.px, column: 6.px),
-    ),
-    css('.tag').styles(
-      padding: .symmetric(vertical: 4.px, horizontal: 8.px),
-      border: .all(color: Palette.line, width: 1.px, style: .solid),
-      radius: .circular(5.px),
-      fontSize: 13.px,
-    ),
-    css('.client-card-visits').styles(
-      display: .flex,
+    css('.client-card-equipment').styles(fontSize: 16.px, fontWeight: .w600, lineHeight: 1.35.em),
+    css('.client-card-visit').styles(
       padding: .only(top: 10.px),
       border: .only(
-        top: .solid(color: Palette.lineLight, width: 1.px),
+        top: .solid(color: Palette.line, width: 1.px),
       ),
-      flexDirection: .column,
-      gap: Gap(row: 8.px),
-    ),
-    css('.client-card-visit').styles(
-      display: .grid,
-      gap: Gap(column: 8.px),
-      fontSize: 14.px,
-      lineHeight: 1.35.em,
-      raw: {'grid-template-columns': '78px 1fr'},
-    ),
-    css('.client-card-date').styles(
-      padding: .only(top: 2.px),
       color: Palette.muted,
-      fontFamily: monoFont,
-      fontSize: 12.px,
-    ),
-    css('.client-card-note').styles(
-      padding: .symmetric(vertical: 8.px, horizontal: 10.px),
-      radius: .circular(8.px),
       fontSize: 14.px,
-      lineHeight: 1.4.em,
-      backgroundColor: Palette.paper,
+    ),
+    css('.client-card-date').styles(color: Palette.ink, fontFamily: monoFont),
+    css('.client-card-address').styles(
+      margin: .only(top: (-4).px),
+      color: Palette.text2,
+      fontSize: 15.px,
+      lineHeight: 1.35.em,
     ),
     css('.phone-buttons').styles(
       display: .flex,
