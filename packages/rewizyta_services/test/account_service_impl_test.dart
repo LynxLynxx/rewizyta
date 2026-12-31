@@ -208,7 +208,7 @@ void main() {
 
   group('account deletion', () {
     const user = UserSession(userId: 'user-1');
-    const password = 'haslo-123';
+    const password = 'password-123';
     const refusedPassword = AuthFailedException(AuthFailure.invalidCredentials);
     const unconfirmed = TypeMatcher<DeletionUnconfirmedException>();
     late List<String> calls;
@@ -412,7 +412,7 @@ void main() {
       test('a password change waits for the deletion and keeps the marker', () async {
         final deletion = delete();
         final change = expectLater(
-          service.changePassword(currentPassword: password, newPassword: 'nowe-haslo'),
+          service.changePassword(currentPassword: password, newPassword: 'new-password'),
           throwsA(isA<AuthFailedException>().having((e) => e.failure, 'f', AuthFailure.unknown)),
         );
         await pumpEventQueue();
@@ -544,7 +544,7 @@ void main() {
       test('another refused password is wrong, and the kept one still counts', () async {
         refusePassword();
 
-        await expectLater(delete('inne-haslo'), throwsA(refusedPassword));
+        await expectLater(delete('other-password'), throwsA(refusedPassword));
         verifyNotWiped();
 
         await delete();
@@ -660,7 +660,7 @@ void main() {
     }
 
     group('changePassword', () {
-      const newPassword = 'jeszcze dłuższe hasło';
+      const newPassword = 'an even longer password';
 
       setUp(() async {
         answer(AccountFailure.offline);
