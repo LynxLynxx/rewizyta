@@ -28,8 +28,8 @@ export class SupabaseReminderStore implements ReminderStore, SmsQueueStore, SmsD
     await this.call('settle_due_sms', {});
   }
 
-  async claimDueSms(): Promise<ClaimedSms | null> {
-    const rows = await this.call<ClaimedSms[]>('claim_due_sms', {});
+  async claimDueSms(billing: boolean): Promise<ClaimedSms | null> {
+    const rows = await this.call<ClaimedSms[]>('claim_due_sms', { p_billing: billing });
     return rows[0] ?? null;
   }
 

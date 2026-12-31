@@ -197,8 +197,11 @@ Three products, all one-time purchases:
 | Przypomnienia, 12 months | Server-sent reminders for a year; the cheaper rate per month. |
 | Przypomnienia, 1 month | The same for 30 days. |
 | Top-up pack, 200 SMS | Extra messages above the fair-use pool. |
-| Fair-use pool while a pass is active | 300 SMS / month, manual messages included. |
+| Fair-use pool while a pass or the trial is active | 300 messages / month, manual messages included. |
 | Trial | 30 days of reminders; the waitlist promo code makes it 90 days. |
+
+A message counts once against the pool and has at most three SMS. Automatic
+reminders go to Polish numbers only.
 
 Prices are set in the Play listing and on the website at launch. The price
 points, the margin sheet behind them and the competitor research live in

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Starts the app for QA on a dedicated Android emulator: debug build without .env
 # (so offline, no-op adapters), empty database, left open on the first screen.
+# With --supabase the build talks to the running local Supabase stack instead,
+# so the seeded account can sign in; the database is not reset.
 # The last stdout line is the device id; everything else goes to stderr.
 # Needs the generated code (melos run gen / l10n). Stop with tool/qa_stop.sh.
 set -euo pipefail
@@ -25,7 +27,25 @@ fail_boot() { tail -n 30 "$log" >&2; fail "$1; see $log, then run bash tool/qa_s
 adb_qa() { "$adb" -s "$device" "$@"; }
 
 main() {
-  local tool pid i running packages
+  local tool pid i running packages stack url api_port= API_URL='' PUBLISHABLE_KEY=''
+  local defines=()
+  if [ $# -gt 1 ] || { [ $# -eq 1 ] && [ "$1" != --supabase ]; }; then
+    echo "usage: bash tool/qa_start.sh [--supabase]"
+    exit 2
+  fi
+  if [ $# -eq 1 ]; then
+    stack=$(supabase status -o env 2>/dev/null) ||
+      fail "the local Supabase stack is down; run: supabase start && supabase db reset"
+    eval "$stack"
+    # Only this machine's stack: never build a QA app against a hosted project.
+    url='^http://(127\.0\.0\.1|localhost):([0-9]+)/?$'
+    [[ "$API_URL" =~ $url ]] || fail "API_URL is not a local http address: '$API_URL'"
+    api_port=${BASH_REMATCH[2]}
+    [ -n "$PUBLISHABLE_KEY" ] || fail "supabase status gave no PUBLISHABLE_KEY"
+    defines=(--dart-define=SUPABASE_URL="$API_URL"
+      --dart-define=SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY")
+    echo "qa_start: the database is left as it is; supabase db reset gives fresh seed data"
+  fi
   for tool in "$emulator" "$adb" "$avdmanager"; do
     [ -x "$tool" ] || fail "missing Android SDK tool: $tool"
   done
@@ -47,7 +67,8 @@ main() {
     echo no | "$avdmanager" create avd -n "$avd" -d pixel_6 -k "$image"
   fi
 
-  (cd apps/mobile && flutter build apk --debug)
+  # The ${...+...} form: bash 3.2 calls an empty array unbound under set -u.
+  (cd apps/mobile && flutter build apk --debug ${defines[@]+"${defines[@]}"})
 
   # These emulator flags and the waits below passed together on a loaded machine;
   # which of them mattered was not isolated.
@@ -63,6 +84,9 @@ main() {
     [ "$SECONDS" -lt 300 ] || fail_boot "no boot within 300 s"
     sleep 2
   done
+
+  # Inside the emulator 127.0.0.1 is the emulator itself.
+  if [ -n "$api_port" ]; then adb_qa reverse "tcp:$api_port" "tcp:$api_port"; fi
 
   adb_qa shell settings put global hide_error_dialogs 1
   for i in window_animation_scale transition_animation_scale animator_duration_scale; do
@@ -81,5 +105,5 @@ main() {
   adb_qa shell pidof "$app" >/dev/null || fail "$app is not running 30 s after launch"
 }
 
-main >&2
+main "$@" >&2
 echo "$device"

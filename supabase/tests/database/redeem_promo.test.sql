@@ -42,6 +42,10 @@ from unnest(array['1', '2', '3', '4', '5', '6', '7', '8', '9', 'B', 'C', 'D']) c
 update public.profiles set timezone = 'Pacific/Kiritimati' where user_id = pg_temp.account(1);
 update public.profiles set timezone = 'Not/AZone' where user_id = pg_temp.account(2);
 
+-- Without the sign-up trial, so the dates below come from the codes alone.
+update public.profiles set paid_until = null
+where user_id in (select pg_temp.account(n) from generate_series(1, 11) n);
+
 -- S107: a first redeem, paid_until null.
 set local role service_role;
 select is(

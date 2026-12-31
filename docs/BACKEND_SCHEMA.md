@@ -136,7 +136,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `sms_template` | `text` not null | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
 | `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
 | `reminders_enabled` | `boolean` not null default true | Automatic reminders. When false, the daily job creates no due reminders for this account. |
-| `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass is active). Only the server changes it. |
+| `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass or the trial is active). Only the server changes it. |
 | `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
 | `home_lat`, `home_lng` | `double precision` **enc** | Where the day starts and ends; null = first stop. Usually the technician's home, so encrypted as text like `clients.lat/lng`. |
 | `work_start`, `work_end` | `time` | Default `08:00`–`16:00`. |
@@ -144,7 +144,7 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `slot_minutes` | `integer` | Default 60, `> 0`. Length of one visit slot. |
 | `travel_speed_kmh` | `integer` | Default 40, `> 0`. Turns straight-line distance into a travel estimate. |
 | `route_mode` | `text` not null | `nearest_neighbour` (default), `manual`. |
-| `paid_until` | `date` | Reminders are sent while `paid_until >= today`. `redeem-promo` moves it to the later of its value and today + 90 days, today being the date in `Europe/Warsaw`; `verify-purchase` (passes, not built yet) will extend it too. Only the server changes it. |
+| `paid_until` | `date` | The last day whose reminders are sent (`claim_due_sms`, with billing on). Starts at sign-up: today in `Europe/Warsaw` + 30. `redeem-promo` moves it to the later of its value and today + 90 days, today being the date in `Europe/Warsaw`; `verify-purchase` (passes, not built yet) will extend it too. Only the server changes it. |
 | `portal_enabled` | `boolean` default true | Whether the client portal may show this technician's cards at all (see `client_links`). The switch in Settings. Not built: comes with the portal's migration. |
 | `created_at, updated_at, deleted_at` | | |
 
@@ -391,10 +391,15 @@ queue.
 
 The daily job reads and writes through `due_reminder_accounts()`,
 `due_reminders_to_create(user, now)` and `create_due_reminders(user, reminders)`,
-and the sending job through `settle_due_sms()`, `claim_due_sms()`,
+and the sending job through `settle_due_sms()`, `claim_due_sms(p_billing boolean default true)`,
 `finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
 the delivery webhook through `record_sms_delivery(id, provider_message_id,
 error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+
+A claim sets `failed` with `error` `unreadable` and, when `p_billing` is true
+(or omitted), `unsupported_number` (not `+48` and nine digits) or `too_long`
+(more than three SMS). The index `reminders (user_id, sent_at) where sent_at is
+not null` serves its count of the month's messages.
 
 After a delivery report, `delivered` means the SMS reached the phone; it
 replaces every other status and clears `error`. `failed` means it did not, and

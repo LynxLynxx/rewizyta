@@ -113,7 +113,9 @@ end;
 $$;
 
 -- Sign-up: the user's data key, then the profile with the schema defaults, so a
--- new phone has a profile to pull. Runs inside the auth.users insert; if it
+-- new phone has a profile to pull, and the 30-day reminder trial: today in
+-- Europe/Warsaw, every new profile's time zone, plus 30. Set only here, so it
+-- never overwrites the date of a redeemed code. Runs inside the auth.users insert; if it
 -- fails, the sign-up fails, which is right: there is no account without a key.
 create function public.handle_new_user()
 returns trigger
@@ -126,7 +128,8 @@ begin
     encode(extensions.gen_random_bytes(32), 'base64'),
     'pii_key:' || new.id
   );
-  insert into public.profiles (user_id) values (new.id);
+  insert into public.profiles (user_id, paid_until)
+  values (new.id, (now() at time zone 'Europe/Warsaw')::date + 30);
   return new;
 end;
 $$;

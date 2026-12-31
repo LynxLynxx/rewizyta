@@ -91,7 +91,8 @@ banner and confirmations (C1 and C2, 2026-12-16:
   the docs it changes (`APP_FLOW.md` row, `IMPLEMENTATION_PLAN.md` item).
 - A journey from `APP_FLOW.md` gets a Maestro flow only where it can run from an
   empty database offline; screens that need a pulled profile (Ustawienia) are
-  covered by page tests, and a flow needs a signed-in, seeded stack first (the
-  local seed from #70 is the start of one).
+  covered by page tests, and a flow needs a signed-in, seeded stack first
+  (`bash tool/qa_start.sh --supabase`, after `supabase start` and
+  `supabase db reset`, runs the app against the local seed from #70).
 - Anything that only the design shows and no doc backs (SMS balance, "Dokup SMS",
   "Wyślij do księgowej", fake call screens) stays out until billing (V1).
