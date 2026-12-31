@@ -1405,7 +1405,8 @@ that the portal shows a card on the technician's instruction.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
     card, so after an app update that changes the schema there is none until the
-    app has been opened. In a build with a backend it needs a stored session
+    app has been opened. After the app was killed mid-write there is none either
+    until it is next opened, as a read-only open cannot roll the journal back. In a build with a backend it needs a stored session
     whose user is the account the database holds. The database is closed before
     the answer is sent.
   - At most one call is being looked up and at most one has the card

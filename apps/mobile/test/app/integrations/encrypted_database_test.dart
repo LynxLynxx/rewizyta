@@ -346,8 +346,15 @@ void main() {
   });
 
   group('S120: opened for reading', () {
-    Future<T> onReadOnly<T>(Future<T> Function(AppDatabase db) body) async {
-      final db = AppDatabase(openEncryptedDatabaseForReading());
+    Future<T> onReadOnly<T>(
+      Future<T> Function(AppDatabase db) body, {
+      FlutterSecureStorage? storage,
+    }) async {
+      final db = AppDatabase(
+        storage == null
+            ? openEncryptedDatabaseForReading()
+            : openEncryptedDatabaseForReading(storage: storage),
+      );
       try {
         return await body(db);
       } finally {
@@ -412,8 +419,19 @@ void main() {
       await expectRefused(encryption(DatabaseEncryptionError.unreadable));
 
       keystore[databaseKeyName] = 'ab' * 32;
-      await expectRefused(encryption(DatabaseEncryptionError.unreadable, 14));
+      await expectRefused(encryption(DatabaseEncryptionError.unreadable));
       expect(files(), isEmpty);
+    });
+
+    test('with no file the keystore is not read', () async {
+      final storage = MockFlutterSecureStorage();
+
+      await expectLater(
+        onReadOnly(notes, storage: storage),
+        throwsA(isA<DatabaseEncryptionException>()),
+      );
+
+      verifyZeroInteractions(storage);
     });
 
     test('with a key that does not fit', () async {
@@ -437,12 +455,17 @@ void main() {
       await expectRefused(encryption(DatabaseEncryptionError.unreadable, 26));
     });
 
-    for (final version in [0, 2]) {
+    // Drift creates everything for 0, which stops at the first index that is there, and
+    // has no strategy to get from 2 to 1.
+    for (final (version, error) in [
+      (0, isA<SqliteException>().having((e) => e.message, 'message', contains('already exists'))),
+      (2, isA<Exception>().having((e) => '$e', 'text', contains('strategy for schema updates'))),
+    ]) {
       test('with schema version $version', () async {
         await onDatabase(write);
         setVersion(version);
 
-        await expectRefused(isA<Object>());
+        await expectRefused(error);
       });
     }
 

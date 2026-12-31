@@ -40,6 +40,10 @@ QueryExecutor openEncryptedDatabase({FlutterSecureStorage storage = deviceStorag
 QueryExecutor openEncryptedDatabaseForReading({FlutterSecureStorage storage = deviceStorage}) {
   return LazyDatabase(() async {
     final file = await _databaseFile();
+    // Before the keystore: on Android a first read can generate its wrapping keys.
+    if (!file.existsSync()) {
+      throw const DatabaseEncryptionException(DatabaseEncryptionError.unreadable);
+    }
     final key = await storage.read(key: databaseKeyName);
     if (key == null) {
       throw const DatabaseEncryptionException(DatabaseEncryptionError.unreadable);
@@ -56,8 +60,8 @@ QueryExecutor openEncryptedDatabaseForReading({FlutterSecureStorage storage = de
       }
       return db;
     });
-    // Drift's version check stays on: another schema version would need a
-    // migration, which cannot write here and so throws.
+    // Drift's version check stays on: it throws on another schema version, as
+    // nothing can be migrated here.
     return NativeDatabase.opened(db);
   });
 }

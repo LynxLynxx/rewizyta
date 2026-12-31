@@ -71,9 +71,16 @@ object CallerCard {
     }
 
     private fun found(call: Ringing, caller: Caller?) {
+        if (caller == null || !slots.holds(call)) return end(call)
+        // The mode now, ahead of the next poll.
+        val mode = call.context.getSystemService(AudioManager::class.java).mode
+        // Held: a next call or follow() drops it with the call's other posts.
+        if (call.watch.mayBeOver(mode)) return post(call, POLL_MILLIS) { found(call, caller) }
         val previous = slots.shown
-        if (caller == null || !slots.found(call)) return end(call)
+        if (!slots.found(call)) return end(call)
         previous?.let(::end)
+        // Never a quiet poll here, so reading early only brings the answer forward.
+        if (call.watch.read(mode) == CallWatch.Event.ANSWERED) answered(call)
         call.caller = caller
         open(call)
     }
