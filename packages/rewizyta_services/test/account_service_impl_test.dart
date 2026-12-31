@@ -418,6 +418,21 @@ void main() {
         await expectLater(delete(), failsWith(AccountFailure.unauthorized));
       });
 
+      test('a deletion queued after a new sign-in does not end as an earlier one did', () async {
+        release.complete();
+        await delete();
+        // The same user id has a session again.
+        session = user;
+        when(() => auth.reauthenticate(any())).thenAnswer((_) async => session = null);
+
+        final first = expectLater(delete(), failsWith(AccountFailure.unauthorized));
+        final second = expectLater(delete(), failsWith(AccountFailure.unauthorized));
+
+        await first;
+        await second;
+        verify(api.delete).called(1);
+      });
+
       test("after a deletion, another account's deletion reaches the server", () async {
         release.complete();
         await delete();
