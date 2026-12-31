@@ -50,7 +50,7 @@ class _OnboardingViewState()
     }
   }
 
-  /// `onboardingStart` on the second step: to the import or to the new-client form.
+  /// `onboardingStart` on the last step: to the import or to the new-client form.
   Future<void> _start() async {
     switch (context.read<OnboardingCubit>().state.source) {
       case OnboardingSource.manual:
