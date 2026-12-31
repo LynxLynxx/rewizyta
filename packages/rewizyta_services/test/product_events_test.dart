@@ -125,6 +125,20 @@ void main() {
     );
   });
 
+  test('an account that has not answered sends nothing after one that agreed', () async {
+    await consent.setGranted(granted: true);
+    await pumpEventQueue();
+    analytics.events.clear();
+
+    session.session = null;
+    await pumpEventQueue();
+    session.session = const UserSession(userId: 'u2');
+    await pumpEventQueue();
+    await work();
+
+    expect(analytics.events, isEmpty);
+  });
+
   test('without consent nothing is sent, and nothing from before is sent later', () async {
     await work();
     expect(analytics.events, isEmpty);
