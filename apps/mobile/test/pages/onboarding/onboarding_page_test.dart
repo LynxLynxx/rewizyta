@@ -568,6 +568,8 @@ void main() {
     expect(find.byType(TextFormField), findsNothing);
     expect(find.text('Użyj kodu'), findsNothing);
     expect(find.text('Pomiń'), findsNothing);
+    // The buttons changed places: past the tap guard.
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Dalej'));
     verify(cubit.next).called(1);
     await tester.tap(find.text('Wstecz'));
