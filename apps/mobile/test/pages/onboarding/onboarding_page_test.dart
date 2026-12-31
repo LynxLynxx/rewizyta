@@ -160,6 +160,15 @@ void main() {
     );
   });
 
+  testWidgets('skip is disabled while loading', (tester) async {
+    await pumpView(tester, const OnboardingState());
+
+    expect(
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Pomiń')).onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('finished opens Dziś', (tester) async {
     await pumpView(tester, loaded);
 

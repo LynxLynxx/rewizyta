@@ -15,12 +15,12 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final (step, canSubmit, isSaving, isRedeemed) = context
+    final (step, canSubmit, isBusy, isRedeemed) = context
         .select<OnboardingCubit, (OnboardingStep, bool, bool, bool)>(
           (cubit) => (
             cubit.state.step,
             cubit.state.canSubmit,
-            cubit.state.isSaving,
+            cubit.state.isLoading || cubit.state.isSaving,
             cubit.state.promo is PromoRedeemed,
           ),
         );
@@ -40,7 +40,7 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
             child: Text(l10n.onboardingNext),
           ),
           secondaryLabel: l10n.onboardingSkip,
-          onSecondary: isSaving ? null : () => unawaited(context.read<OnboardingCubit>().skip()),
+          onSecondary: isBusy ? null : () => unawaited(context.read<OnboardingCubit>().skip()),
         ),
         OnboardingStep.promo when isRedeemed => OnboardingActionBar(
           primary: FilledButton(
@@ -53,7 +53,7 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
         OnboardingStep.promo => OnboardingActionBar(
           primary: const OnboardingPromoUseButton(),
           secondaryLabel: l10n.onboardingSkip,
-          onSecondary: isSaving ? null : () => context.read<OnboardingCubit>().next(),
+          onSecondary: isBusy ? null : () => context.read<OnboardingCubit>().next(),
         ),
         OnboardingStep.callerCard => const OnboardingCallerActions(),
         OnboardingStep.analytics => const OnboardingAnalyticsActions(),

@@ -1114,6 +1114,18 @@ void main() {
     await flush();
   }
 
+  test('skip before loading ends does nothing', () async {
+    consentIs(AnalyticsConsent.undecided);
+
+    await cubit.skip();
+    await flush();
+
+    verifyNever(catalogService.ensureDefaults);
+    verifyNever(() => consent.setGranted(granted: any(named: 'granted')));
+    expect(signals, isEmpty);
+    expect(cubit.state, const OnboardingState());
+  });
+
   test('S379: skip on the profile step opens the question without finishing', () async {
     await skippedToQuestion();
 
@@ -1198,6 +1210,8 @@ void main() {
 
     expect(cubit.state.step, OnboardingStep.analytics);
     expect(cubit.state.isSaving, isFalse);
+    expect(cubit.state.tradesFailed, isTrue);
+    expect(cubit.state.ownedTrades, isEmpty);
     expect(errors, hasLength(1));
   });
 

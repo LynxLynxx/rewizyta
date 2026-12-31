@@ -136,9 +136,10 @@ class OnboardingCubit(
 
   /// `CatalogService.ensureDefaults()`, then the question about analytics or,
   /// when it is not asked, [OnboardingSignal.finished]. [state] stays saving
-  /// after that signal: the page is leaving.
+  /// after that signal: the page is leaving. Ignored while loading, before it is
+  /// known whether to ask, and while saving.
   Future<void> skip() async {
-    if (state.isSaving) return;
+    if (state.isLoading || state.isSaving) return;
     if (!await _save(_catalogService.ensureDefaults)) return;
     if (!state.asksAnalytics) {
       emitSignal(OnboardingSignal.finished);
@@ -158,7 +159,7 @@ class OnboardingCubit(
       state.copyWith(
         isSaving: false,
         ownedTrades: owned,
-        tradesFailed: owned == null ? null : false,
+        tradesFailed: owned == null,
         step: OnboardingStep.analytics,
         askedAfterSkip: true,
       ),
