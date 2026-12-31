@@ -65,13 +65,14 @@ Limits:
 
 ## Help page, "code answer"
 
-The code is said to work for 12 months from the launch. `waitlist_purge()` also
-deletes a list row, and its code, 30 days after its owner leaves the list. The
-approved text is kept as given.
+The code is said to work once, for 12 months from the launch, and only 30 more
+days after its owner leaves the list. `waitlist_purge()` deletes a list row, and
+its code, at whichever of the two comes first. The sentence about leaving the
+list was approved and added after the review.
 
 ## Commands
 
-`melos` ran with Dart 3.13.2 first on `PATH`, on the code of `b448fd6`.
+`melos` ran with Dart 3.13.2 first on `PATH`, on the code with the added sentence.
 
 | Command | Result |
 |---|---|

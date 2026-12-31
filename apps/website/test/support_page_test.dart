@@ -59,7 +59,7 @@ void main() {
       'Krótkie odpowiedzi na pytania o aplikację.',
       ...launchedQuestions,
       'Aplikacja jest darmowa. Automatyczne SMS-y są darmowe przez 30 dni od założenia konta. Szczegóły: ',
-      'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Nie możesz go znaleźć? Napisz na ',
+      'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. Nie możesz go znaleźć? Napisz na ',
       ' z adresu podanego przy zapisie.',
       phonesAnswer,
       exportAnswer,
