@@ -86,6 +86,7 @@ void main() {
   late MockAuthApi auth;
   late UserSession? session;
   late List<String> started;
+  late bool isOpenAtSupabaseDispose;
   late List<FakeApp> apps;
   late List<ReceivePort> ports;
 
@@ -143,13 +144,18 @@ void main() {
     Future<void> Function()? initSupabase,
     Future<void> Function()? beforeContainer,
     Future<void> Function()? afterContainer,
+    Future<void> Function()? onSupabaseDispose,
     Duration appWait = short,
   }) => BackgroundSyncTask(
     initSupabase: () async {
       await initSupabase?.call();
       started.add('supabase');
     },
-    disposeSupabase: () async => started.add('supabase disposed'),
+    disposeSupabase: () async {
+      isOpenAtSupabaseDispose = Dependencies.instance.isInitialized;
+      started.add('supabase disposed');
+      await onSupabaseDispose?.call();
+    },
     initContainer: () async {
       started.add('container');
       await beforeContainer?.call();
@@ -228,6 +234,8 @@ void main() {
       expect(await task().run(), isTrue);
 
       expect(watch.elapsed, greaterThanOrEqualTo(short));
+      // A normal end closes the database first.
+      expect(isOpenAtSupabaseDispose, isFalse);
       expect((api.pushes, api.pulls), (1, 1));
       expect((await stored()).pending, 0);
       expect(started, ['supabase', 'container', 'supabase disposed']);
@@ -358,6 +366,8 @@ void main() {
       await Future<void>.delayed(short);
       // The request is still out.
       expect(isAnswered, isFalse);
+      // A stop closes Supabase without waiting for it.
+      expect(isOpenAtSupabaseDispose, isTrue);
       api.hold!.complete();
       await appStart;
 
@@ -390,6 +400,23 @@ void main() {
       expect(await run, isTrue);
       expect((await stored()).pending, before);
       expect(api.pulls, 0);
+    });
+
+    test('S180: a Supabase that fails to close is not answered before the database is', () async {
+      await addOfflineClient();
+      api.hold = Completer<void>();
+      final run = task(onSupabaseDispose: () async => throw StateError('no')).run();
+      await api.pushCalled.future;
+
+      var isAnswered = false;
+      final appStart = startApp().then((_) => isAnswered = true);
+      await Future<void>.delayed(short);
+      expect(isAnswered, isFalse);
+      api.hold!.complete();
+      await appStart;
+
+      expect(Dependencies.instance.isInitialized, isFalse);
+      expect(await run, isTrue);
     });
 
     test('S180: a late push answer after the app marked a deletion leaves the mark', () async {

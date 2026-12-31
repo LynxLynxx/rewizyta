@@ -15,6 +15,7 @@ import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/background_sync.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// A session as supabase_flutter stores it, of [userId], ending [left] from now.
@@ -120,6 +121,10 @@ void main() {
     final refresh = await held.future;
     expect(refresh.uri.path, '/auth/v1/token');
     // The refresh starts during the start-up; the sync comes to wait for it.
+    while (!Dependencies.instance.isInitialized ||
+        !Dependencies.instance.get<SyncService>().status.isSyncing) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     await pause();
 
     final stop = background.stop();
