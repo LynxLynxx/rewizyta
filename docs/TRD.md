@@ -1386,7 +1386,7 @@ that the portal shows a card on the technician's instruction.
     speaks (a silent ringer leaves the mode normal). A call waiting behind another changes no mode when answered, so its
     card starts as after an answer and has no limit.
   - It can be dragged up and down and remembers the place as a share of the
-    screen height. After the answer it shrinks to a strip (`AfterAnswer`, the
+    screen height, upright and sideways apart. After the answer it shrinks to a strip (`AfterAnswer`, the
     default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
     long press on the app's name switches the two.
   - Android hides overlays over Settings, permission dialogs and other screens

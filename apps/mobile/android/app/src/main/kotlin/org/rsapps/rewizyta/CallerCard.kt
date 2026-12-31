@@ -140,8 +140,11 @@ object CallerCard {
         val density = context.resources.displayMetrics.density
         val width = minOf(screen.bounds.width() - (24 * density).toInt(), (480 * density).toInt())
         val params = overlayParams(width)
-        // The strip and the card each remember their own place.
-        val place = if (shown.phase == Phase.STRIP) "strip_top" else "card_top"
+        // The strip and the card each remember their own place, upright and sideways apart: a
+        // place that is clear one way can lie over the answer controls the other way.
+        val wide = screen.bounds.width() > screen.bounds.height()
+        val place = (if (shown.phase == Phase.STRIP) "strip_top" else "card_top") +
+            if (wide) "_wide" else ""
         val preferences = preferences(context)
 
         lateinit var view: DraggableFrame
@@ -174,7 +177,7 @@ object CallerCard {
             MeasureSpec.makeMeasureSpec(usableHeight, MeasureSpec.AT_MOST),
         )
         // Sideways the banner takes the upper part of the screen, so the card starts at the bottom.
-        val below = shown.phase != Phase.STRIP && screen.bounds.width() > screen.bounds.height()
+        val below = wide && shown.phase != Phase.STRIP
         val share = preferences.getFloat(place, if (below) 1f else CardPlace.DEFAULT_SHARE)
         params.y = CardPlace.top(share, usableHeight, view.measuredHeight)
         windows.addView(view, params)
