@@ -37,3 +37,17 @@ Plain build (`bash tool/qa_start.sh`, no backend, no PostHog key), same commit.
 |---|---|---|---|
 | S197: no analytics switch, sign-out still there | ✅ | The whole Account screen fits without scrolling: no `accountAnalytics` row or hint, `accountSignOut` present. Command: `maestro --device emulator-5580 hierarchy`, `adb -s emulator-5580 exec-out screencap -p`. | [account](r1-s197-account-no-backend.png) |
 | Observed: export without a backend | ✅ | The button is enabled; a tap shows the snackbar `errorOffline`. | [snackbar](r1-s197-export-tap.png) |
+
+# App in the background (second round, commit 7cc935d)
+
+Run by the worker on emulator-5580 against the local Supabase stack, not by an independent QA agent. The export was
+held by pausing the local edge runtime container around the tap, then released while the app was behind the launcher.
+
+| Check | Result | Notes |
+|---|---|---|
+| Plain export | ✅ | The share sheet opens with `rewizyta-2026-12-31.zip`. |
+| Home during the export | ✅ | 12 s after the release the launcher is on top, no sheet, and `ls -R cache` is empty. |
+| Return to the app | ✅ | The sheet opens. After closing it no second sheet appears, there is no error and the button is enabled. |
+| Second export | ✅ | The sheet opens again. |
+
+`adb -s emulator-5580 logcat -d -s flutter:V AndroidRuntime:E` showed no lines.
