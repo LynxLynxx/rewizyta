@@ -952,15 +952,32 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
-   - The PostHog person is deleted through the EU API. Its `distinctId` is the
-     account id, which analytics events carry.
+   - The PostHog person is deleted through the EU API
+     (`delete-account/posthog.ts`, below). Its `distinctId` is the account id,
+     which analytics events carry.
      Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
 
-   The PostHog delete is not built yet. The e-mail is
-   (`delete-account/mail.ts`):
+   The PostHog delete (`delete-account/posthog.ts`):
+   - It sends `POST
+     https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/`
+     with `{"distinct_ids": ["<account id>"], "delete_events": true}` and
+     nothing else about the account. PostHog removes the person, and the events
+     later in a batch, not at once.
+   - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
+     `person:write` only, not the project key that ships in the app. Without it
+     and the project id nothing is sent; with one of the two, one log line names
+     the missing one.
+   - It runs after the commit, in the background, independently of the e-mail,
+     after every successful call, so a repeated call tries again. An account
+     that never agreed to analytics has no person, which counts as success.
+   - One try of at most 10 seconds, no queue. A failure logs `delete-account:
+     PostHog did not delete <account id>`, and the operator repeats it by hand
+     (`supabase/README.md`, "Deleting an account on request").
+
+   The e-mail (`delete-account/mail.ts`):
    - `delete_account` returns the address only to the call that deleted the
      account, so a repeated call mails nothing.
    - The function sends it through the e-mail adapter after the commit, in the
