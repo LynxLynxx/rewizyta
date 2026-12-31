@@ -105,6 +105,31 @@ void main() {
     expect(find.text('83 znaki · 1 SMS'), findsOneWidget);
   });
 
+  testWidgets('S233: warns about a too long template and never blocks save', (tester) async {
+    final states = StreamController<SettingsState>.broadcast();
+    addTearDown(states.close);
+    whenListen(cubit, states.stream, initialState: loaded.copyWith(template: 'a' * 460));
+
+    await tester.pumpApp(subject());
+    final l10n = tester.element(find.byType(SettingsView)).l10n;
+    final warning = find.text(l10n.smsTooLong(3));
+    for (final length in [460, 459]) {
+      states.add(loaded.copyWith(template: 'a' * length));
+      await tester.pump();
+      final count = find.text(l10n.settingsSmsCount(length, length == 460 ? 4 : 3));
+      await tester.scrollUntilVisible(
+        count,
+        length == 460 ? 200 : -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+
+      expect(count, findsOneWidget);
+      expect(warning, length == 460 ? findsOneWidget : findsNothing);
+      await scrollTo(tester, save);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    }
+  });
+
   testWidgets('a placeholder chip adds it to the template', (tester) async {
     when(() => cubit.state).thenReturn(loaded);
 

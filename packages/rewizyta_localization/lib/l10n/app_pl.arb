@@ -507,6 +507,15 @@
       }
     }
   },
+  "smsTooLong": "To więcej niż {max} SMS-y. Takiego przypomnienia nie wyślemy. Skróć szablon.",
+  "@smsTooLong": {
+    "description": "Settings: under the SMS count when the reminder needs more than {max} SMS, which the server will not send.",
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
   "settingsSampleName": "Jan",
   "@settingsSampleName": {
     "description": "Settings: what {imie} shows in the preview."

@@ -33,6 +33,17 @@ void main() {
     expect(smsPlaceholders, ['imie', 'usluga', 'termin', 'firma', 'telefon']);
   });
 
+  test('the view model counts the text and marks it too long past three SMS', () {
+    expect(
+      SmsPreviewViewModel.of('a' * 459),
+      SmsPreviewViewModel(text: 'a' * 459, characters: 459, segments: 3, isTooLong: false),
+    );
+    expect(
+      SmsPreviewViewModel.of('a' * 460),
+      SmsPreviewViewModel(text: 'a' * 460, characters: 460, segments: 4, isTooLong: true),
+    );
+  });
+
   testWidgets('every validation error has a message', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
