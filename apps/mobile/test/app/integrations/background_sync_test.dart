@@ -107,6 +107,8 @@ void main() {
   });
 
   tearDown(() async {
+    // A test that failed with a push held would hang the reset below.
+    if (api.hold case final hold? when !hold.isCompleted) hold.complete();
     for (final app in apps) {
       app.close();
     }
@@ -416,6 +418,49 @@ void main() {
       await appStart;
 
       expect(Dependencies.instance.isInitialized, isFalse);
+      expect(await run, isTrue);
+    });
+
+    test('S180: an answer that lands while Supabase closes is dropped', () async {
+      await addOfflineClient();
+      final before = (await stored()).pending;
+      api.hold = Completer<void>();
+      final background = task(
+        onSupabaseDispose: () async {
+          api.hold!.complete();
+          await Future<void>.delayed(short);
+        },
+      );
+      final run = background.run();
+      await api.pushCalled.future;
+
+      await background.stop();
+
+      expect(await run, isTrue);
+      expect((await stored()).pending, before);
+      expect(api.pulls, 0);
+    });
+
+    test('every stop asked for during a run is answered', () async {
+      await addOfflineClient();
+      api.hold = Completer<void>();
+      final run = task().run();
+      await api.pushCalled.future;
+      final port = IsolateNameServer.lookupPortByName(taskPortName)!;
+      final answers = [ReceivePort(), ReceivePort()];
+      ports.addAll(answers);
+      final stopped = [for (final answer in answers) answer.first];
+
+      for (final answer in answers) {
+        port.send(['stop', answer.sendPort]);
+      }
+      await Future<void>.delayed(short);
+      api.hold!.complete();
+
+      expect(await Future.wait(stopped).timeout(const Duration(seconds: 5)), [
+        'stopped',
+        'stopped',
+      ]);
       expect(await run, isTrue);
     });
 
