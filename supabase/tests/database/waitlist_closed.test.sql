@@ -3,7 +3,7 @@
 -- waitlist_signup() cannot differ.
 begin;
 
-select plan(20);
+select plan(21);
 
 delete from public.waitlist_signups;
 delete from public.waitlist_opt_outs;
@@ -105,6 +105,13 @@ select ok(
   'and it can unsubscribe'
 );
 reset role;
+
+-- now() is fixed, so no date above can tell Warsaw from UTC: check the source.
+select ok(
+  pg_get_functiondef('public.waitlist_signup(text, text, text, jsonb, text, boolean)'::regprocedure)
+    like '%now() at time zone ''Europe/Warsaw''%',
+  'today is the date in Europe/Warsaw'
+);
 
 select * from finish();
 rollback;

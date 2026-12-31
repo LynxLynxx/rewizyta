@@ -195,7 +195,8 @@ The gateway also passes the legacy anon and service-role JWTs and a bare
 
 ## Sending the launch mail
 
-Once the app can be downloaded, run this once a day until it answers
+Set the launch date first (see "The launch date" below). Once the app can be
+downloaded, run this once a day until it answers
 `"done": true`:
 
 ```bash
@@ -265,10 +266,11 @@ supabase db query --linked --project-ref <ref> \
 
 Locally, use `--local` in place of `--linked --project-ref <ref>`. Until the date
 is set, the sign-up stays open and only unsubscribed rows are purged. From the
-day 12 months after it, the nightly `waitlist_purge()` deletes every `waitlist_signups` row, unused promo
-codes included (`redeem_promo()` then answers `unknown_code`); the addresses that
-had unsubscribed stay as hashes. A deleted row does not come back, so read the
-date before you run the command. A date before 2027 is refused.
+day 12 months after it, the nightly `waitlist_purge()` deletes every
+`waitlist_signups` row, unused promo codes included (`redeem_promo()` then
+answers `unknown_code`); the addresses that had unsubscribed stay as hashes. A
+deleted row does not come back, so read the date before you run the command. A
+date before 2027 is refused.
 
 ## Self-hosting (Docker Compose on Hetzner)
 
