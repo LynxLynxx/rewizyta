@@ -1090,6 +1090,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      nothing else about the account. PostHog removes the person, and the events
      later in a batch, not at once. It deletes only events captured before the
      request.
+   - Switching analytics off on the phone flushes the SDK's queue, so that
+     waiting events arrive before that request. This is no guarantee: the flush
+     does not wait for delivery and sends nothing offline.
    - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
      `person:write` only, not the project key that ships in the app. Without it
      and the project id nothing is sent; with one of the two, one log line names
