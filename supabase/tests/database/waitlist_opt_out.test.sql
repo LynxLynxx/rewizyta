@@ -4,6 +4,7 @@ begin;
 select plan(6);
 
 delete from public.waitlist_signups;
+delete from public.waitlist_launch;
 
 set local role service_role;
 

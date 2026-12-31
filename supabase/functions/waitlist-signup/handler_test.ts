@@ -68,7 +68,7 @@ Deno.test('the survey, a phone number and the consent are passed on', async () =
 
 Deno.test('a known address never gets the promo code in the response', async () => {
   const { store, email, handler } = setUp();
-  store.signupResult = { ...store.signupResult, status: 'confirmed', mail: 'code', confirmToken: null };
+  store.signupResult = { ...store.signupResult!, status: 'confirmed', mail: 'code', confirmToken: null };
 
   const response = await handler(post(url, { email: 'jan@example.com' }));
 
@@ -79,7 +79,7 @@ Deno.test('a known address never gets the promo code in the response', async () 
 
 Deno.test('a throttled repeat sends nothing', async () => {
   const { store, email, handler } = setUp();
-  store.signupResult = { ...store.signupResult, status: 'pending', mail: null, confirmToken: null };
+  store.signupResult = { ...store.signupResult!, status: 'pending', mail: null, confirmToken: null };
 
   const response = await handler(post(url, { email: 'jan@example.com' }));
 
@@ -205,4 +205,35 @@ Deno.test('a database failure is a logged 500', async () => {
   assertEquals(response.status, 500);
   assertEquals(await response.json(), { error: 'server_error' });
   assertStringIncludes(logs[0], 'connection refused');
+});
+
+Deno.test('a closed list answers 410 and sends no mail', async () => {
+  const { store, email, handler } = setUp();
+  store.signupResult = null;
+
+  const response = await handler(post(url, { email: 'jan@example.com' }));
+
+  assertEquals(response.status, 410);
+  assertEquals(await response.json(), { error: 'signup_closed' });
+  assertEquals(response.headers.get('access-control-allow-origin'), testConfig.siteUrl);
+  assertEquals(email.sent.length, 0);
+});
+
+Deno.test('a closed list leaves the checks before the database as they were', async () => {
+  const { store, handler } = setUp();
+  store.signupResult = null;
+
+  const decoy = await handler(post(url, { email: 'bot@example.com', website: 'http://spam' }));
+  assertEquals(decoy.status, 200);
+  assertEquals(await decoy.json(), { status: 'pending', mail: 'sent', mailSent: true });
+
+  const invalid = await handler(post(url, { email: 'not-an-email' }));
+  assertEquals(invalid.status, 400);
+  assertEquals(await invalid.json(), { error: 'invalid_email' });
+
+  store.limitedKeys = ['waitlist-signup:client'];
+  const limited = await handler(post(url, { email: 'jan@example.com' }));
+  assertEquals(limited.status, 429);
+  assertEquals(await limited.json(), { error: 'rate_limited' });
+  assertEquals(store.signups.length, 0);
 });

@@ -8,6 +8,7 @@ select plan(37);
 -- Start from empty tables whatever the local database holds; rolled back at the end.
 delete from public.waitlist_signups;
 delete from public.rate_limits;
+delete from public.waitlist_launch;
 
 -- ---------------------------------------------------------------------------
 -- Locked down

@@ -22,7 +22,7 @@ export class FakeWaitlistStore implements WaitlistStore {
   readonly unsubscribed: string[] = [];
   readonly released: string[] = [];
 
-  signupResult: SignupResult = {
+  signupResult: SignupResult | null = {
     status: 'created',
     mail: 'confirm',
     promoCode: 'REWI-7K3M-9QZT',
@@ -38,7 +38,7 @@ export class FakeWaitlistStore implements WaitlistStore {
   launchRecipients: LaunchRecipient[] = [];
   private readonly claimed = new Set<string>();
 
-  signup(input: SignupInput): Promise<SignupResult> {
+  signup(input: SignupInput): Promise<SignupResult | null> {
     this.signups.push(input);
     return this.answer(this.signupResult);
   }

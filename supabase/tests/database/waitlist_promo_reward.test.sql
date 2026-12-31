@@ -4,6 +4,7 @@ begin;
 select plan(4);
 
 delete from public.waitlist_signups;
+delete from public.waitlist_launch;
 
 select col_default_is(
   'public', 'waitlist_signups', 'promo_reward', 'trial_90d',
