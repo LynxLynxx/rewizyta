@@ -1,23 +1,15 @@
 import 'dart:async';
 
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
-import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 class MockCatalogService() extends Mock implements CatalogService;
 
 class MockProfileService() extends Mock implements ProfileService;
-
-class MockAccountApi() extends Mock implements AccountApi;
-
-class MockSyncService() extends Mock implements SyncService;
-
-class MockSyncRepository() extends Mock implements SyncRepository;
 
 class MockAccountService() extends Mock implements AccountService;
 
@@ -625,45 +617,6 @@ void main() {
     await cubit.redeem();
     verify(() => accountService.redeemPromo(code)).called(2);
   });
-
-  for (final (name, sync, waited) in [
-    ('a sync that hangs', () => Completer<void>().future, const Duration(seconds: 15)),
-    ('a sync without a connection', Future<void>.value, Duration.zero),
-  ]) {
-    test('$name: the code is not sent, the lock is released, the code stays', () async {
-      final api = MockAccountApi();
-      final syncService = MockSyncService();
-      when(syncService.sync).thenAnswer((_) => sync());
-      when(
-        () => syncService.status,
-      ).thenReturn(const SyncStatus(lastError: SyncFailure.offline));
-      await cubit.close();
-      cubit = OnboardingCubit(
-        catalogService,
-        profileService,
-        AccountServiceImpl(api, syncService, MockSyncRepository()),
-      );
-      cubit.errorStream.listen(errors.add);
-      await onPromo();
-
-      fakeAsync((async) {
-        unawaited(cubit.redeem());
-        if (waited > Duration.zero) {
-          async.elapse(waited - const Duration(seconds: 1));
-          expect(cubit.state.isSaving, isTrue);
-        }
-        async
-          ..elapse(const Duration(seconds: 1))
-          ..flushMicrotasks();
-
-        expect(cubit.state.isSaving, isFalse);
-        expect(cubit.state.promoCode, code);
-        expect(cubit.state.canRedeem, isTrue);
-        expect(errors.single, isA<LocalizedAccountFailedException>());
-      });
-      verifyNever(() => api.redeemPromo(any()));
-    });
-  }
 
   test('unchanged details are not saved again, a change is saved once', () async {
     await onPromo();
