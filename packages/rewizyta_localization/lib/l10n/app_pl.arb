@@ -1734,6 +1734,22 @@
   "@onboardingCallerSettings": {
     "description": "First run: button that opens the phone's default apps."
   },
+  "onboardingAnalyticsTitle": "Czy możemy zbierać statystyki użycia?",
+  "@onboardingAnalyticsTitle": {
+    "description": "First run: heading of the question about usage statistics."
+  },
+  "onboardingAnalyticsHint": "Zobaczymy na przykład, że dodano klienta albo zapisano wizytę. Statystyki są powiązane z Twoim kontem, ale nie ma w nich danych Twoich klientów. Bez Twojej zgody nie wyślemy żadnych statystyk. Odpowiedź zmienisz w: Więcej → Konto.",
+  "@onboardingAnalyticsHint": {
+    "description": "First run: what the statistics hold, that they are tied to the account, and where the answer can be changed."
+  },
+  "onboardingAnalyticsAgree": "Zgadzam się",
+  "@onboardingAnalyticsAgree": {
+    "description": "First run: button that allows usage statistics."
+  },
+  "onboardingAnalyticsRefuse": "Nie zgadzam się",
+  "@onboardingAnalyticsRefuse": {
+    "description": "First run: button that refuses usage statistics."
+  },
   "onboardingSourceTitle": "Skąd weźmiemy klientów?",
   "@onboardingSourceTitle": {
     "description": "First run: heading of the step choosing how to add clients."
