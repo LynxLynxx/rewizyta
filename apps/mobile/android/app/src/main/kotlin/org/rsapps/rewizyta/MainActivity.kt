@@ -1,5 +1,31 @@
 package org.rsapps.rewizyta
 
+import android.content.Intent
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private val openClient = OpenClient()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // A restarted activity still has the intent it was first started with.
+        if (savedInstanceState == null) openClient.offer(intent)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        openClient.attach(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openClient.offer(intent)
+    }
+
+    // Another app can start this activity: no route or link of its intent reaches the router.
+    override fun getInitialRoute(): String? = null
+
+    override fun shouldHandleDeeplinking() = false
+}
