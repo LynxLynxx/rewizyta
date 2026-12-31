@@ -175,11 +175,13 @@ Deno.test('a failed deletion, a 401 and a 403 send no mail', async () => {
 });
 
 Deno.test('a call that deleted nothing sends no mail', async () => {
-  const { handler, calls, work } = setUp();
+  for (const data of [null, '']) {
+    const { handler, calls, work } = setUp({ deletion: { data, error: null } });
 
-  assertEquals((await handler(post(url, 'fresh'))).status, 200);
-  assertEquals(calls, [`${userId} null`]);
-  assertEquals(work, []);
+    assertEquals((await handler(post(url, 'fresh'))).status, 200);
+    assertEquals(calls, [`${userId} null`]);
+    assertEquals(work, []);
+  }
 });
 
 Deno.test('the answer does not wait for a mail that never ends', async () => {

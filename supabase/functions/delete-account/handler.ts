@@ -70,7 +70,7 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
 
       const { data: email, error } = await deps.deleteAccount(user.id, reason);
       if (error) throw new Error(`delete_account: ${error.message}`);
-      if (email) confirm(email);
+      if (typeof email === 'string' && email !== '') confirm(email);
 
       return json({ status: 'deleted' }, 200);
     } catch (error) {
