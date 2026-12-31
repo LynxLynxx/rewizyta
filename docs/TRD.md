@@ -1442,9 +1442,13 @@ that the portal shows a card on the technician's instruction.
     The call goes on.
   - `MainActivity` is exported, so the extra is not trusted: nothing but a UUID
     is taken, in Kotlin and again in Dart, and a request only shows a screen.
-    Another app's intent picks no Dart entry point, route or link either (the
-    embedding's `dart_entrypoint`, `dart_entrypoint_args` and `route` extras and
-    Flutter deep linking are off). The activity keeps the id until Dart
+    The embedding's own extras are not read either, as `MainActivity` overrides
+    their getters: `dart_entrypoint`, `dart_entrypoint_args`, `route`,
+    `cached_engine_id`, `cached_engine_group_id`,
+    `destroy_engine_with_activity`, `enable_state_restoration` and
+    `background_mode`; Flutter deep linking is off. Engine flags in extras and
+    the app bundle path of an `ACTION_RUN` intent are still read by debug builds,
+    which `flutter run` needs; a release build ignores both. The activity keeps the id until Dart
     calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
     `open`; a restarted activity and a return from the recent apps repeat their
     old intent, which is ignored. `OpenClientRequests` pushes the client card
