@@ -528,7 +528,8 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
       expect(find.byType(ClientReminderCard), findsNWidgets(2));
-      expect(inReminder(l10n.clientSms), findsNWidgets(2));
+      // The status tag says it is an SMS; no separate label.
+      expect(inReminder(l10n.clientSms), findsNothing);
       expect(inReminder(l10n.smsStatusDelivered), findsOneWidget);
       expect(inReminder(l10n.smsStatusFailed), findsOneWidget);
       expect(inReminder(l10n.smsFailedUndelivered), findsOneWidget);
@@ -537,9 +538,7 @@ void main() {
       expect(
         tester.getSemantics(inReminder(l10n.smsStatusFailed)),
         isSemantics(
-          label:
-              '01.09.2026\n${l10n.clientSms}\n${l10n.smsStatusFailed}\n'
-              '${l10n.smsFailedUndelivered}',
+          label: '01.09.2026\n${l10n.smsStatusFailed}\n${l10n.smsFailedUndelivered}',
           hasTapAction: false,
         ),
       );
