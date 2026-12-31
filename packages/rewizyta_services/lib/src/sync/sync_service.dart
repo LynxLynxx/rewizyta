@@ -22,15 +22,34 @@ abstract interface class SyncService() {
   bool get isRestored;
 
   /// Push, then pull. One run at a time: a call during a run asks for one
-  /// more and completes with it. Does nothing without a session. Never
-  /// throws: the outcome is in [status]. A phone's first pull (the restore
-  /// on a new phone) is this call too.
+  /// more and completes with it. Behind [sendDeletion] or a wipe it starts
+  /// after them. Does nothing without a session. Never throws: the outcome is
+  /// in [status]. A phone's first pull (the restore on a new phone) is this
+  /// call too.
   Future<void> sync();
 
   /// Discards the data of the account the phone held before the signed-in
   /// one, its unsent changes included (`SyncFailure.otherAccount`), then
   /// restores the signed-in account. Never throws.
   Future<void> wipeOtherAccount();
+
+  /// Whether a deletion of the signed-in account was sent and nothing has shown
+  /// since that it is still there.
+  Future<bool> isDeletionSent();
+
+  /// Stores the marker, then runs [send], the request that deletes the account.
+  /// Throws what [send] throws. Waits for a run in progress and holds back the
+  /// next one, so [send] must not await [sync] or [wipeDeletedAccount]: that
+  /// deadlocks.
+  Future<void> sendDeletion(Future<void> Function() send);
+
+  /// The account is still there: removes the marker.
+  Future<void> forgetDeletion();
+
+  /// Wipes the phone when the marker is set and its account is not signed in.
+  /// The service calls it at every end of a session and at a start without one.
+  /// Never throws.
+  Future<void> wipeDeletedAccount();
 
   SyncStatus get status;
 

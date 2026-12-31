@@ -106,6 +106,15 @@ uses it). Light only; there is no dark theme in the design.
 | later | `> 60` | "za {n} mies." (days / 30, rounded) | `lineLight` / `text2` |
 | none | no last visit | "bez terminu" | `lineLight` / `text2` |
 
+SMS reminder status, shown on an unbooked due-list row:
+
+| Status | Tag | Colours |
+|---|---|---|
+| waiting | "SMS czeka na wysłanie" | `lineLight` / `text2` |
+| sent | "SMS wysłany" | `okBg` / `okOnBg` |
+| delivered | "SMS dostarczony" | `okBg` / `okOnBg` |
+| failed (never sent, or did not arrive) | "SMS nie dotarł" | `errorBg` / `errorOnBg` |
+
 ### Type
 
 IBM Plex Sans 400/500/600/700 for text; IBM Plex Mono 400/500/600 for dates,

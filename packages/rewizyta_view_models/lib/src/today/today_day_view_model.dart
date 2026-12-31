@@ -79,12 +79,15 @@ final class const TodayDayViewModel({
 
   /// `25.11 · 4 wizyty · ok. 18,5 km · 1 zrobione`, the km only when known
   /// and without `· 0 zrobione`.
-  String subtitle(AppLocalizations l10n) => [
-    dayMonth,
-    l10n.todayVisits(stops.length),
-    if (routeKm case final km?) l10n.todayRouteKm(formatKm(km)),
-    if (doneCount > 0) l10n.todayDone(doneCount),
-  ].join(' · ');
+  String subtitle(AppLocalizations l10n) {
+    final count = stops.length;
+    return switch ((routeKm, doneCount)) {
+      (null, 0) => l10n.todaySubtitle(dayMonth, count),
+      (null, final done) => l10n.todaySubtitleDone(dayMonth, count, done),
+      (final km?, 0) => l10n.todaySubtitleKm(dayMonth, count, formatKm(km)),
+      (final km?, final done) => l10n.todaySubtitleKmDone(dayMonth, count, formatKm(km), done),
+    };
+  }
 
   /// `Ułóż trasę najkrócej · 2,3 km mniej`, or without the saving.
   String optimiseLabel(AppLocalizations l10n) => switch (savingKm) {
@@ -93,17 +96,18 @@ final class const TodayDayViewModel({
   };
 
   /// A Tydzień card's header: `wolne`, `2 wiz.` or `2 wiz. · 7,4 km`.
-  String weekSummary(AppLocalizations l10n) => stops.isEmpty
-      ? l10n.todayWeekFree
-      : [
-          l10n.todayWeekCount(stops.length),
-          if (routeKm case final km?) l10n.todayKm(formatKm(km)),
-        ].join(' · ');
+  String weekSummary(AppLocalizations l10n) {
+    if (stops.isEmpty) return l10n.todayWeekFree;
+    return switch (routeKm) {
+      final km? => l10n.todayWeekCountKm(stops.length, formatKm(km)),
+      null => l10n.todayWeekCount(stops.length),
+    };
+  }
 
   /// `wtorek 25.11, 3 wizyty`: what a screen reader (and Maestro) reads for
   /// the strip day.
   String stripLabel(AppLocalizations l10n) =>
-      '${formatWeekdayLong(l10n, _localDay)} $dayMonth, ${l10n.todayVisits(stops.length)}';
+      l10n.todayStripDay(formatWeekdayLong(l10n, _localDay), dayMonth, stops.length);
 
   /// [day] is a UTC date and the formatters read local time, so they get the
   /// same date at local midnight.
