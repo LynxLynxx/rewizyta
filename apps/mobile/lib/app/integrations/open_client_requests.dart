@@ -51,7 +51,7 @@ final class OpenClientRequests({
     unawaited(openClientCard(context, id, onUndo: () => unawaited(_restore(id))));
   }
 
-  /// The "Cofnij" after the client was deleted on the card opened here.
+  /// The undo after the client was deleted on the card opened here.
   Future<void> _restore(String id) async {
     try {
       await clients.restoreClient(id);
