@@ -869,6 +869,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
   on Android `share_plus` copies it to `<temporary directory>/share_plus`. Both
   stay until the next export or app start, whichever comes first, because the
   receiving app may still be reading; then `clearExports` deletes them.
+  An export that ends while the app is not resumed keeps the ZIP in memory and
+  opens the sheet after the return (Android may block a sheet opened from the
+  background); a screen left by then drops it.
 - On the phone, `AccountApi` (`SupabaseAccountApi` in
   `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
   calls both functions, each with a 60-second limit. A failure is an

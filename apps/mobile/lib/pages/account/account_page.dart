@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
@@ -41,6 +42,29 @@ class _AccountViewState()
   /// dropped, also when the technician is back before it ends.
   bool _wasLeft = false;
 
+  /// What a finished export waits on while the app is not resumed.
+  Completer<void>? _resumed;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _stopWaiting);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    // The waiting export finds the screen gone and drops its result.
+    _stopWaiting();
+    super.dispose();
+  }
+
+  void _stopWaiting() {
+    _resumed?.complete();
+    _resumed = null;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -75,8 +99,18 @@ class _AccountViewState()
     _wasLeft = false;
     return context.read<AccountCubit>().exportData(
       ignoreUnsent: ignoreUnsent,
-      share: (zip) => shareExport(zip, isDropped: () => _isExportDropped),
+      share: _shareWhenResumed,
     );
+  }
+
+  /// In the background Android may block the share sheet, and the technician
+  /// would get nothing, so the ZIP waits for the return to the app.
+  Future<void> _shareWhenResumed(Uint8List zip) async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) {
+      await (_resumed = Completer<void>()).future;
+    }
+    await shareExport(zip, isDropped: () => _isExportDropped);
   }
 
   /// The route is also asked directly: a result can arrive after a pop or a

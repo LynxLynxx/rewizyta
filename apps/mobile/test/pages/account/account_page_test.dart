@@ -403,6 +403,54 @@ void main() {
       expect(share.shared, hasLength(1));
     });
 
+    void setLifecycle(WidgetTester tester, List<AppLifecycleState> states) =>
+        states.forEach(tester.binding.handleAppLifecycleStateChanged);
+
+    const toBackground = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    const toForeground = [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ];
+
+    testWidgets('a result in the background is shared once, after the return', (tester) async {
+      final hand = await startExport(tester);
+
+      setLifecycle(tester, toBackground);
+      var isDone = false;
+      unawaited(hand(Uint8List(1)).whenComplete(() => isDone = true));
+      await settleIo(tester, () => share.shared.isNotEmpty);
+
+      expectNothingShared();
+
+      setLifecycle(tester, toForeground);
+      await settleIo(tester, () => isDone);
+      setLifecycle(tester, toBackground);
+      setLifecycle(tester, toForeground);
+      await tester.pump();
+
+      expect(share.shared, hasLength(1));
+    });
+
+    testWidgets('a result in the background of a screen then left is dropped', (tester) async {
+      final hand = await startExport(tester);
+
+      setLifecycle(tester, toBackground);
+      var isDone = false;
+      unawaited(hand(Uint8List(1)).whenComplete(() => isDone = true));
+      navigator(tester).pop();
+      setLifecycle(tester, toForeground);
+      await tester.pumpAndSettle();
+      await settleIo(tester, () => isDone);
+
+      expect(isDone, isTrue);
+      expectNothingShared();
+    });
+
     testWidgets('by going back shares nothing', (tester) async {
       final hand = await startExport(tester);
 
