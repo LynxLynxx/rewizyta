@@ -208,7 +208,13 @@ void main() {
       // 3. The password is refused, and a repeat with the old token succeeds.
       await expectLater(
         auth.signIn(email: email, password: _password),
-        throwsA(isA<AuthFailedException>()),
+        throwsA(
+          isA<AuthFailedException>().having(
+            (e) => e.failure,
+            'failure',
+            AuthFailure.invalidCredentials,
+          ),
+        ),
       );
       final stale = FunctionsClient('$_url/functions/v1', {
         'apikey': _publishable,

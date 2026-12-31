@@ -37,8 +37,12 @@ class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentServ
 class MockAuthService() extends Mock implements AuthService {
   bool isHeld = false;
 
+  /// Runs before the action, as what happens while a hold waits.
+  void Function()? onHold;
+
   @override
   Future<T> holdSession<T>(Future<T> Function() action) async {
+    onHold?.call();
     isHeld = true;
     try {
       return await action();

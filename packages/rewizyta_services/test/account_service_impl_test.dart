@@ -304,6 +304,91 @@ void main() {
       verifyNever(() => analytics.setGranted(granted: true));
     });
 
+    test("another account's session after the sign-in changes nothing", () async {
+      when(() => auth.reauthenticate(any())).thenAnswer((_) async {
+        session = const UserSession(userId: 'user-2');
+      });
+
+      await expectLater(delete(), failsWith(AccountFailure.unauthorized));
+
+      verifyNever(() => analytics.setGranted(granted: any(named: 'granted')));
+      verifyNever(() => sync.sendDeletion(any()));
+    });
+
+    test("another account's session once the hold starts sends nothing", () async {
+      auth.onHold = () => session = const UserSession(userId: 'user-2');
+
+      await expectLater(delete(), failsWith(AccountFailure.unauthorized));
+
+      verifyNever(() => sync.sendDeletion(any()));
+      verifyNever(() => analytics.setGranted(granted: true));
+    });
+
+    group('one at a time', () {
+      late Completer<void> release;
+
+      /// The first request waits for [release]; a second one gets `unauthorized`.
+      setUp(() {
+        release = Completer<void>();
+        var requests = 0;
+        when(api.delete).thenAnswer((_) async {
+          if (++requests > 1) {
+            throw const AccountFailedException(AccountFailure.unauthorized);
+          }
+          await release.future;
+        });
+        when(
+          () => auth.changePassword(
+            currentPassword: any(named: 'currentPassword'),
+            newPassword: any(named: 'newPassword'),
+          ),
+        ).thenAnswer((_) async {});
+        when(auth.signOut).thenAnswer((_) async => session = null);
+      });
+
+      test('a second deletion waits and keeps the marker', () async {
+        final first = delete();
+        final second = expectLater(delete(), failsWith(AccountFailure.unauthorized));
+        await pumpEventQueue();
+        release.complete();
+        await first;
+        await second;
+
+        verify(api.delete).called(1);
+        verifyNever(sync.forgetDeletion);
+      });
+
+      test('a password change waits for the deletion and keeps the marker', () async {
+        final deletion = delete();
+        final change = expectLater(
+          service.changePassword(currentPassword: password, newPassword: 'nowe-haslo'),
+          throwsA(isA<AuthFailedException>().having((e) => e.failure, 'f', AuthFailure.unknown)),
+        );
+        await pumpEventQueue();
+        expect(marker, isTrue);
+        release.complete();
+        await deletion;
+        await change;
+
+        verifyNever(sync.forgetDeletion);
+      });
+
+      test('a failed turn does not stop the next one', () async {
+        release.complete();
+        var attempts = 0;
+        when(() => auth.reauthenticate(any())).thenAnswer((_) async {
+          if (++attempts == 1) throw refusedPassword;
+        });
+
+        final first = expectLater(delete(), throwsA(refusedPassword));
+        final second = delete();
+
+        await first;
+        await second;
+        verify(api.delete).called(1);
+      });
+    });
+
     test('S314: a wrong password on the first attempt changes nothing', () async {
       refusePassword();
 
@@ -370,6 +455,17 @@ void main() {
         await delete();
 
         expect(calls, ['signOut', 'wipe', 'clearExports']);
+      });
+
+      test('the same password refused after a sync showed the account is not', () async {
+        when(() => auth.reauthenticate(any())).thenAnswer((_) {
+          marker = false;
+          return Future.error(refusedPassword);
+        });
+
+        await expectLater(delete(), throwsA(refusedPassword));
+
+        verifyNotWiped();
       });
 
       test('the same password refused after the session ended is deleted', () async {

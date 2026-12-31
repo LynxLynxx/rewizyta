@@ -23,6 +23,9 @@ final class AccountServiceImpl(
   /// In memory only, never logged.
   ({String userId, String password})? _unconfirmed;
 
+  /// Ends when the latest [_turn] does.
+  Future<void>? _tail;
+
   @override
   Future<Uint8List> fetchExport({String? clientId, bool ignoreUnsent = false}) async {
     await _sync.sync();
@@ -43,11 +46,35 @@ final class AccountServiceImpl(
   }
 
   @override
-  Future<void> deleteAccount({required String password}) async {
+  Future<void> deleteAccount({required String password}) {
     final userId = _auth.session?.userId;
+    return _turn(() => _deleteAccount(userId, password));
+  }
+
+  @override
+  Future<void> changePassword({required String currentPassword, required String newPassword}) {
+    final userId = _auth.session?.userId;
+    return _turn(() async {
+      if (_auth.session?.userId != userId) throw const AuthFailedException(AuthFailure.unknown);
+      await _changePassword(currentPassword, newPassword);
+    });
+  }
+
+  /// Runs [action] once every earlier turn has ended: a deletion and a password
+  /// change both write the marker and the kept password. [action] must not call
+  /// [deleteAccount] or [changePassword]: that deadlocks.
+  Future<void> _turn(Future<void> Function() action) {
+    final previous = _tail;
+    final result = previous == null ? action() : previous.then((_) => action());
+    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<void> _deleteAccount(String? userId, String password) async {
     if (userId == null || _auth.email == null) {
       throw const AccountFailedException(AccountFailure.unauthorized);
     }
+    _ensureSession(userId);
     final wasSent = await _sync.isDeletionSent();
     _ensureSession(userId);
     try {
@@ -58,6 +85,8 @@ final class AccountServiceImpl(
           wasSent &&
           error.failure == AuthFailure.invalidCredentials &&
           _unconfirmed == (userId: userId, password: password) &&
+          // While the session lives, a sync may have shown the account since.
+          (_auth.session == null || await _sync.isDeletionSent()) &&
           (_auth.session?.userId ?? userId) == userId;
       if (!isGone) rethrow;
       return await _finishDeletion();
@@ -76,7 +105,7 @@ final class AccountServiceImpl(
     }
     // Nothing to restore here: the answer can only be given for a signed-in account.
     _ensureSession(userId);
-    // No await since the check. Held, so no sign-out wipes the phone while the
+    // Held, so no sign-out wipes the phone while the
     // outcome is open or before a refusal has removed the marker.
     await _auth.holdSession(
       () => _sendDeletion(userId, password, wasSent: wasSent, switchedOff: switchedOff),
@@ -85,11 +114,7 @@ final class AccountServiceImpl(
     await _finishDeletion();
   }
 
-  @override
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-  }) async {
+  Future<void> _changePassword(String currentPassword, String newPassword) async {
     try {
       await _auth.changePassword(currentPassword: currentPassword, newPassword: newPassword);
     } on AuthFailedException catch (error) {
@@ -106,6 +131,8 @@ final class AccountServiceImpl(
     required bool wasSent,
     required bool switchedOff,
   }) async {
+    // The hold may have waited; sendDeletion would take whoever is signed in now.
+    _ensureSession(userId);
     var isSent = false;
     try {
       await _sync.sendDeletion(() {

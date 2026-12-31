@@ -166,8 +166,10 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   /// Waits for the re-authentication and the hold in progress; their failures
   /// belong to their callers, not to the one waiting here.
   Future<void> _afterPending() async {
-    await _reauthentication?.then((_) {}, onError: (Object _) {});
-    while (_hold != null) {
+    // Again after each wait: a re-authentication queued behind the same hold
+    // has started by then.
+    while (_reauthenticating != null || _hold != null) {
+      await _reauthentication?.then((_) {}, onError: (Object _) {});
       await _hold;
     }
   }

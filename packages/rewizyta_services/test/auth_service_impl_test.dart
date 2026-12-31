@@ -686,6 +686,32 @@ void main() {
       expect(service.session, isNull);
     });
 
+    test('a sign-in does not run beside a re-authentication queued behind the hold', () async {
+      final answer = Completer<void>();
+      var calls = 0;
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {
+        if (++calls == 1) await answer.future;
+      });
+      final release = Completer<void>();
+      final held = service.holdSession(() => release.future);
+      final reauthenticated = service.reauthenticate(password);
+      final signedIn = service.signIn(email: email, password: password);
+
+      release.complete();
+      await held;
+      await pumpEventQueue();
+      expect(calls, 1);
+
+      answer.complete();
+      await Future.wait([reauthenticated, signedIn]);
+      expect(calls, 2);
+    });
+
     test('confirmSignUp and resetPassword wait too', () async {
       when(
         () => api.confirmSignUp(

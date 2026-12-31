@@ -1001,14 +1001,15 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      auth server instead, and the retry gets 401, because the user is gone. So
      a 401 after a sent delete also means "deleted".
    - A retry after the 5-minute window fails at the sign-in instead, because
-     the password no longer works. The app should read a refused sign-in after
-     a sent delete as "deleted".
+     the password no longer works. The app reads that refusal as "deleted" only
+     for the password of the unconfirmed attempt, before a restart (table
+     below).
    - What the app (`AccountService.deleteAccount`) makes of each answer. A
      marker in `sync_state` says that a deletion was sent.
 
      | Answer | First attempt | A deletion was already sent |
      |---|---|---|
-     | Sign-in: `invalidCredentials` | wrong password | deleted, if it is the password of the unconfirmed attempt |
+     | Sign-in: `invalidCredentials` | wrong password | deleted, if it is the password of the unconfirmed attempt and no sync has shown the account since |
      | Sign-in: any other failure | shown | shown |
      | Delete: success | deleted | deleted |
      | Delete: `unauthorized` | refused | deleted |
@@ -1021,6 +1022,7 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      marker, the session and the data, leaves analytics off, and keeps the
      password in memory only; after a restart a refused password is a wrong
      password, and the phone is wiped when the server ends the session.
+   - Deletions and password changes of `AccountService` run one at a time.
    - While the request is out, no sign-in and no sign-out runs
      (`AuthService.holdSession`), so it stays with the account it started for.
 5. A concurrent push from another phone cannot leave a row behind. Its foreign
