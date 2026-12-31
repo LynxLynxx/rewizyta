@@ -663,14 +663,15 @@ full set, which hosted projects stopped doing by default for new tables on
 `profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions` and `rate_limits` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
 only through the `portal_*` functions described under `client_links`.
-`public.keepalive()` is the one function granted to `anon`; it stamps the
+`anon` may run two functions, `public.keepalive()` and
+`reminder_jobs_status()` (see "Reminder jobs"). `keepalive()` stamps the
 `keepalive` row (security definer, its only write) and returns `'ok'`. It
 exists only so the scheduled workflow can keep a free-tier project awake.
 The API roles never get `bypassrls`, table ownership or superuser.
 `tool/check_rls.sql` fails if any table in `public` lacks enabled and forced
 RLS or has a policy that is `true`, if `anon` or `authenticated` may execute
 a function in `public` (triggers aside) that is not on its allowlist (by role
-and signature: `keepalive()` for both; `sync_push`, `sync_pull`,
+and signature: `keepalive()` for both; `reminder_jobs_status` for `anon`; `sync_push`, `sync_pull`,
 `sync_decrypt`, `sync_watermark`, `pii_encrypt` and `pii_decrypt` for
 `authenticated`), or if a `security definer` function in `public` does not set
 `search_path`. A new function callable through the Data API goes on the list
@@ -793,6 +794,13 @@ function named by the job; `check-reminder-jobs` (`30 8 * * *`) runs
 `check_reminder_jobs()`; `cron-history-purge` (`40 3 * * *`) deletes
 `cron.job_run_details` rows that ended more than 30 days ago. No API role may run
 either function (`docs/TRD.md`, "SMS on the server").
+
+`reminder_jobs_status()` (`stable`, `security definer`) returns the newest
+`check-reminder-jobs` run of the last 24 hours as fixed text: `ok`, `not set up`
+(neither Vault entry), the text `check_reminder_jobs()` raised, or that the job
+did not run, failed or has not finished. `anon` may run it, so that
+`check-reminder-night.yml` needs no secret of its own; `authenticated` and the
+service role may not.
 
 ## Personal data, encryption and retention
 
