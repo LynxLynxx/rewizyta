@@ -69,7 +69,7 @@ class RemindersCubit(
     }
   }
 
-  /// The "Cofnij" after a client is deleted on its card.
+  /// The `undo` action after a client is deleted on its card.
   Future<void> restoreClient(String id) async {
     try {
       await _clientsService.restoreClient(id);

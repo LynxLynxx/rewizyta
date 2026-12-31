@@ -314,7 +314,7 @@ void main() {
     );
   });
 
-  testWidgets('S247: a tap opens the card, and Cofnij restores a deleted client', (tester) async {
+  testWidgets('S247: a tap opens the card, and `undo` restores a deleted client', (tester) async {
     useTallScreen(tester);
     when(() => cubit.state).thenReturn(ready(upcoming: [row('1', 'Anna')]));
     when(() => cubit.restoreClient(any())).thenAnswer((_) async {});
