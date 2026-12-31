@@ -14,7 +14,10 @@ class _Errors() extends BlocObserver {
   final errors = <Object>[];
 
   @override
-  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) => errors.add(error);
+  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) {
+    super.onError(bloc, error, stackTrace);
+    errors.add(error);
+  }
 }
 
 void main() {
@@ -135,7 +138,9 @@ void main() {
       ),
     ]) {
       test('$name: the failure is held, an edit keeps it, a new attempt drops it', () async {
-        when(() => service.deleteAccount(password: password)).thenAnswer((_) async => throw error);
+        when(
+          () => service.deleteAccount(password: password),
+        ).thenAnswer((_) => Future.error(error));
         final cubit = filled();
         addTearDown(cubit.close);
 
@@ -157,7 +162,9 @@ void main() {
 
     for (final error in <Object>[StateError('bug'), Exception('bug')]) {
       test('${error.runtimeType} leaves deleting and is reported', () async {
-        when(() => service.deleteAccount(password: password)).thenAnswer((_) async => throw error);
+        when(
+          () => service.deleteAccount(password: password),
+        ).thenAnswer((_) => Future.error(error));
         final cubit = filled();
         addTearDown(cubit.close);
 

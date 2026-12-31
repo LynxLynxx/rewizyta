@@ -122,7 +122,6 @@ void main() {
 
     await tester.enterText(fields().first, 'secret');
     await tester.enterText(fields().last, 'typed');
-    print(tester.widgetList<EditableText>(find.byType(EditableText)).map((e) => e.controller.text).toList());
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
 

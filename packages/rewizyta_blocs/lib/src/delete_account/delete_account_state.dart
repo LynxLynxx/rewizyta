@@ -29,7 +29,10 @@ final class const DeleteAccountState({
 
   /// Never before [expectedWord] is known.
   bool get canSubmit =>
-      isEditing && password.isNotEmpty && expectedWord.isNotEmpty && _fold(word) == _fold(expectedWord);
+      isEditing &&
+      password.isNotEmpty &&
+      expectedWord.isNotEmpty &&
+      _fold(word) == _fold(expectedWord);
 
   static String _fold(String value) => foldPolish(value.trim());
 
@@ -52,6 +55,5 @@ final class const DeleteAccountState({
 
   /// Without what was typed: AppBlocObserver logs every state.
   @override
-  String toString() =>
-      'DeleteAccountState(status: $status, failure: ${failure?.runtimeType})';
+  String toString() => 'DeleteAccountState(status: $status, failure: ${failure?.runtimeType})';
 }
