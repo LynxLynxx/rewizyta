@@ -20,6 +20,11 @@ class OnboardingCubit(
         BlocSignalEmitterMixin<OnboardingSignal, OnboardingState> {
   this : super(const OnboardingState());
 
+  /// The business details as loaded or last saved.
+  (String, String, String)? _savedDetails;
+
+  (String, String, String) get _typedDetails => (state.businessName, state.ownerName, state.phone);
+
   /// Reads the trades the user already has and the profile, once.
   Future<void> init() async {
     final Set<TradeTemplate> owned;
@@ -53,6 +58,7 @@ class OnboardingCubit(
         phone: phone == null ? '' : formatPhone(phone),
       ),
     );
+    _savedDetails = _typedDetails;
   }
 
   void update({String? businessName, String? ownerName, String? phone, String? promoCode}) {
@@ -139,8 +145,11 @@ class OnboardingCubit(
     return steps[(steps.indexOf(state.step) + offset).clamp(0, steps.length - 1)];
   }
 
-  /// The three typed values; everything else as the profile is now.
+  /// The three typed values; everything else as the profile is now. Nothing is
+  /// written, or uploaded, when they were not changed.
   Future<void> _saveDetails() async {
+    final details = _typedDetails;
+    if (details == _savedDetails) return;
     final profile = await _profileService.watch().first;
     if (profile == null) throw const ProfileNotFoundException();
     await _profileService.save(
@@ -156,6 +165,7 @@ class OnboardingCubit(
       travelSpeedKmh: profile.travelSpeedKmh,
       home: PlannerSettings.fromProfile(profile).home,
     );
+    _savedDetails = details;
   }
 
   /// True when [save] went through and the cubit is still open; [state] is then
