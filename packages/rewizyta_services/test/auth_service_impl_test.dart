@@ -502,7 +502,53 @@ void main() {
 
       await expectLater(change(), failsWith(AuthFailure.unknown));
       verifyNever(() => api.updatePassword(any()));
-      verifyNever(api.signOut);
     });
+
+    const otherEmail = 'ola@example.com';
+    for (final (address, next) in [
+      (email, user),
+      (otherEmail, const UserSession(userId: 'user-2')),
+    ]) {
+      for (final succeeds in [true, false]) {
+        test('a sign-in after a sign-out waits for the pending one '
+            '($address, it ${succeeds ? 'succeeds' : 'fails'})', () async {
+          var current = user as UserSession?;
+          void become(UserSession? session) {
+            current = session;
+            sessions.add(session);
+          }
+
+          final answer = Completer<void>();
+          var calls = 0;
+          when(() => api.currentSession).thenAnswer((_) => current);
+          when(api.signOut).thenAnswer((_) async => become(null));
+          when(
+            () => api.signIn(
+              email: any(named: 'email'),
+              password: any(named: 'password'),
+            ),
+          ).thenAnswer((_) async {
+            if (calls++ > 0) return become(next);
+            await answer.future;
+            if (!succeeds) throw const AuthFailedException(AuthFailure.offline);
+            become(user);
+          });
+          service.init();
+
+          final changed = expectLater(change(), throwsA(isA<AuthFailedException>()));
+          await service.signOut();
+          final signedIn = service.signIn(email: address, password: password);
+          await pumpEventQueue();
+          answer.complete();
+          await changed;
+          await signedIn;
+          await pumpEventQueue();
+
+          expect(current, next);
+          expect(service.session, next);
+          verifyNever(() => api.updatePassword(any()));
+        });
+      }
+    }
   });
 }

@@ -20,6 +20,10 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   /// saves its session, which must stay out of the observer.
   bool _signedOutMeanwhile = false;
 
+  /// The latest sign-in of changePassword. Every other call that opens a
+  /// session waits for it, or its answer would swallow or end that session.
+  Future<void>? _reauthentication;
+
   @override
   void init() {
     _observer.session = _api.currentSession;
@@ -42,6 +46,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   Future<void> signIn({required String email, required String password}) async {
     final address = _email(email);
     if (password.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
+    await _afterReauthentication();
     try {
       await _api.signIn(email: address, password: password);
     } on AuthFailedException catch (error) {
@@ -66,7 +71,10 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
 
   @override
   Future<void> confirmSignUp({required String email, required String code}) async {
-    await _api.confirmSignUp(email: _email(email), code: _code(code));
+    final address = _email(email);
+    final digits = _code(code);
+    await _afterReauthentication();
+    await _api.confirmSignUp(email: address, code: digits);
   }
 
   @override
@@ -88,6 +96,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     final address = _email(email);
     final digits = _code(code);
     _checkNewPassword(newPassword);
+    await _afterReauthentication();
     _isResetting = true;
     try {
       await _api.resetPassword(email: address, code: digits, newPassword: newPassword);
@@ -107,7 +116,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     final address = _api.email;
     if (user == null || address == null) throw const AuthFailedException(AuthFailure.unknown);
     if (currentPassword.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
-    await _reauthenticate(user, address, currentPassword);
+    await (_reauthentication = _reauthenticate(user, address, currentPassword));
     await _api.updatePassword(newPassword);
   }
 
@@ -124,8 +133,13 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     await _subscription?.cancel();
   }
 
-  /// Signs [user] in again. Throws if the phone signed out or changed account
-  /// while that waited, leaving no session the sign-in brought back.
+  /// Its failure belongs to changePassword, not to the caller waiting here.
+  Future<void> _afterReauthentication() async {
+    await _reauthentication?.then((_) {}, onError: (Object _) {});
+  }
+
+  /// Signs [user] in again. Throws if the phone signed out while that waited,
+  /// ending the session the sign-in brought back.
   // shortcut: a sign-in that times out and is answered later can still restore
   // the session, as in signIn; closing that needs a cancellable request.
   Future<void> _reauthenticate(UserSession user, String address, String password) async {
@@ -134,8 +148,7 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
       // Not this.signIn: it mails a code to an unconfirmed account.
       await _api.signIn(email: address, password: password);
       if (!_signedOutMeanwhile && _api.currentSession == user) return;
-      // Another account that signed in meanwhile is left alone.
-      if (_signedOutMeanwhile && _api.currentSession == user) await _api.signOut();
+      if (_signedOutMeanwhile) await _api.signOut();
       _observer.session = _api.currentSession;
       throw const AuthFailedException(AuthFailure.unknown);
     } finally {
