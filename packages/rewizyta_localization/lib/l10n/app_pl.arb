@@ -1468,5 +1468,43 @@
   "contactsImportFailed": "Nie udało się dodać klientów. Spróbuj jeszcze raz.",
   "@contactsImportFailed": {
     "description": "Contact import: above the button, after adding the ticked contacts failed."
+  },
+  "remindersTitle": "Przypomnienia SMS",
+  "@remindersTitle": {
+    "description": "Row on the More tab and the heading of the reminders screen."
+  },
+  "remindersAuto": "Wysyłaj automatycznie",
+  "@remindersAuto": {
+    "description": "Reminders screen: label of the switch for automatic reminders."
+  },
+  "remindersActiveUntil": "Wysyłamy do {date} włącznie.",
+  "@remindersActiveUntil": {
+    "description": "Reminders screen: reminders go out, up to and including the date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersOff": "Wyłączone. Klienci nie dostaną przypomnień.",
+  "@remindersOff": {
+    "description": "Reminders screen: the switch is off."
+  },
+  "remindersMissing": "Brakuje: {fields}. Bez tego przypomnienia nie wyjdą.",
+  "@remindersMissing": {
+    "description": "Reminders screen: the business details a reminder needs are not filled in.",
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "remindersPeriodEnded": "Okres wysyłania się skończył. Przypomnienia nie wychodzą.",
+  "@remindersPeriodEnded": {
+    "description": "Reminders screen: the paid period is over."
+  },
+  "remindersOpenSettings": "Zmień w Ustawieniach",
+  "@remindersOpenSettings": {
+    "description": "Reminders screen: button that opens Settings."
   }
 }
