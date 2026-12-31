@@ -1,6 +1,6 @@
 # QA issue 123, round 1: promo code step (S265, S266)
 
-**Verdict:** S266 passes and every S265 step gives the right outcome and date, but `promoUnknownCode` is cut off with an ellipsis, so one visible defect remains.
+**Verdict:** S265, S266 and S267 pass. Round 1 found one visible defect (`promoUnknownCode` cut off); it is fixed and rechecked in round 2.
 
 Branch `LynxLynxx/issue-123-promo-step`, commit `7b17038`. Android emulator-5580 (1080x2400, 420 dpi, font scale 1.0), `--supabase` build against the local stack. 2026-12-31, Europe/Warsaw. No Figma design linked.
 
