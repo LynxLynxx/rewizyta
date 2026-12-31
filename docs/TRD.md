@@ -959,8 +959,20 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
 
-   None of this is built yet. The e-mail needs the address captured before
-   the delete, a sender of its own and Polish copy.
+   The PostHog delete is not built yet. The e-mail is
+   (`delete-account/mail.ts`):
+   - `delete_account` returns the address only to the call that deleted the
+     account, so a repeated call mails nothing.
+   - The function sends it through the e-mail adapter after the commit, in the
+     background (`EdgeRuntime.waitUntil`), so the answer does not wait.
+   - The sender is `ACCOUNT_FROM_EMAIL` with the name `Rewizyta`; replies go to
+     `ACCOUNT_REPLY_TO` when set. Without a sender or a working
+     `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
+     the deletion works as before.
+   - One try, no queue. A failure is logged without the address or the
+     provider's text.
+   - A deletion the operator runs by hand sends none; the runbook ends with a
+     written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
    user by id and by address. The owner decided on 2026-12-03 to purge it.
    - The user's own events (sign-up, login, token refresh and revoke, password
