@@ -532,7 +532,7 @@ We promise it within a month, and the data is gone from backups within 30 days
    its hash.
 
    ```bash
-   supabase db query --project-ref <ref> \
+   supabase db query --linked --project-ref <ref> \
      "select id from auth.users where lower(email) = lower('<address>')"
    ```
 
