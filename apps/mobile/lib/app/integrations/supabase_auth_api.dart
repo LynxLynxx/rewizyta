@@ -87,7 +87,14 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
   @override
   Future<void> updatePassword(String newPassword) async {
     try {
-      await _auth.updateUser(UserAttributes(password: newPassword)).timeout(timeout);
+      final response = await _auth
+          .updateUser(UserAttributes(password: newPassword))
+          .timeout(timeout);
+      if (response.user == null) {
+        throw const AuthFailedException(AuthFailure.passwordUnconfirmed);
+      }
+    } on AuthFailedException {
+      rethrow;
     } on AuthRetryableFetchException {
       // No response, or a 5xx: the server may have saved it before that.
       throw const AuthFailedException(AuthFailure.passwordUnconfirmed);

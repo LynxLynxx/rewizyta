@@ -258,7 +258,9 @@ void main() {
     });
 
     test('S310 saves the password', () async {
-      when(() => auth.updateUser(any())).thenAnswer((_) async => UserResponse.fromJson({}));
+      when(
+        () => auth.updateUser(any()),
+      ).thenAnswer((_) async => UserResponse.fromJson({'id': 'user-1'}));
 
       await update();
 
@@ -288,6 +290,12 @@ void main() {
         await expectLater(update(), failsWith(AuthFailure.passwordUnconfirmed));
       }
       verifyNever(() => auth.signOut());
+    });
+
+    test('an answer without a user: unconfirmed', () async {
+      when(() => auth.updateUser(any())).thenAnswer((_) async => UserResponse.fromJson({}));
+
+      await expectLater(update(), failsWith(AuthFailure.passwordUnconfirmed));
     });
 
     test('an answer that does not parse: unconfirmed', () async {

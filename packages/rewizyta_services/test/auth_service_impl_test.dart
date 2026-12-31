@@ -458,6 +458,38 @@ void main() {
       verifyNever(api.signOut);
     });
 
+    test('a sign-out during the sign-in is not undone by it', () async {
+      var current = user as UserSession?;
+      when(() => api.currentSession).thenAnswer((_) => current);
+      when(api.signOut).thenAnswer((_) async {
+        current = null;
+        sessions.add(null);
+      });
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {
+        await service.signOut();
+        // The server's answer saves the session again.
+        current = user;
+        sessions.add(user);
+        await pumpEventQueue();
+      });
+      service.init();
+      final seen = <UserSession?>[];
+      final subscription = service.watchSession().listen(seen.add);
+
+      await expectLater(change(), failsWith(AuthFailure.unknown));
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      expect(seen, [user, null]);
+      expect(current, isNull);
+      verifyNever(() => api.updatePassword(any()));
+    });
+
     test("S309 another user's session after the sign-in stops it", () async {
       when(
         () => api.signIn(
@@ -470,6 +502,7 @@ void main() {
 
       await expectLater(change(), failsWith(AuthFailure.unknown));
       verifyNever(() => api.updatePassword(any()));
+      verifyNever(api.signOut);
     });
   });
 }

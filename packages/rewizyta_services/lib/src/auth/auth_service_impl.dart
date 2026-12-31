@@ -13,11 +13,19 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   /// creates stays out of the observer until the new password is saved.
   bool _isResetting = false;
 
+  /// The account changePassword is signing in again, or null.
+  UserSession? _reauthenticating;
+
+  /// True when this phone signed out during that sign-in. The sign-in still
+  /// saves its session, which must stay out of the observer.
+  bool _signedOutMeanwhile = false;
+
   @override
   void init() {
     _observer.session = _api.currentSession;
     _subscription = _api.watchSession().listen((session) {
-      if (!_isResetting) _observer.session = session;
+      if (_isResetting || (_signedOutMeanwhile && session == _reauthenticating)) return;
+      _observer.session = session;
     });
   }
 
@@ -99,15 +107,13 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     final address = _api.email;
     if (user == null || address == null) throw const AuthFailedException(AuthFailure.unknown);
     if (currentPassword.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
-    // Not this.signIn: it mails a code to an unconfirmed account.
-    await _api.signIn(email: address, password: currentPassword);
-    // The account may have changed while the sign-in waited.
-    if (_api.currentSession != user) throw const AuthFailedException(AuthFailure.unknown);
+    await _reauthenticate(user, address, currentPassword);
     await _api.updatePassword(newPassword);
   }
 
   @override
   Future<void> signOut() async {
+    if (_reauthenticating != null) _signedOutMeanwhile = true;
     await _api.signOut();
     // Not null: a sign-in while the server call waited has a session.
     _observer.session = _api.currentSession;
@@ -116,6 +122,26 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   @override
   Future<void> dispose() async {
     await _subscription?.cancel();
+  }
+
+  /// Signs [user] in again. Throws if the phone signed out or changed account
+  /// while that waited, leaving no session the sign-in brought back.
+  // shortcut: a sign-in that times out and is answered later can still restore
+  // the session, as in signIn; closing that needs a cancellable request.
+  Future<void> _reauthenticate(UserSession user, String address, String password) async {
+    _reauthenticating = user;
+    try {
+      // Not this.signIn: it mails a code to an unconfirmed account.
+      await _api.signIn(email: address, password: password);
+      if (!_signedOutMeanwhile && _api.currentSession == user) return;
+      // Another account that signed in meanwhile is left alone.
+      if (_signedOutMeanwhile && _api.currentSession == user) await _api.signOut();
+      _observer.session = _api.currentSession;
+      throw const AuthFailedException(AuthFailure.unknown);
+    } finally {
+      _reauthenticating = null;
+      _signedOutMeanwhile = false;
+    }
   }
 
   /// Trimmed and lower-cased, so the account is one whatever the typing.

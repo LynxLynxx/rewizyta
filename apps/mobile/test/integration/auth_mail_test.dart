@@ -239,8 +239,13 @@ void main() {
     await _signedIn(auth);
     expect(auth.email, email);
 
+    final seen = <String?>[];
+    final subscription = auth.watchSession().listen((session) => seen.add(session?.userId));
+    await expectLater(
+      auth.changePassword(currentPassword: _newPassword, newPassword: _newPassword),
+      _throwsAuth(AuthFailure.invalidCredentials),
+    );
     await auth.changePassword(currentPassword: _password, newPassword: _newPassword);
-    expect(auth.session?.userId, userId);
 
     final refresh = await other.client.auth.refreshSession().then(
       (_) => 'kept',
@@ -249,7 +254,10 @@ void main() {
     expect(refresh, _otherPhoneRefresh);
     // The phone that changed the password keeps its session past a refresh.
     await client.auth.refreshSession();
-    expect(auth.session?.userId, userId);
+    await pumpEventQueue();
+    await subscription.cancel();
+    // No sign-out reached the app: only the session it already had.
+    expect(seen, [userId]);
 
     await auth.signOut();
     await expectLater(
