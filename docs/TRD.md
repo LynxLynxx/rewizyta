@@ -1417,7 +1417,7 @@ that the portal shows a card on the technician's instruction.
     Android may open no dialog. For the role, the phone's default apps are then
     the way; for the contacts, `onboardingCallerContacts`
     (`requestPermissionAgain`) opens the app's own page in the settings. The
-    app cannot give the role back: the card is switched off there too.
+    app cannot give the role back: the card is switched off in the default apps too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as
     its only argument, so it works with the app closed. It runs no `bootstrap`:

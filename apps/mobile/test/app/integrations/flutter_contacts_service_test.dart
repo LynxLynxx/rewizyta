@@ -21,12 +21,15 @@ void main() {
       ('denied', 'granted', ContactsPermission.granted),
     ]) {
       test('S383: $before then $after is ${expected.name}', () async {
-        messenger.setMockMethodCallHandler(
-          channel,
-          (call) async => call.method == 'permissions.check' ? before : after,
-        );
+        final calls = <String>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          return call.method == 'permissions.check' ? before : after;
+        });
 
         expect(await const FlutterContactsService().requestPermissionAgain(), expected);
+        // Checked after the request, a refusal in a dialog would look like none.
+        expect(calls, ['permissions.check', 'permissions.request']);
       });
     }
 
