@@ -599,6 +599,12 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+   - The server creates a row only on the day of sending, so the app works out
+     the later days (the next 30) with the same rule, in
+     `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
+     goes into both. Three differences: the phone uses its own time zone, it
+     does not work out today, and it sees only a client's earliest open booking,
+     so a client left with two may be listed although the server skips them.
 
    Accounts are handled one by one: one that fails is logged by its id and
    counted, and the rest go on.
@@ -835,9 +841,12 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app calls it through
+   onboarding (the step after the trades, shown only with a profile on the phone).
+   The app calls it through
    `AccountService.redeemPromo`, with a sync before (a waiting profile edit
-   would make the pull skip the new date) and after. It sends `POST {"code": "<as
+   would make the pull skip the new date) and after. The first sync gets 15
+   seconds: when it runs out, or it ended without a connection, the code is not
+   sent and the app reports that it is offline. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
    function checks the caller itself and takes the user id from the token).
    Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
@@ -1524,9 +1533,9 @@ that the portal shows a card on the technician's instruction.
     no Supabase, no sync, no reporting. It answers once on the channel
     `org.rsapps.rewizyta/caller_card`, method `answer`, with a map of ready
     texts (`name`, and optionally `status` with `tag`, `equipment`,
-    `lastVisitLabel` with `lastVisit`, `address`; only `name` is sent so far),
-    or null for no card. Kotlin ends the engine, after the answer or after 10
-    seconds without one.
+    `lastVisitLabel` with `lastVisit`, `address`; everything but `name` only when
+    one client has the number), or null for no card. Kotlin ends the engine,
+    after the answer or after 10 seconds without one.
   - The lookup opens the encrypted database read-only and never creates a key,
     migrates or writes; a missing file or key or another schema version means no
     card, so after an app update that changes the schema there is none until the

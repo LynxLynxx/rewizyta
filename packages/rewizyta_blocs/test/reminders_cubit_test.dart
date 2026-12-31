@@ -9,6 +9,14 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
 class MockProfileService() extends Mock implements ProfileService;
 
+class MockClientsService() extends Mock implements ClientsService;
+
+class MockEquipmentService() extends Mock implements EquipmentService;
+
+class MockAppointmentsService() extends Mock implements AppointmentsService;
+
+class MockRemindersService() extends Mock implements RemindersService;
+
 void main() {
   final stamp = DateTime.utc(2026);
 
@@ -35,9 +43,50 @@ void main() {
   late MockProfileService service;
   late StreamController<Profile?> profiles;
 
-  Future<RemindersCubit> started({DateTime? now}) async {
-    final cubit = RemindersCubit(service, now: () => now ?? DateTime(2026, 11, 4, 12))..init();
+  late MockClientsService clientsService;
+  late MockEquipmentService equipmentService;
+  late MockAppointmentsService appointmentsService;
+  late MockRemindersService remindersService;
+  late StreamController<List<Client>> clients;
+  late StreamController<List<Equipment>> equipment;
+  late StreamController<Map<String, Appointment>> bookings;
+  late StreamController<List<Reminder>> reminders;
+
+  /// Sent on day 6 and 17 after 4.11, to a client with both.
+  final client = Client(
+    id: 'c',
+    name: 'Jan',
+    phone: '+48601234567',
+    createdAt: stamp,
+    updatedAt: stamp,
+  );
+  final piece = Equipment(
+    id: 'e',
+    clientId: 'c',
+    serviceTypeId: 's',
+    nextDueAt: DateTime.utc(2026, 11, 24),
+    createdAt: stamp,
+    updatedAt: stamp,
+  );
+
+  /// With [lists] the four list streams have answered, with nothing in them.
+  Future<RemindersCubit> started({DateTime? now, bool lists = true}) async {
+    final cubit = RemindersCubit(
+      clientsService,
+      equipmentService,
+      appointmentsService,
+      remindersService,
+      service,
+      now: () => now ?? DateTime(2026, 11, 4, 12),
+    )..init();
     addTearDown(cubit.close);
+    if (lists) {
+      clients.add(const []);
+      equipment.add(const []);
+      bookings.add(const {});
+      reminders.add(const []);
+      await pumpEventQueue();
+    }
     return cubit;
   }
 
@@ -59,9 +108,27 @@ void main() {
     // without a listener, which would hang tearDown.
     profiles = StreamController<Profile?>.broadcast();
     when(service.watch).thenAnswer((_) => profiles.stream);
+    clientsService = MockClientsService();
+    equipmentService = MockEquipmentService();
+    appointmentsService = MockAppointmentsService();
+    remindersService = MockRemindersService();
+    clients = StreamController.broadcast();
+    equipment = StreamController.broadcast();
+    bookings = StreamController.broadcast();
+    reminders = StreamController.broadcast();
+    when(clientsService.watchClients).thenAnswer((_) => clients.stream);
+    when(equipmentService.watchAll).thenAnswer((_) => equipment.stream);
+    when(appointmentsService.watchOpenBookings).thenAnswer((_) => bookings.stream);
+    when(remindersService.watchAll).thenAnswer((_) => reminders.stream);
   });
 
-  tearDown(() => profiles.close());
+  tearDown(() async {
+    await profiles.close();
+    await clients.close();
+    await equipment.close();
+    await bookings.close();
+    await reminders.close();
+  });
 
   test('S236: loading until the profile stream answers', () async {
     final cubit = await started();
@@ -217,5 +284,135 @@ void main() {
     write.complete();
 
     await expectLater(call, completes);
+  });
+
+  Future<void> answerLists({Map<String, Appointment> booked = const {}}) async {
+    clients.add([client]);
+    equipment.add([piece]);
+    bookings.add(booked);
+    reminders.add(const []);
+    await pumpEventQueue();
+  }
+
+  test('S246: nothing before every stream answered', () async {
+    final cubit = await started(lists: false);
+    await emitProfile(profile());
+    expect(cubit.state, const RemindersState());
+
+    clients.add([client]);
+    equipment.add([piece]);
+    bookings.add(const {});
+    await pumpEventQueue();
+    expect(cubit.state, const RemindersState());
+
+    reminders.add(const []);
+    await pumpEventQueue();
+    expect(cubit.state.screen, RemindersScreen.ready);
+    expect(cubit.state.upcoming.map((i) => i.day), [
+      DateTime(2026, 11, 10),
+      DateTime(2026, 11, 21),
+    ]);
+  });
+
+  test('S246: no profile does not wait for the lists', () async {
+    final cubit = await started(lists: false);
+
+    await emitProfile(null);
+
+    expect(cubit.state.screen, RemindersScreen.noProfile);
+  });
+
+  test('S246: a new booking removes a row', () async {
+    final cubit = await started(lists: false);
+    await emitProfile(profile());
+    await answerLists();
+    expect(cubit.state.upcoming, hasLength(2));
+
+    bookings.add({
+      'c': Appointment(
+        id: 'a',
+        clientId: 'c',
+        startsAt: DateTime(2026, 11, 15, 9).toUtc(),
+        createdAt: stamp,
+        updatedAt: stamp,
+      ),
+    });
+    await pumpEventQueue();
+
+    // Booked on the 15th: no SMS on the 10th, the one of the 21st still goes.
+    expect(cubit.state.upcoming.map((i) => i.day), [DateTime(2026, 11, 21)]);
+  });
+
+  test('S246: a failed list before the first data fails, and stays failed', () async {
+    final cubit = await started(lists: false);
+    final errors = errorsOf(cubit);
+    await emitProfile(profile());
+
+    equipment.addError(Exception('boom'));
+    await pumpEventQueue();
+    expect(cubit.state.screen, RemindersScreen.failed);
+
+    clients.add([client]);
+    await pumpEventQueue();
+    expect(cubit.state.screen, RemindersScreen.failed);
+    expect(errors, hasLength(1));
+  });
+
+  test('S246: a profile that arrives after a failed list is no spinner', () async {
+    final cubit = await started(lists: false);
+    await emitProfile(null);
+
+    bookings.addError(Exception('boom'));
+    await pumpEventQueue();
+    expect(cubit.state.screen, RemindersScreen.noProfile);
+
+    await emitProfile(profile());
+    expect(cubit.state.screen, RemindersScreen.failed);
+  });
+
+  test('S246: a failed list after the first data keeps the rows', () async {
+    final cubit = await started(lists: false);
+    await emitProfile(profile());
+    await answerLists();
+    final before = cubit.state;
+
+    reminders.addError(Exception('boom'));
+    await pumpEventQueue();
+
+    expect(cubit.state, before);
+  });
+
+  test('S246: a list that changes while the switch saves keeps isSaving', () async {
+    final write = Completer<void>();
+    when(() => service.setRemindersEnabled(enabled: false)).thenAnswer((_) => write.future);
+    final cubit = await started(lists: false);
+    await emitProfile(profile());
+    await answerLists();
+
+    final call = cubit.setEnabled(enabled: false);
+    clients.add(const []);
+    await pumpEventQueue();
+
+    expect(cubit.state.upcoming, isEmpty);
+    expect(cubit.state.isSaving, isTrue);
+    write.complete();
+    await call;
+    expect(cubit.state.isSaving, isFalse);
+  });
+
+  test('the undo restores the client, and a failure is reported', () async {
+    when(() => clientsService.restoreClient('c')).thenAnswer((_) async {});
+    when(
+      () => clientsService.restoreClient('x'),
+    ).thenAnswer((_) async => throw const ClientNotFoundException('x'));
+    final cubit = await started();
+    final errors = errorsOf(cubit);
+
+    await cubit.restoreClient('c');
+    await cubit.restoreClient('x');
+    await pumpEventQueue();
+
+    verify(() => clientsService.restoreClient('c')).called(1);
+    expect(errors, hasLength(1));
   });
 }

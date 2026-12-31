@@ -1204,7 +1204,7 @@
   },
   "weekdayDate": "{weekday} {date}",
   "@weekdayDate": {
-    "description": "A day by weekday and date ('pn 29.09') in the booking sheet's picker and a Tydzień card's header; {weekday} is weekdayShort.",
+    "description": "A day by weekday and date ('pn 29.09') in the booking sheet's picker, a Tydzień card's header and a row of the reminders screen; {weekday} is weekdayShort.",
     "placeholders": {
       "weekday": {
         "type": "String"
@@ -1584,6 +1584,51 @@
       }
     }
   },
+  "onboardingPromoTitle": "Masz kod z listy oczekujących?",
+  "@onboardingPromoTitle": {
+    "description": "First run: heading of the promo code step."
+  },
+  "onboardingPromoHint": "Z kodem przypomnienia SMS są darmowe przez 90 dni od dziś. Możesz go też wpisać później: Więcej, Pierwsze uruchomienie.",
+  "@onboardingPromoHint": {
+    "description": "First run: under the promo code heading, what the code gives and where it can be typed later."
+  },
+  "onboardingPromoCode": "Kod",
+  "@onboardingPromoCode": {
+    "description": "First run: label of the promo code field."
+  },
+  "onboardingPromoCodeHint": "np. REWI-7K3M-9QZT",
+  "@onboardingPromoCodeHint": {
+    "description": "First run: placeholder of the promo code field."
+  },
+  "onboardingPromoUse": "Użyj kodu",
+  "@onboardingPromoUse": {
+    "description": "First run: button that sends the promo code."
+  },
+  "onboardingPromoDone": "Kod działa. Przypomnienia masz do {date}.",
+  "@onboardingPromoDone": {
+    "description": "First run: replaces the field after a redeemed code.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "promoUnknownCode": "Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.",
+  "@promoUnknownCode": {
+    "description": "Under the promo code field: no such code."
+  },
+  "promoCodeUsed": "Ten kod został już wykorzystany.",
+  "@promoCodeUsed": {
+    "description": "Under the promo code field: another account has used the code."
+  },
+  "promoAccountRedeemed": "Na tym koncie użyto już kodu. Drugi nie zadziała.",
+  "@promoAccountRedeemed": {
+    "description": "Under the promo code field: the account has already used a code."
+  },
+  "promoRateLimited": "Za dużo prób. Spróbuj za godzinę.",
+  "@promoRateLimited": {
+    "description": "Under the promo code field: too many tries in an hour."
+  },
   "onboardingSourceTitle": "Skąd weźmiemy klientów?",
   "@onboardingSourceTitle": {
     "description": "First run: heading of the step choosing how to add clients."
@@ -1704,5 +1749,25 @@
   "remindersOpenSettings": "Zmień w Ustawieniach",
   "@remindersOpenSettings": {
     "description": "Reminders screen: button that opens Settings."
+  },
+  "remindersUpcoming": "Najbliższe 30 dni",
+  "@remindersUpcoming": {
+    "description": "Reminders screen: label over the SMS of the next 30 days."
+  },
+  "remindersNoneUpcoming": "W najbliższych 30 dniach nikt nie dostanie SMS-a.",
+  "@remindersNoneUpcoming": {
+    "description": "Reminders screen: no SMS in the next 30 days."
+  },
+  "remindersRecent": "Ostatnie 30 dni",
+  "@remindersRecent": {
+    "description": "Reminders screen: label over the SMS of the last 30 days."
+  },
+  "remindersAfterPeriod": "Po końcu okresu wysyłania. SMS nie wyjdzie.",
+  "@remindersAfterPeriod": {
+    "description": "Reminders screen: a planned SMS falls after the paid period."
+  },
+  "remindersForeignNumber": "Numer spoza Polski. SMS nie wyjdzie.",
+  "@remindersForeignNumber": {
+    "description": "Reminders screen: a planned SMS to a number that is not Polish."
   }
 }

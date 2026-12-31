@@ -303,7 +303,7 @@ final class Dependencies._() extends DependencyProvider {
     registerFactory<SignInCubit>(() => SignInCubit(get<AuthService>()));
     registerFactory<RestoreCubit>(() => RestoreCubit(get<SyncService>(), get<AuthService>()));
     registerFactory<OnboardingCubit>(
-      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>()),
+      () => OnboardingCubit(get<CatalogService>(), get<ProfileService>(), get<AccountService>()),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));
     registerFactory<ServiceTypeFormCubit>(() => ServiceTypeFormCubit(get<CatalogService>()));
@@ -348,7 +348,15 @@ final class Dependencies._() extends DependencyProvider {
         get<ProfileService>(),
       ),
     );
-    registerFactory<RemindersCubit>(() => RemindersCubit(get<ProfileService>()));
+    registerFactory<RemindersCubit>(
+      () => RemindersCubit(
+        get<ClientsService>(),
+        get<EquipmentService>(),
+        get<AppointmentsService>(),
+        get<RemindersService>(),
+        get<ProfileService>(),
+      ),
+    );
     registerFactory<SettingsCubit>(() => SettingsCubit(get<ProfileService>()));
     registerFactory<AccountCubit>(
       () => AccountCubit(

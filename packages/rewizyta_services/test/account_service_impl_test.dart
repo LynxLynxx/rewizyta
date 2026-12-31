@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -41,6 +42,7 @@ void main() {
       clearExports: () async => exportClears.add('cleared'),
     );
     when(sync.sync).thenAnswer((_) async {});
+    when(() => sync.status).thenReturn(const SyncStatus());
     when(() => api.export(clientId: any(named: 'clientId'))).thenAnswer((_) async => zip);
     leaveUnsent(0);
   });
@@ -123,6 +125,51 @@ void main() {
 
       expect(await redeeming, paidUntil);
       expect(syncs, isEmpty);
+    });
+
+    final offline = isA<AccountFailedException>().having(
+      (e) => e.failure,
+      'failure',
+      AccountFailure.offline,
+    );
+
+    test('a sync longer than 15 s is offline and the code is not sent', () {
+      fakeAsync((async) {
+        final syncing = Completer<void>();
+        when(sync.sync).thenAnswer((_) => syncing.future);
+        Object? failure;
+        service.redeemPromo(code).then<void>((_) {}, onError: (Object e) => failure = e);
+
+        async.elapse(const Duration(seconds: 14));
+        expect(failure, isNull);
+        async.elapse(const Duration(seconds: 1));
+        expect(failure, offline);
+
+        // The sync ends later: still no call.
+        syncing.complete();
+        async.flushMicrotasks();
+        verifyNever(() => api.redeemPromo(any()));
+      });
+    });
+
+    test('a sync that found no connection is offline at once and the code is not sent', () {
+      fakeAsync((async) {
+        when(() => sync.status).thenReturn(const SyncStatus(lastError: SyncFailure.offline));
+        Object? failure;
+        service.redeemPromo(code).then<void>((_) {}, onError: (Object e) => failure = e);
+
+        async.flushMicrotasks();
+
+        expect(failure, offline);
+        expect(async.elapsed, Duration.zero);
+        verifyNever(() => api.redeemPromo(any()));
+      });
+    });
+
+    test('another sync failure does not stop the call', () async {
+      when(() => sync.status).thenReturn(const SyncStatus(lastError: SyncFailure.server));
+
+      expect(await service.redeemPromo(code), paidUntil);
     });
 
     for (final error in const <Exception>[

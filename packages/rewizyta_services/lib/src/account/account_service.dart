@@ -10,7 +10,9 @@ abstract interface class AccountService() {
 
   /// Redeems the waitlist [code], as typed, and returns the date (UTC midnight) until which
   /// reminders are paid. Throws [PromoRefusedException] when the server refuses the code and
-  /// [AccountFailedException] for everything else. Unsent changes do not stop it.
+  /// [AccountFailedException] for everything else. Unsent changes do not stop it, but no
+  /// connection does: then, or when the sync before the call takes too long, the code is
+  /// not sent and the failure is [AccountFailure.offline].
   Future<DateTime> redeemPromo(String code);
 
   /// Deletes the signed-in account after checking [password], then signs out and
