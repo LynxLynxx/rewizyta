@@ -33,6 +33,8 @@ class MockCallerCardRoleService() extends Mock implements CallerCardRoleService;
 
 class MockContactsService() extends Mock implements ContactsService;
 
+class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
+
 class MockContactsImportCubit()
     extends MockCubit<ContactsImportState>
     implements ContactsImportCubit;
@@ -62,6 +64,7 @@ void main() {
     when(cubit.requestCallerCard).thenAnswer((_) async {});
     when(cubit.refreshCallerCard).thenAnswer((_) async {});
     when(cubit.openCallerCardSettings).thenAnswer((_) async {});
+    when(() => cubit.answerAnalytics(granted: any(named: 'granted'))).thenAnswer((_) async {});
   });
 
   tearDown(() async {
@@ -151,6 +154,15 @@ void main() {
     await tester.pump();
 
     expect(startButton(tester).onPressed, isNull);
+    expect(
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Pomiń')).onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('skip is disabled while loading', (tester) async {
+    await pumpView(tester, const OnboardingState());
+
     expect(
       tester.widget<TextButton>(find.widgetWithText(TextButton, 'Pomiń')).onPressed,
       isNull,
@@ -819,7 +831,16 @@ void main() {
       when(role.request).thenAnswer((_) async => CallerCardAccess.withoutContacts);
       when(contacts.requestPermissionAgain).thenAnswer((_) async => permission);
       when(contacts.openPermissionSettings).thenAnswer((_) async {});
-      final real = OnboardingCubit(catalog, profiles, MockAccountService(), role, contacts);
+      final consent = MockAnalyticsConsentService();
+      when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
+      final real = OnboardingCubit(
+        catalog,
+        profiles,
+        MockAccountService(),
+        role,
+        contacts,
+        consent,
+      );
       addTearDown(real.close);
       await real.init();
       real.next();
@@ -892,5 +913,84 @@ void main() {
 
     expect(find.text('KROK 1 Z 2').hitTestable(), findsOneWidget);
     expect(tester.getTopLeft(find.byType(SingleChildScrollView)).dy, top);
+  });
+
+  const question = OnboardingState(
+    isLoading: false,
+    hasProfile: true,
+    ownedTrades: {TradeTemplate.gas},
+    asksAnalytics: true,
+    step: OnboardingStep.analytics,
+  );
+  const title = 'Czy możemy zbierać statystyki użycia?';
+  const agree = 'Zgadzam się';
+  const refuse = 'Nie zgadzam się';
+
+  testWidgets('S346: the question, with two answers of one kind and width', (tester) async {
+    await pumpView(tester, question);
+
+    for (final text in [
+      title,
+      'Zobaczymy na przykład, że dodano klienta albo zapisano wizytę. Statystyki są powiązane z Twoim kontem, ale nie ma w nich danych Twoich klientów. Bez Twojej zgody nie wyślemy żadnych statystyk. Odpowiedź zmienisz w: Więcej → Konto.',
+      agree,
+      refuse,
+      'Pomiń',
+    ]) {
+      expect(find.text(text), findsOneWidget);
+    }
+    expect(find.byType(FilledButton), findsNothing);
+    final answers = [
+      for (final label in [agree, refuse]) find.widgetWithText(OutlinedButton, label),
+    ];
+    expect(tester.getSize(answers.first), tester.getSize(answers.last));
+    expect(
+      tester.getTopLeft(answers.first).dy,
+      lessThan(tester.getTopLeft(answers.last).dy),
+    );
+    expect(tester.widget<OutlinedButton>(answers.first).style, isNull);
+    expect(tester.widget<OutlinedButton>(answers.last).style, isNull);
+    expect(tester.widget<OutlinedButton>(answers.first).autofocus, isFalse);
+    expect(tester.widget<OutlinedButton>(answers.last).autofocus, isFalse);
+
+    await tester.tap(find.text(agree));
+    verify(() => cubit.answerAnalytics(granted: true)).called(1);
+    await tester.tap(find.text(refuse));
+    verify(() => cubit.answerAnalytics(granted: false)).called(1);
+    await tester.tap(find.text('Pomiń'));
+    verify(cubit.next).called(1);
+    verifyNever(cubit.skip);
+  });
+
+  testWidgets('S346: all three buttons are disabled while saving', (tester) async {
+    await pumpView(tester, question.copyWith(isSaving: true));
+
+    for (final button in tester.widgetList<OutlinedButton>(find.byType(OutlinedButton))) {
+      expect(button.onPressed, isNull);
+    }
+    expect(find.byType(OutlinedButton), findsNWidgets(2));
+    expect(skipButton(tester).onPressed, isNull);
+  });
+
+  testWidgets('S346: the question is one more step', (tester) async {
+    final states = emitStates(cubit, question);
+    await tester.pumpApp(view());
+
+    expect(find.text('KROK 3 Z 4'), findsOneWidget);
+    expect(bars(tester), hasLength(4));
+    states.add(question.copyWith(step: OnboardingStep.source));
+    await tester.pump();
+    expect(find.text('KROK 4 Z 4'), findsOneWidget);
+  });
+
+  testWidgets('S347: a failed write shows a snackbar and the step stays', (tester) async {
+    await pumpView(tester, question);
+
+    // What a failed database write becomes; the default handler would hide it.
+    errors.add(LocalizedException.create(Exception('disk')));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.text(title), findsOneWidget);
   });
 }
