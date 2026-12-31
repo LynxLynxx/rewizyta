@@ -17,11 +17,12 @@ final class const BookingProposalViewModel({
 
   /// `śr 10.12 · 2,4 km`.
   String label(AppLocalizations l10n) =>
-      l10n.bookingProposal('${formatWeekday(l10n, date)} ${formatDayMonth(date)}', formatKm(km));
+      l10n.bookingProposal(formatWeekday(l10n, date), formatDayMonth(date), formatKm(km));
 
   /// [label] for screen readers, with the whole weekday: `środa 09.12, 2,4 km`.
   String spokenLabel(AppLocalizations l10n) => l10n.bookingProposalSpoken(
-    '${formatWeekdayLong(l10n, date)} ${formatDayMonth(date)}',
+    formatWeekdayLong(l10n, date),
+    formatDayMonth(date),
     formatKm(km),
   );
 

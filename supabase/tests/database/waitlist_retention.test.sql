@@ -1,7 +1,8 @@
--- pgTAP tests for supabase/migrations/*_waitlist_retention.sql. Run with `supabase test db`.
+-- pgTAP tests for supabase/migrations/*_waitlist_retention.sql and *_waitlist_launch.sql. Run with
+-- `supabase test db`.
 begin;
 
-select plan(15);
+select plan(32);
 
 select ok(
   (select bool_and(relrowsecurity and relforcerowsecurity) from pg_class
@@ -27,6 +28,44 @@ select is(
 delete from public.waitlist_signups;
 delete from public.waitlist_opt_outs;
 delete from public.rate_limits;
+delete from public.waitlist_launch;
+
+-- S210: the launch date. Runs first, while the date check is still there.
+select ok(
+  (select relrowsecurity and relforcerowsecurity from pg_class where oid = 'public.waitlist_launch'::regclass)
+    and not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'waitlist_launch'),
+  'RLS is enabled and forced on the launch date, with no policy'
+);
+select throws_ok(
+  $$ insert into public.waitlist_launch (launched_on) values ('2026-12-31') $$,
+  '23514', null, 'a date before 2027 is refused'
+);
+select lives_ok(
+  $$ insert into public.waitlist_launch (launched_on) values ('2027-01-01') $$,
+  '2027-01-01 is accepted'
+);
+select throws_ok(
+  $$ insert into public.waitlist_launch (launched_on) values ('2027-02-01') $$,
+  '23505', null, 'there is at most one row'
+);
+set local role anon;
+select throws_ok('select * from public.waitlist_launch', '42501', null, 'anon cannot read the launch date');
+set local role authenticated;
+select throws_ok('select * from public.waitlist_launch', '42501', null, 'authenticated cannot read it');
+set local role service_role;
+select is((select launched_on from public.waitlist_launch), date '2027-01-01', 'the service role reads it');
+reset role;
+select ok(
+  not has_table_privilege('service_role', 'public.waitlist_launch', 'insert')
+    and not has_table_privilege('service_role', 'public.waitlist_launch', 'update')
+    and not has_table_privilege('service_role', 'public.waitlist_launch', 'delete')
+    and not has_table_privilege('service_role', 'public.waitlist_launch', 'truncate'),
+  'the service role cannot write it'
+);
+
+delete from public.waitlist_launch;
+-- The tests below need launch dates 12 months ago, which the check refuses today.
+alter table public.waitlist_launch drop constraint waitlist_launch_not_too_early;
 
 set local role service_role;
 select public.waitlist_signup(p_email => 'gone@example.com');
@@ -87,6 +126,79 @@ select ok(
     and not exists (select 1 from public.waitlist_opt_outs),
   'confirming opts the address in again and ends its opt-out record'
 );
+
+-- S207 to S209: the list after the launch. now() is one instant for the whole
+-- transaction, so "today" here and in waitlist_purge() cannot differ.
+create function pg_temp.today() returns date language sql as $$
+  select (now() at time zone 'Europe/Warsaw')::date;
+$$;
+
+select is(
+  (date '2028-02-29' + interval '12 months')::date,
+  date '2029-02-28',
+  '12 months after 29 February is 28 February'
+);
+
+delete from public.waitlist_signups;
+insert into auth.users (id, email) values ('00000000-0000-4000-8000-000000000129', 'redeemer@example.com');
+insert into public.waitlist_signups (email, unsubscribe_token, promo_code, confirmed_at, unsubscribed_at, redeemed_at, redeemed_by)
+values
+  ('confirmed@example.com', 'launch-1', 'REWI-0000-0001', now(), null, null, null),
+  ('pending@example.com', 'launch-2', 'REWI-0000-0002', null, null, null, null),
+  ('used@example.com', 'launch-3', 'REWI-0000-0003', now(), null, now(), '00000000-0000-4000-8000-000000000129'),
+  ('yesterday@example.com', 'launch-4', 'REWI-0000-0004', now(), now() - interval '1 day', null, null),
+  ('old@example.com', 'launch-5', 'REWI-0000-0005', now(), now() - interval '31 days', null, null);
+insert into public.promo_redemptions (user_id) values ('00000000-0000-4000-8000-000000000129');
+
+-- The earliest launch date whose 12 months are not over yet. Not "today - 12
+-- months + 1 day", which misfires on 28 February after a leap year.
+insert into public.waitlist_launch (launched_on)
+select min(d)::date
+from generate_series(pg_temp.today() - 400, pg_temp.today()::timestamp, interval '1 day') d
+where (d + interval '12 months')::date > pg_temp.today();
+select public.waitlist_purge();
+
+select is(
+  (select array_agg(email order by email) from public.waitlist_signups),
+  array['confirmed@example.com', 'pending@example.com', 'used@example.com', 'yesterday@example.com'],
+  'the day before the 12 months are over, only the 30-day rule deletes'
+);
+
+update public.waitlist_launch set launched_on = (pg_temp.today() - interval '12 months')::date;
+select public.waitlist_purge();
+
+select is((select count(*)::int from public.waitlist_signups), 0, '12 months after the launch no row is left');
+select is((select count(*)::int from public.promo_redemptions), 1, 'the redemption stays');
+select set_eq(
+  'select email_hash from public.waitlist_opt_outs',
+  $$ select public.waitlist_email_hash(e) from unnest(array['yesterday@example.com', 'old@example.com']) e $$,
+  'only the unsubscribed addresses leave a hash'
+);
+
+select public.waitlist_purge();
+select is(
+  (select array[
+    (select count(*) from public.waitlist_signups),
+    (select count(*) from public.waitlist_opt_outs),
+    (select count(*) from public.promo_redemptions)
+  ]),
+  array[0, 2, 1]::bigint[],
+  'a second run after the launch changes nothing'
+);
+
+-- S211: an address that had unsubscribed is typed into the form again.
+set local role service_role;
+insert into result values ('again', public.waitlist_signup(p_email => 'yesterday@example.com'));
+select is((select body ->> 'status' from result where step = 'again'), 'closed', 'after the launch the sign-up is closed');
+select is((select count(*)::int from public.waitlist_signups), 0, 'no row is created');
+select ok(
+  exists (
+    select 1 from public.waitlist_opt_outs
+    where email_hash = public.waitlist_email_hash('yesterday@example.com')
+  ),
+  'the hash stays'
+);
+reset role;
 
 select * from finish();
 rollback;

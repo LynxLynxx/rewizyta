@@ -101,7 +101,7 @@ Commands, with `a="adb -s emulator-5580"` and `p=org.rsapps.rewizyta`:
 
 | Criterion | Result | Notes | Screenshot | Commit |
 |---|---|---|---|---|
-| S131, another app in front | ✅ passed | The other app was the Dialer, the phone's own call app; no unrelated app was shown in front apart from Settings (warning 1). Card after about 1.0 s, only the app name, the close button and `Jan Kowalski`. | [dialer](r1b-s131-other-app.png) | 251720c |
+| S131, another app in front | ✅ passed over the Dialer; not visible over Settings | The other app was the Dialer, the phone's own call app; no unrelated app was shown in front apart from Settings (warning 1). Card after about 1.0 s, only the app name, the close button and `Jan Kowalski`. | [dialer](r1b-s131-other-app.png) | 251720c |
 | S131, phone locked | ✅ passed | Screen off (`mWakefulness=Asleep`), then call: card after about 1.3 s on the incoming-call screen. | [locked](r1b-s131-locked.png) | 251720c |
 | S131, killed, from the home screen | ✅ passed | Three times: **1.6, 1.45 and 1.38 s** (debug build). | [killed](r1b-s131-killed-3.png) | 251720c |
 | S273, release build | ✅ passed | Three times with no app process: 0.85, 0.67 and 0.49 s. Card shows `Jan Kowalski`. No `Caller card lookup failed`, no `No engine`. | [release](r1b-s273-release-3.png) | 251720c |
@@ -111,7 +111,7 @@ Commands, with `a="adb -s emulator-5580"` and `p=org.rsapps.rewizyta`:
 | S275, strip stays through a second call | ⏭️ not checked | The emulator did not deliver the second call, see warning 3. Checked only: the answered client call leaves the strip, and ending it removes it (gone 0.2 s after the cancel). | [strip](r1b-s275-strip.png) | 251720c |
 | S126, contact with `READ_CONTACTS` | ✅ passed | Release build. Contact `Jan Kowalski` added with `content insert`, permission granted with `pm grant`: card after about 0.6 s. | [with](r1b-s126-with.png) | 251720c |
 | S126, contact without `READ_CONTACTS` | ✅ passed | Before the grant and after `pm revoke`: 0 overlay windows over 15 s (461 and 462 polls), phone rings, the app's process was not started. | [without](r1b-s126-without.png) | 251720c |
-| S130, no name or number in the logs | ✅ passed | The issue's `grep` and a case-insensitive search of the app's PIDs (also the restarted ones) for the surname and the number: 0 lines in three dumps. Two gaps: 04:20:47 to 04:23:28 (the log had been cleared, apparently by a Maestro run; it held the S275 retry, the first fast call series on the debug build and the first save attempts) and 04:23:51 to 04:25:16 (cleared before S273; release build and reinstall, no calls). The lost debug-build calls were not repeated on that build; a similar series ran on the release build. | none | 251720c |
+| S130, no name or number in the logs | ✅ passed for the logs examined | The issue's `grep` and a case-insensitive search of the app's PIDs (also the restarted ones) for the surname and the number: 0 lines in three dumps. Two gaps: 04:20:47 to 04:23:28 (the log had been cleared, apparently by a Maestro run; it held the S275 retry, the first fast call series on the debug build and the first save attempts) and 04:23:51 to 04:25:16 (cleared before S273; release build and reinstall, no calls). The lost debug-build calls were not repeated on that build; a similar series ran on the release build. | none | 251720c |
 | Extra: nothing left over after fast call and cancel series | ✅ passed | 8 to 10 quick pairs, on the debug and on the release build: 0 overlay windows afterwards, same app process. See warning 4. | none | 251720c |
 | Extra: the running app saves a client after calls | ✅ passed | Debug build: the client's name was edited and saved after the calls, confirmation `clientSaved` shown. | [saved](r1b-save-after-calls.png) | 251720c |
 | Design | ⏭️ not checked | No design linked (`Design: none`). | none | 251720c |
@@ -140,7 +140,7 @@ The second check did not have to hold a card in the 40 runs, so these runs do no
 
 **S274, first half: failed in a narrow window.** A caller who hangs up in the fraction of a second before the card
 opens can still see it for up to about 0.55 s. Android reports the end later than the card opens; no delay was added
-to every call for it (coordinator's decision). No card stayed on the screen in any run.
+to every call for it. No card stayed on the screen in any run.
 
 **S275: still not checked.** With the first call answered and the strip open, `emu gsm call 100000001` returned `OK`,
 but no second call reached Telecom (`mRingingCallState=0`); the strip stayed and went when the calls ended.

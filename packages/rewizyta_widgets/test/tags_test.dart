@@ -33,6 +33,20 @@ void main() {
     }
   });
 
+  testWidgets('S166: SmsStatusTag says and colours each status', (tester) async {
+    for (final (status, text, fill, ink) in [
+      (SmsStatus.waiting, 'SMS czeka na wysłanie', colors.laterBackground, colors.laterForeground),
+      (SmsStatus.sent, 'SMS wysłany', colors.doneBackground, colors.doneForeground),
+      (SmsStatus.delivered, 'SMS dostarczony', colors.doneBackground, colors.doneForeground),
+      (SmsStatus.failed, 'SMS nie dotarł', colors.overdueBackground, colors.overdueForeground),
+    ]) {
+      await tester.pumpApp(Scaffold(body: SmsStatusTag(status: status)));
+
+      expect(tester.widget<Text>(find.text(text)).style?.color, ink, reason: '$status');
+      expect(background(tester), fill, reason: '$status');
+    }
+  });
+
   testWidgets('BookingTag says when, on the done colour', (tester) async {
     await tester.pumpApp(
       Scaffold(body: BookingTag(startsAt: DateTime(2026, 9, 28, 9, 30).toUtc())),

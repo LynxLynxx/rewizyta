@@ -325,6 +325,10 @@ locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
 or stop them. Error reports therefore do not depend on the answer: they are the
 same before consent, with it and after a withdrawal.
 
+The user changes the answer with the switch on the Account screen
+(`/more/account`), which a build without a PostHog key does not show. Error
+reports have no switch.
+
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
 counts as none, and the wipe of the account's data removes it. A withdrawal
@@ -482,7 +486,8 @@ and the next takes a v4 id.
 ### Triggers
 
 `SyncService.sync()` is push, then pull, one run at a time; a trigger during
-a run asks for one more. It runs only while `UserSessionObserver` holds a
+a run asks for one more. Account deletion requests and the wipe that follows
+them take turns with the runs. It runs only while `UserSessionObserver` holds a
 session, and only for the account whose id the first run stored in
 `sync_state.user_id`: the local tables are not keyed by user. When another
 account signs in, the run wipes the previous account's local data first
@@ -519,6 +524,23 @@ always true without a backend), the last error, the restored account and
 restore gate reads it, and the app-wide `ConnectionCubit` maps it for the
 offline banner and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
 behaviour").
+Before a deletion of the account is sent (`SyncService.sendDeletion`),
+`sync_state.deletion_sent_for` takes its user id, because the answer can be
+lost or the app killed. The marker is removed when the account proves to be
+there: a push in which the server stored at least one row (not rejected, stale
+or purged; a pull proves nothing, a deleted account's is empty), a sign-in to
+that account while the app runs (before its first sync; a session already there
+at start is not one, nor is one made during a deletion request that then
+succeeds), or `forgetDeletion()`. At every end of a session and at a
+start without one, `wipeDeletedAccount()` waits for the run in progress and, in
+one transaction, wipes the phone when the marker is set, its account is not
+signed in and `sync_state.user_id` is not another account's. A failed wipe is
+tried three times, a second apart, then reported once without the account id;
+the marker stays for the next start. Another account signing in while the
+marker is set wipes the old data without asking about unsent changes. A run in
+another engine does not see this engine's sign-out, so every transaction that
+stores the server's answer first checks that `sync_state.user_id` is still the
+run's account, and otherwise stores nothing.
 Not built yet: the periodic background run (`workmanager`, ~15 min,
 Android). Nothing is ever dropped from the outbox except an acknowledged
 entry.
@@ -546,7 +568,13 @@ whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
 pg_net's answers and fails, with the reason in `cron.job_run_details`, when
 `send-due-reminders` gave no answer in the last 5 hours or an account failed, or
 nothing answered for sending in 15 minutes or the run stopped early. It looks at that
-moment only, and nobody is mailed. A reminder that expires because its account
+moment only. At 08:47 UTC `.github/workflows/check-reminder-night.yml` reads the
+stored result of that run on staging and production
+(`tool/check_reminder_night.sh`, which calls `reminder_jobs_status()` with the
+publishable key). Its run fails when the check failed, did not run or has not
+finished, or when the project does not answer, and GitHub mails whoever created
+the workflow, or last changed its cron line or switched it on again, if mail for
+failed runs is on in their notification settings. A reminder that expires because its account
 has no valid period, or has used up its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
@@ -727,6 +755,21 @@ change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
 length 8, no extra character rules), because `config.toml` is not pushed to
 hosted projects.
 
+**Changing the password in the app.** `AuthService.changePassword` checks the
+length of the new password, signs in with the current one (a wrong one is
+refused and the session stays), checks that the session is still the same
+user's, then calls `updateUser`. After a sign-out while that sign-in waits (up
+to its 20 s timeout), the session it saved is ended and nothing is changed; a
+new sign-in waits for it first. The sign-in also gives the session from the
+last 24 hours that secure password change asks for. For the rest of the app
+the session does not change. A new password equal to the current one counts as
+saved. A timeout, no response, a 5xx or an answer without a user on
+`updateUser` is `passwordUnconfirmed`: the password may or may not be saved,
+and the user is told to try again. The server ends the account's other
+sessions (seen on the local stack, S312): a phone signed in before the change
+has its next refresh refused (`refresh_token_not_found`) and returns to the
+sign-in screen. The phone that changed the password keeps its session.
+
 We keep the mailing list ourselves so no vendor owns it:
 
 1. **Sign-up.** The waitlist form posts `{email, answers, phone, consent,
@@ -741,7 +784,11 @@ We keep the mailing list ourselves so no vendor owns it:
    code right away so the visitor has a reason to keep it. An address that is
    already on the list never gets its code in the response, only by mail, so
    typing someone else's address reveals nothing but the fact that it is
-   known.
+   known. From the launch day on (the date in `waitlist_launch`, in
+   Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
+   writes nothing, and the function answers 410 `{"error": "signup_closed"}`
+   with no mail; the decoy field, the input checks and both rate limits still
+   answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
    `confirmed_at`. Only confirmed rows ever receive a second mail (GDPR
@@ -773,13 +820,13 @@ We keep the mailing list ourselves so no vendor owns it:
    one mail through the same adapter, after logging the row id. A run that is cut
    off leaves marked the address in flight and up to two refused ones it had not
    released yet. No address is claimed once the run has taken 100 seconds
-   (`stopped`); there is no timeout on the provider call itself. It answers
+   (`stopped`). One provider call is given up after 10 seconds. It answers
    `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
    5xx) releases the address and stops the run (`stopped`). Any other provider
    error counts in `failed`: the address stays marked if a later mail in the run
    is sent and is released if none is, and three in a row stop the run and
-   release all three. A mail the provider accepted without a message id may have
-   gone out: it counts in `failed`, stays marked and stops the run. A dropped
+   release all three. A mail the provider accepted without a message id, or did not
+   answer about in time, may have gone out: it counts in `failed`, stays marked and stops the run. A dropped
    connection or a 5xx after the provider accepted a mail cannot be told apart
    from one before, so that address can get the mail twice. Releases happen after the last claim, or a released
    address would be claimed again at once. A database error answers 500, and so
@@ -828,7 +875,8 @@ and set no cookies.
 ## Account export and deletion
 
 GDPR asks for both without undue delay; a self-hoster should not have to
-write them, so they are server functions called from Settings.
+write them, so they are server functions. The export is called from the Account
+screen (`/more/account`), where the deletion will be too.
 
 Both functions are built (M5, 2026-12-03) in `supabase/functions/`. The app
 calls them with the user's session. `verify_jwt` is on for both, but the
@@ -874,7 +922,14 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
   portal lets a client write.
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
-- The app saves the ZIP through the system share sheet.
+- The app saves the ZIP through the system share sheet. It writes it to
+  `<temporary directory>/export/rewizyta-YYYY-MM-DD.zip` (the phone's date);
+  on Android `share_plus` copies it to `<temporary directory>/share_plus`. Both
+  stay until the next export or app start, whichever comes first, because the
+  receiving app may still be reading; then `clearExports` deletes them.
+  An export that ends while the app is not resumed keeps the ZIP in memory and
+  opens the sheet after the return (Android may block a sheet opened from the
+  background); a screen left by then drops it.
 - On the phone, `AccountApi` (`SupabaseAccountApi` in
   `apps/mobile/lib/app/integrations/`, `NoopAccountApi` without a backend)
   calls both functions, each with a 60-second limit. A failure is an
@@ -952,15 +1007,45 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
-   - The PostHog person is deleted through the EU API. Its `distinctId` is the
-     account id, which analytics events carry.
+   - The PostHog person is deleted through the EU API
+     (`delete-account/posthog.ts`, below). Its `distinctId` is the account id,
+     which analytics events carry.
      Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
 
-   None of this is built yet. The e-mail needs the address captured before
-   the delete, a sender of its own and Polish copy.
+   The PostHog delete (`delete-account/posthog.ts`):
+   - It sends `POST
+     https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/`
+     with `{"distinct_ids": ["<account id>"], "delete_events": true}` and
+     nothing else about the account. PostHog removes the person, and the events
+     later in a batch, not at once. It deletes only events captured before the
+     request.
+   - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
+     `person:write` only, not the project key that ships in the app. Without it
+     and the project id nothing is sent; with one of the two, one log line names
+     the missing one.
+   - It runs after the commit, in the background, independently of the e-mail,
+     after every successful call, so a repeated call tries again. An account
+     that never agreed to analytics has no person, which counts as success.
+   - One try of at most 10 seconds, no queue. A failure logs `delete-account:
+     PostHog did not delete <account id>`, and the operator repeats it by hand
+     (`supabase/README.md`, "Deleting an account on request").
+
+   The e-mail (`delete-account/mail.ts`):
+   - `delete_account` returns the address only to the call that deleted the
+     account, so a repeated call mails nothing.
+   - The function sends it through the e-mail adapter after the commit, in the
+     background (`EdgeRuntime.waitUntil`), so the answer does not wait.
+   - The sender is `ACCOUNT_FROM_EMAIL` with the name `Rewizyta`; replies go to
+     `ACCOUNT_REPLY_TO` when set. Without a sender or a working
+     `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
+     the deletion works as before.
+   - One try, no queue. A failure is logged without the address or the
+     provider's text.
+   - A deletion the operator runs by hand sends none; the runbook ends with a
+     written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
    user by id and by address. The owner decided on 2026-12-03 to purge it.
    - The user's own events (sign-up, login, token refresh and revoke, password
@@ -1036,7 +1121,7 @@ why the mailing list lives in our own table.
 
 | Channel | Adapter and switch | Start (free or near-free) | At volume | Migration cost |
 |---|---|---|---|---|
-| E-mail (auth mail + waitlist) | `functions/_shared/email/EmailGateway`, `EMAIL_PROVIDER=brevo\|scaleway\|console`; Supabase Auth custom SMTP settings | **Brevo** free plan, 300 mails/day, EU (Paris), SMTP + API, covers auth mail and the waitlist for the first thousands of sign-ups | **Scaleway Transactional Email** (Paris): 300/month included, then about €0.25 per 1,000; or Brevo paid | one class (~60 lines) + two env vars; auth SMTP host/user/password in the Supabase dashboard |
+| E-mail (auth mail, waitlist, deletion confirmation) | `functions/_shared/email/EmailGateway`, `EMAIL_PROVIDER=brevo\|scaleway\|console`; Supabase Auth custom SMTP settings | **Brevo** free plan, 300 mails/day, EU (Paris), SMTP + API, covers auth mail and the waitlist for the first thousands of sign-ups | **Scaleway Transactional Email** (Paris): 300/month included, then about €0.25 per 1,000; or Brevo paid | one class (~60 lines) + two env vars; auth SMTP host/user/password in the Supabase dashboard |
 | SMS (reminders) | `functions/_shared/sms/SmsGateway`, `SMS_PROVIDER=smsapi\|serwersms\|console` | **SMSAPI** (Poland) pay-as-you-go, no subscription; "Eco" messages without a sender name for testing, "Pro" with the registered `KOMINIARZ` sender. New accounts get a few test messages free; there is no real free tier for SMS anywhere (rates in `docs/private/BUSINESS.md`) | **SerwerSMS** or **SMSPLANET** volume tiers – prices are close, so the deciding factor is the sender-name paperwork already done; migrate only if the difference pays for re-registering the sender | one class + `SMS_PROVIDER`; the delivery webhook is per vendor, so a second `sms-webhook-<vendor>` route |
 | Push | app: `PushNotificationsService`; server: `functions/_shared/push/PushSender`, `PUSH_PROVIDER=fcm\|ntfy\|console` | **FCM**: free, unlimited, the only reliable path on stock Android | stays free; self-hosters can run **ntfy** (free, EU-hostable) via UnifiedPush | one class each side |
 | Backend | – | Supabase free (EU) for staging and, until there are paying users, production; kept awake by the keepalive job | Pro $25/month, or self-hosted on a Hetzner VPS (~€5/month) | none: same migrations and functions |
@@ -1103,9 +1188,22 @@ linear history, no force-push. Every merge is deployable and lands on staging by
 itself. A release starts by hand from `main`: backend, website, app. The app is released
 through Codemagic and fastlane (Android first, see "Releasing the app");
 `check-android-release.yml` only builds the release bundle on pull requests, with
-a throwaway key and no secrets. There is no `develop` branch and no release
+a throwaway key and no secrets, and checks that the licence list of the native
+Android libraries, `apps/mobile/licenses/android.txt`, is current. There is no `develop` branch and no release
 branch: one person does not need a release train, and the app-store review is
 already a gate. A hotfix is a normal PR plus a new release.
+
+**The licence list of the native libraries** is generated by the Gradle task
+`androidLicenses` from the release classpath and each library's POM. The texts
+are in `apps/mobile/licenses/android/`: `Apache-2.0.txt`, and one file per
+library (`<group>.<artifact>.txt` or `<group>.txt`) for any other licence. The
+task fails and names the file to add when a text is missing. After a plugin or
+library change, run it and commit the result:
+
+```bash
+(cd apps/mobile && flutter build apk --config-only)
+(cd apps/mobile/android && ./gradlew -q :app:androidLicenses)
+```
 
 **What CI proves before merge.** Besides format, analysis, layering and tests,
 the `Backend migrations` job starts a fresh Postgres and applies every migration
@@ -1116,7 +1214,7 @@ reaches `main`, and so never reaches `supabase db push`.
 its target, never at repository level, so staging and production can never be
 mixed up. The deploy workflow reads `SUPABASE_ACCESS_TOKEN`,
 `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD` (the ref is kept as a secret
-so the hosted project never appears in the public repo); the keepalive job reads
+so the hosted project never appears in the public repo); the keepalive and `check-reminder-night` jobs read
 `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `staging` and from a separate,
 unprotected `production-keepalive` environment (a scheduled run from `main`
 meets the `production` branch rule but can't pass its reviewer; both values ship in the
@@ -1416,7 +1514,8 @@ that the portal shows a card on the technician's instruction.
     that ends during its lookup gets no card, and one answered during it opens
     as after an answer. The limit: Android reports an end a moment late, so
     when the caller hangs up in the fraction of a second before the card opens,
-    it can still appear for about half a second.
+    it can still appear for up to about half a second (seen in 2 of 40 timed
+    runs on the emulator).
   - The card closes on its button, with a new call from a client and when the call ends.
     While the phone rings, the screen turning off closes it too; after the
     answer it does not, as the proximity sensor turns the screen off at the ear.

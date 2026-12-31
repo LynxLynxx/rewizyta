@@ -5,7 +5,7 @@ import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
-/// One client of the due list: status, booking, "Dzwoń"; a tap opens the card.
+/// One client of the due list: status, booking or SMS, "Dzwoń"; a tap opens the card.
 class const DueRow({
   super.key,
   required final DueListItemViewModel item,
@@ -30,7 +30,10 @@ class const DueRow({
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 DueStatusTag(status: item.status),
-                if (item.bookingAt != null) BookingTag(startsAt: item.bookingAt!),
+                if (item.bookingAt case final startsAt?)
+                  BookingTag(startsAt: startsAt)
+                else if (item.smsStatus case final status?)
+                  SmsStatusTag(status: status),
                 TextButton(
                   onPressed: () => BookingSheet.show(context, clientId: item.id),
                   child: Text(item.bookingAt == null ? l10n.bookingOpen : l10n.bookingChange),

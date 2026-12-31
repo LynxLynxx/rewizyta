@@ -21,6 +21,11 @@ enum SyncStateKey() {
   /// Default-catalogue ids the server purged, as a JSON list. Their v5 ids
   /// stay tombstoned, so a default copied again takes a v4 id.
   purgedDefaultIds,
+
+  /// The user id of an account whose deletion was sent to the server. Removed
+  /// once the account proves to be there; while it is set and that account is
+  /// signed out, its data is wiped (`SyncService.wipeDeletedAccount`).
+  deletionSentFor,
 }
 
 /// The sync's own bookkeeping. Local only: nothing here reaches the outbox.

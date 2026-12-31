@@ -12,6 +12,7 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 abstract base class const LocalizedException() with Equatable implements Exception {
   factory create(Object error) {
     if (error is LocalizedException) return error;
+    if (error is AccountFailedException) return LocalizedAccountFailedException(error.failure);
     if (error is AppointmentNotFoundException) {
       return const LocalizedAppointmentNotFoundException();
     }
@@ -48,6 +49,25 @@ abstract base class const LocalizedException() with Equatable implements Excepti
   }
 }
 
+/// Export and deletion failures.
+final class const LocalizedAccountFailedException(final AccountFailure failure)
+    extends LocalizedException {
+  @override
+  String message(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (failure) {
+      AccountFailure.offline => l10n.errorOffline,
+      AccountFailure.unauthorized ||
+      AccountFailure.reauthenticationRequired => l10n.errorSessionExpired,
+      AccountFailure.notFound => l10n.errorClientNotFound,
+      AccountFailure.server => l10n.errorAuthUnknown,
+    };
+  }
+
+  @override
+  List<Object?> get props => [failure];
+}
+
 final class const LocalizedAppointmentInPastException() extends LocalizedException {
   @override
   String message(BuildContext context) => context.l10n.errorAppointmentInPast;
@@ -58,7 +78,7 @@ final class const LocalizedAppointmentNotFoundException() extends LocalizedExcep
   String message(BuildContext context) => context.l10n.errorAppointmentNotFound;
 }
 
-/// Sign-in, sign-up and reset failures. Every value has a message, so a
+/// Sign-in, sign-up and password failures. Every value has a message, so a
 /// button on Logowanie never fails silently.
 final class const LocalizedAuthFailedException(final AuthFailure failure)
     extends LocalizedException {
@@ -73,6 +93,7 @@ final class const LocalizedAuthFailedException(final AuthFailure failure)
       AuthFailure.weakPassword => l10n.errorAuthWeakPassword,
       AuthFailure.invalidCode => l10n.errorAuthInvalidCode,
       AuthFailure.resetIncomplete => l10n.errorAuthResetIncomplete,
+      AuthFailure.passwordUnconfirmed => l10n.errorAuthPasswordUnconfirmed,
       AuthFailure.rateLimited => l10n.errorAuthRateLimited,
       AuthFailure.offline => l10n.errorOffline,
       AuthFailure.unknown => l10n.errorAuthUnknown,

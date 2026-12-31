@@ -11,7 +11,8 @@ final class const BookingDayViewModel({
   required final int visitCount,
 }) with Equatable {
   /// `pn 29.09`.
-  String dateLabel(AppLocalizations l10n) => '${formatWeekday(l10n, date)} ${formatDayMonth(date)}';
+  String dateLabel(AppLocalizations l10n) =>
+      l10n.weekdayDate(formatWeekday(l10n, date), formatDayMonth(date));
 
   /// `3 wiz.`, or `wolne` for a day with nothing booked.
   String countLabel(AppLocalizations l10n) =>

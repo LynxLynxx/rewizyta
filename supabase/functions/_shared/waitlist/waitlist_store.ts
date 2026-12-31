@@ -2,7 +2,8 @@ import type { Answers } from './survey.ts';
 
 /** The waitlist's database operations, one SQL function each (migration `*_waitlist.sql`). */
 export interface WaitlistStore {
-  signup(input: SignupInput): Promise<SignupResult>;
+  /** Null when the list is closed: nothing was stored. */
+  signup(input: SignupInput): Promise<SignupResult | null>;
   /** True when the token matched a pending sign-up. */
   confirm(token: string): Promise<boolean>;
   /** True when the token belongs to a sign-up (already unsubscribed counts). */
@@ -38,7 +39,7 @@ export interface SignupInput {
   consent: boolean;
 }
 
-/** Mirrors the jsonb returned by `public.waitlist_signup`. */
+/** Mirrors the jsonb returned by `public.waitlist_signup` while the list is open. */
 export interface SignupResult {
   status: 'created' | 'pending' | 'confirmed' | 'resubscribed';
   /** Which mail to send now; null when one went out in the last 15 minutes. */
