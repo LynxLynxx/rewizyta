@@ -25,6 +25,9 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   UserSession? get session => _observer.session;
 
   @override
+  String? get email => _api.email;
+
+  @override
   Stream<UserSession?> watchSession() => _observer.watchSession();
 
   @override
@@ -84,6 +87,23 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
       _isResetting = false;
       _observer.session = _api.currentSession;
     }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    _checkNewPassword(newPassword);
+    final user = _api.currentSession;
+    final address = _api.email;
+    if (user == null || address == null) throw const AuthFailedException(AuthFailure.unknown);
+    if (currentPassword.isEmpty) throw const AuthFailedException(AuthFailure.invalidCredentials);
+    // Not this.signIn: it mails a code to an unconfirmed account.
+    await _api.signIn(email: address, password: currentPassword);
+    // The account may have changed while the sign-in waited.
+    if (_api.currentSession != user) throw const AuthFailedException(AuthFailure.unknown);
+    await _api.updatePassword(newPassword);
   }
 
   @override

@@ -19,6 +19,9 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
   UserSession? get currentSession => _session(_auth.currentSession);
 
   @override
+  String? get email => _auth.currentSession?.user.email;
+
+  @override
   Stream<UserSession?> watchSession() => _auth.onAuthStateChange
       .map((state) => _session(state.session))
       // A refresh that fails offline or on a server error arrives as an error
@@ -78,6 +81,23 @@ final class SupabaseAuthApi(final GoTrueClient _auth) implements AuthApi {
         // The local session is gone before signOut calls the server.
       }
       throw const AuthFailedException(AuthFailure.resetIncomplete);
+    }
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    try {
+      await _auth.updateUser(UserAttributes(password: newPassword)).timeout(timeout);
+    } on AuthRetryableFetchException {
+      // No response, or a 5xx: the server may have saved it before that.
+      throw const AuthFailedException(AuthFailure.passwordUnconfirmed);
+    } on AuthException catch (error) {
+      // The password already is the one typed.
+      if (error.code == 'same_password') return;
+      throw authFailure(error);
+    } on Exception {
+      // A timeout, or an answer that does not parse.
+      throw const AuthFailedException(AuthFailure.passwordUnconfirmed);
     }
   }
 

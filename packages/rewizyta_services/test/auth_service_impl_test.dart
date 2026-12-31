@@ -358,4 +358,118 @@ void main() {
       );
     });
   });
+
+  group('email', () {
+    test("S308 is the signed-in account's address", () {
+      when(() => api.email).thenReturn(email);
+
+      expect(service.email, email);
+    });
+
+    test('S308 is null without a session', () {
+      when(() => api.email).thenReturn(null);
+
+      expect(service.email, isNull);
+    });
+  });
+
+  group('changePassword', () {
+    const newPassword = 'jeszcze dłuższe hasło';
+
+    setUp(() {
+      when(() => api.currentSession).thenReturn(user);
+      when(() => api.email).thenReturn(email);
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {});
+      when(() => api.updatePassword(any())).thenAnswer((_) async {});
+    });
+
+    Future<void> change({String current = password, String next = newPassword}) =>
+        service.changePassword(currentPassword: current, newPassword: next);
+
+    void verifyNoCalls() {
+      verifyNever(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      );
+      verifyNever(() => api.updatePassword(any()));
+    }
+
+    test('S309 signs in with the current password, then saves the new one', () async {
+      service.init();
+      final seen = <UserSession?>[];
+      final subscription = service.watchSession().listen(seen.add);
+      // The sign-in reports the same user's session again.
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => sessions.add(user));
+
+      await change();
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      verifyInOrder([
+        () => api.signIn(email: email, password: password),
+        () => api.updatePassword(newPassword),
+      ]);
+      expect(seen, [user]);
+    });
+
+    test('S309 a short new password makes no call', () async {
+      await expectLater(
+        change(next: 'a' * (minPasswordLength - 1)),
+        failsWith(AuthFailure.weakPassword),
+      );
+      verifyNoCalls();
+    });
+
+    test('an empty current password makes no call', () async {
+      await expectLater(change(current: ''), failsWith(AuthFailure.invalidCredentials));
+      verifyNoCalls();
+    });
+
+    test('without a session it makes no call', () async {
+      when(() => api.currentSession).thenReturn(null);
+      when(() => api.email).thenReturn(null);
+
+      await expectLater(change(), failsWith(AuthFailure.unknown));
+      verifyNoCalls();
+    });
+
+    test('S309 a refused sign-in never reaches updatePassword', () async {
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenThrow(const AuthFailedException(AuthFailure.invalidCredentials));
+
+      await expectLater(change(), failsWith(AuthFailure.invalidCredentials));
+      verifyNever(() => api.updatePassword(any()));
+      verifyNever(api.signOut);
+    });
+
+    test("S309 another user's session after the sign-in stops it", () async {
+      when(
+        () => api.signIn(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async {
+        when(() => api.currentSession).thenReturn(const UserSession(userId: 'user-2'));
+      });
+
+      await expectLater(change(), failsWith(AuthFailure.unknown));
+      verifyNever(() => api.updatePassword(any()));
+    });
+  });
 }

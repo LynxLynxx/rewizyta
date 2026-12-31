@@ -240,6 +240,69 @@ void main() {
     });
   });
 
+  group('updatePassword', () {
+    Future<void> update() => api.updatePassword(password);
+
+    void stubUpdate(Object error) => when(() => auth.updateUser(any())).thenThrow(error);
+
+    test("email is the persisted session's", () {
+      when(() => auth.currentSession).thenReturn(
+        Session(
+          accessToken: 'token',
+          tokenType: 'bearer',
+          user: User.fromJson({'id': 'user-1', 'email': email})!,
+        ),
+      );
+
+      expect(api.email, email);
+    });
+
+    test('S310 saves the password', () async {
+      when(() => auth.updateUser(any())).thenAnswer((_) async => UserResponse.fromJson({}));
+
+      await update();
+
+      final attributes =
+          verify(() => auth.updateUser(captureAny())).captured.single as UserAttributes;
+      expect(attributes.password, password);
+    });
+
+    test('S310 the same password as before counts as saved', () async {
+      stubUpdate(const AuthApiException('', code: 'same_password'));
+
+      await expectLater(update(), completes);
+    });
+
+    testWidgets('S310 no answer in time: unconfirmed', (tester) async {
+      when(() => auth.updateUser(any())).thenAnswer((_) => Completer<UserResponse>().future);
+
+      final result = expectLater(update(), failsWith(AuthFailure.passwordUnconfirmed));
+      await tester.pump(SupabaseAuthApi.timeout + const Duration(seconds: 1));
+      await result;
+    });
+
+    test('S310 a 503 or no response: unconfirmed, and the session stays', () async {
+      for (final statusCode in ['503', null]) {
+        stubUpdate(AuthRetryableFetchException(message: 'x', statusCode: statusCode));
+
+        await expectLater(update(), failsWith(AuthFailure.passwordUnconfirmed));
+      }
+      verifyNever(() => auth.signOut());
+    });
+
+    test('an answer that does not parse: unconfirmed', () async {
+      stubUpdate(const FormatException());
+
+      await expectLater(update(), failsWith(AuthFailure.passwordUnconfirmed));
+    });
+
+    test('S310 a password the server rejects is weak', () async {
+      stubUpdate(AuthWeakPasswordException(message: '', statusCode: '422', reasons: const []));
+
+      await expectLater(update(), failsWith(AuthFailure.weakPassword));
+    });
+  });
+
   group('authFailure', () {
     AuthFailure failureOf(AuthException error) => authFailure(error).failure;
     AuthFailure coded(String code) => failureOf(AuthApiException('', code: code));
