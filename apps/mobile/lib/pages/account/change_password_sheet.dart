@@ -39,7 +39,9 @@ class const ChangePasswordSheetView({super.key}) extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             // One group, so a password manager can offer to save the new password.
+            // Leaving it saves nothing: the submit button does, after a change.
             const AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [ChangePasswordCurrentField(), ChangePasswordNewField()],

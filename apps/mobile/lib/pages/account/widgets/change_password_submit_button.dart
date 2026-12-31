@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/common/needs_internet.dart';
 import 'package:rewizyta/common/pop_if_current.dart';
@@ -38,7 +39,10 @@ class const ChangePasswordSubmitButton({super.key}) extends StatelessWidget {
           ? context.l10n.accountPasswordWrong
           : error.message(context),
       onDone: () {
-        if (context.mounted) context.popIfCurrent();
+        if (!context.mounted) return;
+        // Only a confirmed change offers the password for saving.
+        TextInput.finishAutofillContext();
+        context.popIfCurrent();
       },
     );
   }

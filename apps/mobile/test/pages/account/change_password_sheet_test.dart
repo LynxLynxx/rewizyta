@@ -210,6 +210,38 @@ void main() {
     expect(snackBar('Zmieniono hasło.'), findsOneWidget);
   });
 
+  /// What the autofill context was finished with, in order: true offers to save.
+  List<Object?> autofillSaves(WidgetTester tester) => [
+    for (final call in tester.testTextInput.log)
+      if (call.method == 'TextInput.finishAutofillContext') call.arguments,
+  ];
+
+  testWidgets('success offers the new password for saving', (tester) async {
+    await open(tester);
+
+    await tester.tap(find.text(submit));
+    expect(autofillSaves(tester), isEmpty);
+    outcome.complete(changed);
+    await tester.pumpAndSettle();
+
+    // The sheet's own disposal follows with a cancel.
+    expect(autofillSaves(tester), [true, false]);
+  });
+
+  testWidgets('a failure then cancel offers nothing to save', (tester) async {
+    await open(tester);
+
+    await tester.tap(find.text(submit));
+    outcome.complete((isChanged: false, error: unconfirmed));
+    await tester.pumpAndSettle();
+    expect(autofillSaves(tester), isEmpty);
+
+    await tester.tap(find.text('Anuluj'));
+    await tester.pumpAndSettle();
+
+    expect(autofillSaves(tester), [false]);
+  });
+
   testWidgets('a call that may not run shows nothing and keeps the sheet', (tester) async {
     await open(tester);
 
