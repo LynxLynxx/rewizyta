@@ -14,35 +14,47 @@ private val UUID =
 fun clientIdFrom(value: String?) = value?.takeIf(UUID::matches)
 
 /**
+ * Keeps the client's id until Dart first asks, as Dart listens only from then on; later ids go
+ * to [send] at once.
+ */
+class OpenQueue(private val send: (String) -> Unit) {
+    private var listening = false
+    private var pending: String? = null
+
+    fun offer(flags: Int, extra: String?) {
+        // A return from the recent apps repeats the intent that started the task.
+        if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val id = clientIdFrom(extra) ?: return
+        if (listening) send(id) else pending = id
+    }
+
+    fun take(): String? {
+        listening = true
+        return pending.also { pending = null }
+    }
+}
+
+/**
  * Takes the client a `MainActivity` intent asks for to `OpenClientRequests` in Dart, over
- * `org.rsapps.rewizyta/open_client`. It keeps the id until Dart calls `take`; after that it calls
- * `open`. Main thread only. It never logs the id.
+ * `org.rsapps.rewizyta/open_client`: Dart calls `take`, and `open` is called after that. Main
+ * thread only. It never logs the id.
  */
 class OpenClient {
     private var channel: MethodChannel? = null
-
-    /** Whether Dart has asked, so it now listens for `open`. */
-    private var listening = false
-    private var pending: String? = null
+    private val queue = OpenQueue { channel?.invokeMethod("open", it) }
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "org.rsapps.rewizyta/open_client").apply {
             setMethodCallHandler { call, result ->
                 if (call.method != "take") return@setMethodCallHandler result.notImplemented()
-                listening = true
-                result.success(pending)
-                pending = null
+                result.success(queue.take())
             }
         }
     }
 
     fun offer(intent: Intent) {
-        // A return from the recent apps repeats the intent that started the task.
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         // Another app's extras can fail to unpack.
-        val extra = runCatching { intent.getStringExtra(EXTRA_CLIENT_ID) }.getOrNull()
-        val id = clientIdFrom(extra) ?: return
-        if (listening) channel?.invokeMethod("open", id) else pending = id
+        queue.offer(intent.flags, runCatching { intent.getStringExtra(EXTRA_CLIENT_ID) }.getOrNull())
     }
 
     companion object {

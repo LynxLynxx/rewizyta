@@ -1442,8 +1442,9 @@ that the portal shows a card on the technician's instruction.
     The call goes on.
   - `MainActivity` is exported, so the extra is not trusted: nothing but a UUID
     is taken, in Kotlin and again in Dart, and a request only shows a screen.
-    No other part of another app's intent reaches the router either (the `route`
-    extra and Flutter deep linking are off). The activity keeps the id until Dart
+    Another app's intent picks no Dart entry point, route or link either (the
+    embedding's `dart_entrypoint`, `dart_entrypoint_args` and `route` extras and
+    Flutter deep linking are off). The activity keeps the id until Dart
     calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
     `open`; a restarted activity and a return from the recent apps repeat their
     old intent, which is ignored. `OpenClientRequests` pushes the client card

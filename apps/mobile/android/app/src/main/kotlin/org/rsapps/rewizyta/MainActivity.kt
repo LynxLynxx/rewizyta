@@ -24,7 +24,11 @@ class MainActivity : FlutterActivity() {
         openClient.offer(intent)
     }
 
-    // Another app can start this activity: no route or link of its intent reaches the router.
+    // Another app can start this activity: its intent picks no Dart entry point, route or link.
+    override fun getDartEntrypointFunctionName() = "main"
+
+    override fun getDartEntrypointArgs(): List<String>? = null
+
     override fun getInitialRoute(): String? = null
 
     override fun shouldHandleDeeplinking() = false

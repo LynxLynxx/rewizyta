@@ -264,6 +264,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(posthog, null));
     await book(['Jan Kowalski']);
+    final card = await only('Jan Kowalski');
     const config = AppConfig(
       supabaseUrl: '',
       supabaseKey: '',
@@ -271,7 +272,7 @@ void main() {
       posthogHost: 'https://reports.invalid',
     );
 
-    expect(await lookUp(config: config), containsPair('name', 'Jan Kowalski'));
+    expect(await lookUp(config: config), card);
     await pumpEventQueue();
 
     expect(calls, isEmpty);
