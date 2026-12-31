@@ -13,6 +13,9 @@ class const OnboardingProfileField({
   final TextCapitalization textCapitalization = TextCapitalization.none,
   final bool isMono = false,
   final bool readOnly = false,
+
+  /// Typed as is: the keyboard neither corrects, suggests nor learns it.
+  final bool isVerbatim = false,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -25,6 +28,8 @@ class const OnboardingProfileField({
         initialValue: valueOf(context.read<OnboardingCubit>().state),
         onChanged: (value) => onChanged(context.read<OnboardingCubit>(), value),
         readOnly: readOnly,
+        autocorrect: !isVerbatim,
+        enableSuggestions: !isVerbatim,
         keyboardType: keyboardType,
         textCapitalization: textCapitalization,
         textInputAction: TextInputAction.next,

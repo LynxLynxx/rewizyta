@@ -28,6 +28,7 @@ class const OnboardingPromoField({super.key}) extends StatelessWidget {
       textCapitalization: TextCapitalization.characters,
       readOnly: isSaving,
       isMono: true,
+      isVerbatim: true,
     );
   }
 }

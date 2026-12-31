@@ -24,7 +24,7 @@ class const OnboardingActions({super.key, required final VoidCallback onStart})
         );
     final l10n = context.l10n;
     return OnboardingTapGuard(
-      step: step,
+      buttons: (step, isRedeemed),
       child: switch (step) {
         OnboardingStep.profile => _Actions(
           primary: FilledButton(

@@ -575,6 +575,38 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a tap meant for the old button does not leave as the result arrives', (
+    tester,
+  ) async {
+    when(cubit.redeem).thenAnswer((_) async {});
+    final states = emitStates(cubit, promo.copyWith(promoCode: code));
+    await tester.pumpApp(view());
+    final use = tester.getCenter(find.text('Użyj kodu'));
+    final skip = tester.getCenter(find.text('Pomiń'));
+
+    states.add(promo.copyWith(promo: PromoRedeemed(DateTime.utc(2027, 3, 31))));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getCenter(find.text('Dalej')), use);
+    expect(tester.getCenter(find.text('Wstecz')), skip);
+    await tester.tapAt(use);
+    await tester.tapAt(skip);
+
+    verifyNever(cubit.next);
+    verifyNever(cubit.back);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(use);
+    verify(cubit.next).called(1);
+  });
+
+  testWidgets('the keyboard neither corrects nor learns the code', (tester) async {
+    await pumpView(tester, promo);
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.autocorrect, isFalse);
+    expect(field.enableSuggestions, isFalse);
+  });
+
   testWidgets('S262: with a profile the steps are counted to three', (tester) async {
     final states = emitStates(cubit, withProfile);
     await tester.pumpApp(view());
