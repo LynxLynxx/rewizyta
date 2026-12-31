@@ -664,6 +664,14 @@
   "@accountLead": {
     "description": "Konto: what signing out keeps."
   },
+  "accountAnalytics": "Statystyki użycia",
+  "@accountAnalytics": {
+    "description": "Account screen: the switch that allows usage statistics."
+  },
+  "accountAnalyticsHint": "Pomagają nam ulepszać aplikację. Bez danych Twoich klientów. Możesz to zmienić w każdej chwili.",
+  "@accountAnalyticsHint": {
+    "description": "Account screen: the text under the usage statistics switch."
+  },
   "accountSignOut": "Wyloguj się",
   "@accountSignOut": {
     "description": "Konto: the sign-out button."
