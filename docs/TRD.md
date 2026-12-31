@@ -1414,7 +1414,9 @@ that the portal shows a card on the technician's instruction.
     `openSettings`; `AndroidCallerCardRoleService` in Dart) opens
     `RoleManager.createRequestRoleIntent`; once the role is given the contacts
     are asked through `ContactsService.requestPermission`. After two refusals
-    Android may open no dialog; the phone's default apps are then the way. The
+    Android may open no dialog. For the role, the phone's default apps are then
+    the way; for the contacts, `onboardingCallerContacts`
+    (`requestPermissionAgain`) opens the app's own page in the settings. The
     app cannot give the role back: the card is switched off there too.
   - The client is looked up in Dart, in a second `FlutterEngine` without a view
     (`CallerLookup`), which runs the entry point `callerCard` with the number as

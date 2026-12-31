@@ -147,16 +147,26 @@ class OnboardingCubit(
   }
 
   /// Asks for the call-screening role and, once it is given, for the contacts.
-  /// Ignored while a call or a dialog is open.
+  /// Asked again with the role held, a refusal without a dialog opens the app's
+  /// settings. Ignored while a call or a dialog is open.
   Future<void> requestCallerCard() async {
     if (state.isSaving) return;
+    final asksAgain = state.callerCardAccess == CallerCardAccess.withoutContacts;
     emit(state.copyWith(isSaving: true));
     CallerCardAccess? access;
     try {
       access = await _callerCardRoleService.request();
       if (isClosed) return;
       if (access == CallerCardAccess.withoutContacts) {
-        await _contactsService.requestPermission();
+        if (asksAgain) {
+          final permission = await _contactsService.requestPermissionAgain();
+          if (isClosed) return;
+          if (permission == ContactsPermission.blocked) {
+            await _contactsService.openPermissionSettings();
+          }
+        } else {
+          await _contactsService.requestPermission();
+        }
         if (isClosed) return;
         final after = await _callerCardRoleService.access();
         if (after != CallerCardAccess.unsupported) access = after;

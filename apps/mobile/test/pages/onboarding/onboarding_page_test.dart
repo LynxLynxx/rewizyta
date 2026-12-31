@@ -10,6 +10,7 @@ import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/onboarding/onboarding_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -21,6 +22,16 @@ import '../../helpers/pump_app.dart';
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
 class MockGoRouter() extends Mock implements GoRouter;
+
+class MockCatalogService() extends Mock implements CatalogService;
+
+class MockProfileService() extends Mock implements ProfileService;
+
+class MockAccountService() extends Mock implements AccountService;
+
+class MockCallerCardRoleService() extends Mock implements CallerCardRoleService;
+
+class MockContactsService() extends Mock implements ContactsService;
 
 class MockContactsImportCubit()
     extends MockCubit<ContactsImportState>
@@ -792,6 +803,43 @@ void main() {
     await tester.tap(find.text(settings));
     verify(cubit.openCallerCardSettings).called(1);
   });
+
+  for (final (permission, opens) in [
+    (ContactsPermission.blocked, true),
+    (ContactsPermission.refused, false),
+  ]) {
+    testWidgets('S383: the contacts button, ${permission.name}', (tester) async {
+      final catalog = MockCatalogService();
+      final profiles = MockProfileService();
+      final role = MockCallerCardRoleService();
+      final contacts = MockContactsService();
+      when(catalog.watchTrades).thenAnswer((_) => Stream.value(const []));
+      when(profiles.watch).thenAnswer((_) => Stream.value(null));
+      when(role.access).thenAnswer((_) async => CallerCardAccess.withoutContacts);
+      when(role.request).thenAnswer((_) async => CallerCardAccess.withoutContacts);
+      when(contacts.requestPermissionAgain).thenAnswer((_) async => permission);
+      when(contacts.openPermissionSettings).thenAnswer((_) async {});
+      final real = OnboardingCubit(catalog, profiles, MockAccountService(), role, contacts);
+      addTearDown(real.close);
+      await real.init();
+      real.next();
+      await tester.pumpApp(
+        InheritedGoRouter(
+          goRouter: router,
+          child: BlocProvider<OnboardingCubit>.value(value: real, child: const OnboardingView()),
+        ),
+      );
+
+      await tester.tap(find.text(contactsButton));
+      await tester.pumpAndSettle();
+
+      if (opens) {
+        verify(contacts.openPermissionSettings).called(1);
+      } else {
+        verifyNever(contacts.openPermissionSettings);
+      }
+    });
+  }
 
   testWidgets('S286: skip opens the source step', (tester) async {
     final states = emitStates(cubit, caller);

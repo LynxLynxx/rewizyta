@@ -877,6 +877,40 @@ void main() {
     expect(errors, hasLength(1));
   });
 
+  for (final permission in ContactsPermission.values) {
+    test('S383: asked again and ${permission.name}', () async {
+      await onPhone(CallerCardAccess.withoutContacts);
+      answers(CallerCardAccess.withoutContacts);
+      when(contacts.requestPermissionAgain).thenAnswer((_) async => permission);
+      when(contacts.openPermissionSettings).thenAnswer((_) async {});
+
+      await cubit.requestCallerCard();
+
+      verifyNever(contacts.requestPermission);
+      if (permission == ContactsPermission.blocked) {
+        verify(contacts.openPermissionSettings).called(1);
+      } else {
+        verifyNever(contacts.openPermissionSettings);
+      }
+      expect(cubit.state.isSaving, isFalse);
+      // Back from the settings, the resume reads what was allowed there.
+      phone(CallerCardAccess.on);
+      await cubit.refreshCallerCard();
+      expect(cubit.state.callerCardAccess, CallerCardAccess.on);
+    });
+  }
+
+  test('S383: asking for the card never opens the settings', () async {
+    await onPhone();
+    answers(CallerCardAccess.withoutContacts);
+    phone(CallerCardAccess.withoutContacts);
+
+    await cubit.requestCallerCard();
+
+    verifyNever(contacts.requestPermissionAgain);
+    verifyNever(contacts.openPermissionSettings);
+  });
+
   test('S285: openCallerCardSettings opens them', () async {
     await cubit.openCallerCardSettings();
 
