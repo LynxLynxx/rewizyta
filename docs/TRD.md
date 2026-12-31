@@ -1446,9 +1446,10 @@ that the portal shows a card on the technician's instruction.
     their getters: `dart_entrypoint`, `dart_entrypoint_args`, `route`,
     `cached_engine_id`, `cached_engine_group_id`,
     `destroy_engine_with_activity`, `enable_state_restoration` and
-    `background_mode`; Flutter deep linking is off. Engine flags in extras and
-    the app bundle path of an `ACTION_RUN` intent are still read by debug builds,
-    which `flutter run` needs; a release build ignores both. The activity keeps the id until Dart
+    `background_mode`; Flutter deep linking is off, and so is the `--route` of
+    `flutter run`. Debug and profile builds still read engine flags from extras,
+    which `flutter run` needs, and the app bundle path of an `ACTION_RUN` intent;
+    a release build ignores both. The activity keeps the id until Dart
     calls `take` on `org.rsapps.rewizyta/open_client`, and afterwards calls
     `open`; a restarted activity and a return from the recent apps repeat their
     old intent, which is ignored. `OpenClientRequests` pushes the client card
