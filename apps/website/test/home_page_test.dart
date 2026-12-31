@@ -59,6 +59,7 @@ void main() {
       'Książka klientów w telefonie. Pamięta każdy termin przeglądu i sama wysyła klientom SMS, gdy się zbliża. Gdy klient dzwoni, widzisz, kto to i kiedy u niego byłeś. Działa w kotłowni, w piwnicy, bez zasięgu.',
       'Zanim odbierzesz, widzisz, kto dzwoni i kiedy u niego byłeś.',
       'Jedna lista: kto jest po terminie i kto wypada w ciągu 60 dni.',
+      '12 miesięcy komin i gaz, 60 miesięcy pomiary. Terminy liczą się same, a lista pokazuje, kto jest po terminie i kto wypada w ciągu 60 dni.',
       '601 234 567',
     ]) {
       expect(find.text(line), findsOneComponent, reason: line);

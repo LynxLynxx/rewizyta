@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/pages/onboarding/widgets/onboarding_analytics_step.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_caller_step.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_profile_step.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_promo_step.dart';
@@ -24,6 +25,7 @@ class const OnboardingStepBody({super.key}) extends StatelessWidget {
         OnboardingStep.profile => const OnboardingProfileStep(),
         OnboardingStep.promo => const OnboardingPromoStep(),
         OnboardingStep.callerCard => const OnboardingCallerStep(),
+        OnboardingStep.analytics => const OnboardingAnalyticsStep(),
         OnboardingStep.source => const OnboardingSourceStep(),
       },
     );

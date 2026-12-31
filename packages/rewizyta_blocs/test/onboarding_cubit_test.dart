@@ -17,6 +17,8 @@ class MockCallerCardRoleService() extends Mock implements CallerCardRoleService;
 
 class MockContactsService() extends Mock implements ContactsService;
 
+class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
+
 void main() {
   final now = DateTime.utc(2026);
   final chimney = Trade(id: 't1', template: TradeTemplate.chimney, createdAt: now, updatedAt: now);
@@ -46,6 +48,7 @@ void main() {
   late MockAccountService accountService;
   late MockCallerCardRoleService role;
   late MockContactsService contacts;
+  late MockAnalyticsConsentService consent;
   late OnboardingCubit cubit;
   late List<OnboardingSignal> signals;
   late List<Object> errors;
@@ -63,7 +66,17 @@ void main() {
     when(role.openSettings).thenAnswer((_) async {});
     contacts = MockContactsService();
     when(contacts.requestPermission).thenAnswer((_) async => true);
-    cubit = OnboardingCubit(catalogService, profileService, accountService, role, contacts);
+    consent = MockAnalyticsConsentService();
+    when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
+    when(() => consent.setGranted(granted: any(named: 'granted'))).thenAnswer((_) async {});
+    cubit = OnboardingCubit(
+      catalogService,
+      profileService,
+      accountService,
+      role,
+      contacts,
+      consent,
+    );
     signals = [];
     errors = [];
     cubit.signalStream.listen(signals.add);
@@ -736,7 +749,12 @@ void main() {
     expect(cubit.state.isLoading, isFalse);
     expect(cubit.state.hasProfile, isTrue);
     expect(cubit.state.ownedTrades, {TradeTemplate.chimney});
-    expect(cubit.state.steps, OnboardingStep.values);
+    expect(cubit.state.steps, [
+      OnboardingStep.profile,
+      OnboardingStep.promo,
+      OnboardingStep.callerCard,
+      OnboardingStep.source,
+    ]);
   });
 
   /// Loaded on a phone that reads [access].
@@ -930,5 +948,319 @@ void main() {
 
     expect(cubit.state.callerCardAccess, CallerCardAccess.off);
     verifyNever(contacts.requestPermission);
+  });
+
+  void consentIs(AnalyticsConsent value) => when(() => consent.consent).thenReturn(value);
+
+  Future<void> Function() stores({required bool granted}) =>
+      () => consent.setGranted(granted: granted);
+
+  for (final answer in AnalyticsConsent.values) {
+    test('S342: ${answer.name}: only an unanswered account gets the question', () async {
+      consentIs(answer);
+      has(profile);
+      phone(CallerCardAccess.off);
+
+      await cubit.init();
+
+      final asks = answer == AnalyticsConsent.undecided;
+      expect(cubit.state.asksAnalytics, asks);
+      expect(cubit.state.steps, [
+        OnboardingStep.profile,
+        OnboardingStep.promo,
+        OnboardingStep.callerCard,
+        if (asks) OnboardingStep.analytics,
+        OnboardingStep.source,
+      ]);
+    });
+  }
+
+  test('S342: after a failed trades read the question is still there', () async {
+    consentIs(AnalyticsConsent.undecided);
+    when(
+      catalogService.watchTrades,
+    ).thenAnswer((_) => Stream.error(const ServiceTypeNotFoundException('x')));
+
+    await cubit.init();
+
+    expect(cubit.state.steps, [
+      OnboardingStep.profile,
+      OnboardingStep.analytics,
+      OnboardingStep.source,
+    ]);
+  });
+
+  /// On the question, reached by going through the profile step.
+  Future<void> onQuestion() async {
+    consentIs(AnalyticsConsent.undecided);
+    owns([chimney]);
+    await cubit.init();
+    await cubit.submit();
+    expect(cubit.state.step, OnboardingStep.analytics);
+  }
+
+  for (final granted in [true, false]) {
+    test('S343: the answer $granted is stored once, then the source step opens', () async {
+      await onQuestion();
+      final steps = cubit.state.steps;
+
+      await cubit.answerAnalytics(granted: granted);
+      await flush();
+
+      verify(stores(granted: granted)).called(1);
+      verifyNever(stores(granted: !granted));
+      expect(cubit.state.step, OnboardingStep.source);
+      expect(cubit.state.isSaving, isFalse);
+      expect(signals, isEmpty);
+      // The consent has changed; the screen does not read it again.
+      consentIs(granted ? AnalyticsConsent.granted : AnalyticsConsent.refused);
+      cubit.back();
+      expect(cubit.state.step, OnboardingStep.analytics);
+      expect(cubit.state.steps, steps);
+    });
+  }
+
+  test('S343: an answer on another step stores nothing', () async {
+    consentIs(AnalyticsConsent.undecided);
+    await cubit.init();
+
+    await cubit.answerAnalytics(granted: true);
+
+    verifyNever(() => consent.setGranted(granted: any(named: 'granted')));
+    expect(cubit.state.step, OnboardingStep.profile);
+  });
+
+  test('S344: skip stores nothing, and after back a new answer is stored', () async {
+    await onQuestion();
+
+    cubit.next();
+    await flush();
+    expect(cubit.state.step, OnboardingStep.source);
+    verifyNever(() => consent.setGranted(granted: any(named: 'granted')));
+
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.analytics);
+    await cubit.answerAnalytics(granted: true);
+    cubit.back();
+    await cubit.answerAnalytics(granted: false);
+
+    verifyInOrder([stores(granted: true), stores(granted: false)]);
+    expect(cubit.state.step, OnboardingStep.source);
+    expect(signals, isEmpty);
+  });
+
+  test('S345: a failed write goes to the error channel and can be tried again', () async {
+    await onQuestion();
+    when(stores(granted: true)).thenThrow(Exception('disk'));
+
+    await cubit.answerAnalytics(granted: true);
+    await flush();
+
+    expect(errors, hasLength(1));
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.isSaving, isFalse);
+
+    when(stores(granted: true)).thenAnswer((_) async {});
+    await cubit.answerAnalytics(granted: true);
+    expect(cubit.state.step, OnboardingStep.source);
+  });
+
+  test('S345: while an answer is stored a second call, next and back do nothing', () async {
+    await onQuestion();
+    final write = Completer<void>();
+    when(stores(granted: true)).thenAnswer((_) => write.future);
+
+    final first = cubit.answerAnalytics(granted: true);
+    expect(cubit.state.isSaving, isTrue);
+    await cubit.answerAnalytics(granted: false);
+    cubit
+      ..next()
+      ..back();
+    expect(cubit.state.step, OnboardingStep.analytics);
+    write.complete();
+    await first;
+
+    verifyNever(stores(granted: false));
+    expect(cubit.state.step, OnboardingStep.source);
+  });
+
+  for (final fails in [false, true]) {
+    test('S345: a result after close() emits nothing, failed: $fails', () async {
+      await onQuestion();
+      final write = Completer<void>();
+      when(stores(granted: true)).thenAnswer((_) => write.future);
+      final answer = cubit.answerAnalytics(granted: true);
+      await cubit.close();
+      final before = cubit.state;
+
+      fails ? write.completeError(Exception('disk')) : write.complete();
+      await answer;
+      await flush();
+
+      expect(cubit.state, before);
+      expect(errors, isEmpty);
+      expect(signals, isEmpty);
+    });
+  }
+
+  /// On the question, reached by skipping the profile step of a new account.
+  Future<void> skippedToQuestion() async {
+    consentIs(AnalyticsConsent.undecided);
+    var stored = const <Trade>[];
+    when(catalogService.watchTrades).thenAnswer((_) => Stream.value(stored));
+    when(catalogService.ensureDefaults).thenAnswer((_) async => stored = [chimney]);
+    await cubit.init();
+    await cubit.skip();
+    await flush();
+  }
+
+  test('skip before loading ends does nothing', () async {
+    consentIs(AnalyticsConsent.undecided);
+
+    await cubit.skip();
+    await flush();
+
+    verifyNever(catalogService.ensureDefaults);
+    verifyNever(() => consent.setGranted(granted: any(named: 'granted')));
+    expect(signals, isEmpty);
+    expect(cubit.state, const OnboardingState());
+  });
+
+  test('S379: skip on the profile step opens the question without finishing', () async {
+    await skippedToQuestion();
+
+    verify(catalogService.ensureDefaults).called(1);
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.isSaving, isFalse);
+    expect(cubit.state.ownedTrades, {TradeTemplate.chimney});
+    expect(cubit.state.steps, [
+      OnboardingStep.profile,
+      OnboardingStep.analytics,
+      OnboardingStep.source,
+    ]);
+    expect(signals, isEmpty);
+  });
+
+  for (final granted in [true, false]) {
+    test('S379: the answer $granted after a skip is stored and finishes once', () async {
+      await skippedToQuestion();
+
+      await cubit.answerAnalytics(granted: granted);
+      await cubit.answerAnalytics(granted: granted);
+      cubit.next();
+      await flush();
+
+      verify(stores(granted: granted)).called(1);
+      expect(signals, [OnboardingSignal.finished]);
+      expect(cubit.state.step, OnboardingStep.analytics);
+    });
+  }
+
+  test('S379: skip on the question after a skip finishes once and stores nothing', () async {
+    await skippedToQuestion();
+
+    cubit
+      ..next()
+      ..next();
+    await flush();
+
+    expect(signals, [OnboardingSignal.finished]);
+    verifyNever(() => consent.setGranted(granted: any(named: 'granted')));
+    verify(catalogService.ensureDefaults).called(1);
+  });
+
+  test('S379: a failed write after a skip does not finish, and the step stays', () async {
+    await skippedToQuestion();
+    when(stores(granted: true)).thenThrow(Exception('disk'));
+
+    await cubit.answerAnalytics(granted: true);
+    await flush();
+
+    expect(errors, hasLength(1));
+    expect(signals, isEmpty);
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.isSaving, isFalse);
+  });
+
+  test('S379: back does nothing while the answer after a skip is stored', () async {
+    await skippedToQuestion();
+    final write = Completer<void>();
+    when(stores(granted: true)).thenAnswer((_) => write.future);
+
+    final answer = cubit.answerAnalytics(granted: true);
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.askedAfterSkip, isTrue);
+    write.complete();
+    await answer;
+    await flush();
+
+    expect(signals, [OnboardingSignal.finished]);
+  });
+
+  test('S379: a failed trades read after storing still opens the question', () async {
+    consentIs(AnalyticsConsent.undecided);
+    await cubit.init();
+    when(
+      catalogService.watchTrades,
+    ).thenAnswer((_) => Stream.error(const ServiceTypeNotFoundException('x')));
+
+    await cubit.skip();
+    await flush();
+
+    expect(cubit.state.step, OnboardingStep.analytics);
+    expect(cubit.state.isSaving, isFalse);
+    expect(cubit.state.tradesFailed, isTrue);
+    expect(cubit.state.ownedTrades, isEmpty);
+    expect(errors, hasLength(1));
+  });
+
+  test('S380: without the question skip finishes at once', () async {
+    consentIs(AnalyticsConsent.refused);
+    await cubit.init();
+
+    await cubit.skip();
+    await flush();
+
+    expect(signals, [OnboardingSignal.finished]);
+    expect(cubit.state.step, OnboardingStep.profile);
+  });
+
+  test('S380: defaults that cannot be stored leave the profile step open', () async {
+    consentIs(AnalyticsConsent.undecided);
+    when(catalogService.ensureDefaults).thenThrow(const CatalogNotSyncedException());
+    await cubit.init();
+
+    await cubit.skip();
+    await flush();
+
+    expect(cubit.state.step, OnboardingStep.profile);
+    expect(cubit.state.askedAfterSkip, isFalse);
+    expect(cubit.state.isSaving, isFalse);
+    expect(errors, hasLength(1));
+    expect(signals, isEmpty);
+  });
+
+  test('S381: back after a skip returns to the profile and the steps run as usual', () async {
+    // With steps between the two, one step back would not be the profile.
+    has(profile);
+    phone(CallerCardAccess.off);
+    await skippedToQuestion();
+
+    cubit.back();
+    expect(cubit.state.step, OnboardingStep.profile);
+    expect(cubit.state.askedAfterSkip, isFalse);
+    await cubit.submit();
+    expect(cubit.state.step, OnboardingStep.promo);
+    cubit.next();
+    expect(cubit.state.step, OnboardingStep.callerCard);
+    cubit.next();
+    expect(cubit.state.step, OnboardingStep.analytics);
+    await cubit.answerAnalytics(granted: true);
+    await flush();
+
+    expect(cubit.state.step, OnboardingStep.source);
+    expect(signals, isEmpty);
+    verifyNever(() => catalogService.copyDefaults(any()));
   });
 }

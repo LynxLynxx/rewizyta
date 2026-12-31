@@ -37,6 +37,8 @@ class MockAccountService() extends Mock implements AccountService;
 
 class MockOnboardingCubit() extends MockCubit<OnboardingState> implements OnboardingCubit;
 
+class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
+
 class MockCatalogService() extends Mock implements CatalogService;
 
 class MockProfileService() extends Mock implements ProfileService;
@@ -289,6 +291,8 @@ void main() {
       });
       final profiles = MockProfileService();
       when(profiles.watch).thenAnswer((_) => Stream.value(null));
+      final consent = MockAnalyticsConsentService();
+      when(() => consent.consent).thenReturn(AnalyticsConsent.unavailable);
       _TestDependencies().factory<OnboardingCubit>(
         () => OnboardingCubit(
           catalog,
@@ -296,6 +300,7 @@ void main() {
           MockAccountService(),
           const NoopCallerCardRoleService(),
           const NoopContactsService(),
+          consent,
         ),
       );
       final router = await pumpRouter(tester, session: sessionCubit(persisted: user));
