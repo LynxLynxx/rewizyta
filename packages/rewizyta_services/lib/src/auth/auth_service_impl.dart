@@ -168,10 +168,14 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
   Future<void> _afterPending() async {
     // Again after each wait: a re-authentication queued behind the same hold
     // has started by then.
-    while (_reauthenticating != null || _hold != null) {
-      await _reauthentication?.then((_) {}, onError: (Object _) {});
-      await _hold;
-    }
+    Future<void>? waited;
+    do {
+      waited = _reauthentication;
+      await waited?.then((_) {}, onError: (Object _) {});
+      while (_hold != null) {
+        await _hold;
+      }
+    } while (!identical(waited, _reauthentication));
   }
 
   /// Signs [user] in again. Throws if the phone signed out while that waited,
