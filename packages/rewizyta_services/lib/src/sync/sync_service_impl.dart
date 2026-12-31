@@ -198,6 +198,8 @@ final class SyncServiceImpl(
       // An earlier sign-in says nothing about this deletion.
       _returned.remove(userId);
       await send();
+      // The request succeeded, so a sign-in made while it was out proves nothing.
+      _returned.remove(userId);
     });
   }
 
@@ -243,18 +245,20 @@ final class SyncServiceImpl(
         await _forgetReturned();
         final wiped = await _transaction.run(() async {
           final deleted = await _syncState.read(SyncStateKey.deletionSentFor);
-          if (deleted == null ||
-              deleted == _session.session?.userId ||
-              _returned.contains(deleted)) {
-            return false;
-          }
+          if (deleted == null) return false;
+          bool isStillThere() => deleted == _session.session?.userId || _returned.contains(deleted);
+          if (isStillThere()) return false;
           final owner = await _syncState.read(SyncStateKey.userId);
           // Another account's data: the deletion was not of what is here.
           if (owner != null && owner != deleted) return false;
           await _repository.wipe();
+          // A sign-in while the wipe ran: roll it back, its unsent changes are here.
+          if (isStillThere()) throw const _Returned();
           return true;
         });
         if (wiped) _clearRestored();
+        return;
+      } on _Returned {
         return;
       } on Object catch (error, st) {
         if (attempt == 3) {
@@ -567,6 +571,9 @@ final class SyncServiceImpl(
     _retryTimer?.cancel();
   }
 }
+
+/// The account signed in again while its wipe ran.
+final class const _Returned() implements Exception;
 
 /// The session ended or changed during the run, or the phone's data did.
 final class const _SignedOut() implements Exception;

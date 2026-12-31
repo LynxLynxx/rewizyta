@@ -64,6 +64,41 @@ final class HookedServiceTypes(final ServiceTypesRepository _inner)
   Future<void> upsert(ServiceType serviceType) => _inner.upsert(serviceType);
 }
 
+/// The real repository; [onWipe] runs after each wipe, in its transaction.
+final class HookedSyncRepository(final SyncRepository _inner) implements SyncRepository {
+  Future<void> Function()? onWipe;
+  int wipes = 0;
+
+  @override
+  Future<List<OutboxEntry>> pending({required int limit, OutboxEntry? after}) =>
+      _inner.pending(limit: limit, after: after);
+
+  @override
+  Future<void> acknowledge(Iterable<int> ids) => _inner.acknowledge(ids);
+
+  @override
+  Future<void> recordFailures(Map<int, String> errors) => _inner.recordFailures(errors);
+
+  @override
+  Stream<({int count, int? lastId})> watchOutbox() => _inner.watchOutbox();
+
+  @override
+  Future<AppliedRows> applyPulled(SyncChanges changes) => _inner.applyPulled(changes);
+
+  @override
+  Future<AppliedRows> applyStale(SyncChanges changes) => _inner.applyStale(changes);
+
+  @override
+  Future<PurgedRows> applyPurged(SyncPurged purged) => _inner.applyPurged(purged);
+
+  @override
+  Future<void> wipe() async {
+    wipes++;
+    await _inner.wipe();
+    await onWipe?.call();
+  }
+}
+
 /// The real runner; [onRun] runs before each transaction is asked for,
 /// [onCommit] after each commit.
 final class HookedTransaction(final TransactionRunner _inner) implements TransactionRunner {
@@ -92,6 +127,7 @@ void main() {
   late AppDatabase db;
   late SyncStateRepositoryImpl syncState;
   late HookedServiceTypes serviceTypes;
+  late HookedSyncRepository syncRepository;
   late HookedTransaction syncTransaction;
   late HookedTransaction catalogTransaction;
   late EquipmentRepositoryImpl equipment;
@@ -141,7 +177,7 @@ void main() {
     );
     sync = SyncServiceImpl(
       api,
-      SyncRepositoryImpl(db),
+      syncRepository = HookedSyncRepository(SyncRepositoryImpl(db)),
       syncState,
       syncTransaction,
       visits,
@@ -708,6 +744,44 @@ void main() {
       expect(await syncState.read(SyncStateKey.deletionSentFor), isNull);
       expect(sync.isRestored, isTrue);
     });
+
+    for (final (name, signsOutAgain) in [('a sign-in', false), ('a sign-in and out', true)]) {
+      test('S306: $name to the deleted account while its wipe runs rolls it back', () async {
+        await syncState.write(SyncStateKey.userId, userA.userId);
+        await syncState.write(SyncStateKey.deletionSentFor, userA.userId);
+        await addClient('c1');
+        syncRepository.onWipe = () async {
+          session.session = userA;
+          if (signsOutAgain) session.session = null;
+          // As during a real wipe's own waits, the listener hears it before the wipe ends.
+          await pumpEventQueue();
+        };
+
+        await sync.init();
+        await pumpEventQueue();
+        await sync.sync();
+
+        expect(syncRepository.wipes, 1);
+        expect(await ids('clients'), ['c1']);
+        expect(await syncState.read(SyncStateKey.userId), userA.userId);
+        // The unsent change: still waiting after a sign-out, pushed by the sign-in's run.
+        if (signsOutAgain) {
+          expect((await outbox()).keys, ['c1']);
+        } else {
+          expect(
+            [
+              for (final row in api.pushed.expand(
+                (c) => c['clients'] ?? const <Map<String, dynamic>>[],
+              ))
+                row['id'],
+            ],
+            [
+              'c1',
+            ],
+          );
+        }
+      });
+    }
 
     test('S307: the owner goes while a pull waits: no row and no cursor are stored', () async {
       api

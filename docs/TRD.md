@@ -526,7 +526,8 @@ lost or the app killed. The marker is removed when the account proves to be
 there: a push in which the server stored at least one row (not rejected, stale
 or purged; a pull proves nothing, a deleted account's is empty), a sign-in to
 that account while the app runs (before its first sync; a session already there
-at start is not one), or `forgetDeletion()`. At every end of a session and at a
+at start is not one, nor is one made during a deletion request that then
+succeeds), or `forgetDeletion()`. At every end of a session and at a
 start without one, `wipeDeletedAccount()` waits for the run in progress and, in
 one transaction, wipes the phone when the marker is set, its account is not
 signed in and `sync_state.user_id` is not another account's. A failed wipe is

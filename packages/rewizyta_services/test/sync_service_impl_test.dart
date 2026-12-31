@@ -1801,6 +1801,86 @@ void main() {
       expect(calls, 3);
     });
 
+    test('a sign-in while the wipe runs ends it quietly: no second try, no report', () async {
+      service = build(wipeRetry: const Duration(hours: 1));
+      deletedPhone();
+      when(() => repository.wipe()).thenAnswer((_) async => session.session = user);
+
+      await service.init();
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+      // The turn has ended, so the sign-in's run went through.
+      verify(() => api.pull(any())).called(1);
+      verifyNever(() => reporting.recordError(any(), any(), reason: any(named: 'reason')));
+    });
+
+    test('a direct wipe call keeps the data of the signed-in account', () async {
+      deletedPhone();
+      session.session = user;
+      await service.init();
+      await pumpEventQueue();
+
+      await service.wipeDeletedAccount();
+
+      verifyNever(() => repository.wipe());
+      expect(marker(), 'user-1');
+    });
+
+    test("another account's marker does not discard the owner's unsent changes", () async {
+      syncState.values.addAll({
+        SyncStateKey.userId: 'user-1',
+        SyncStateKey.deletionSentFor: 'user-2',
+      });
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      session.session = const UserSession(userId: 'user-3');
+
+      await service.sync();
+
+      expect(service.status.lastError, SyncFailure.otherAccount);
+      verifyNever(() => repository.wipe());
+    });
+
+    /// A deletion whose request is out while its account signs out and in again.
+    Future<(Future<void>, Completer<void>)> signInDuringSend() async {
+      session.session = user;
+      await service.init();
+      await pumpEventQueue();
+      final request = Completer<void>();
+      final deletion = service.sendDeletion(() => request.future);
+      await pumpEventQueue();
+      session
+        ..session = null
+        ..session = user;
+      await pumpEventQueue();
+      return (deletion, request);
+    }
+
+    test('a sign-in during a request that succeeds keeps the marker', () async {
+      final (deletion, request) = await signInDuringSend();
+
+      request.complete();
+      await deletion;
+      await service.sync();
+
+      expect(marker(), 'user-1');
+      expect(await service.isDeletionSent(), isTrue);
+    });
+
+    test('a sign-in during a request that fails removes the marker', () async {
+      final (deletion, request) = await signInDuringSend();
+      const failure = AccountFailedException(AccountFailure.offline);
+      final thrown = expectLater(deletion, throwsA(failure));
+
+      request.completeError(failure);
+      await thrown;
+      await service.sync();
+
+      expect(marker(), isNull);
+    });
+
     test('a deletion sent after a sign-in keeps its marker', () async {
       await service.init();
       syncState.failingWrite = SyncStateKey.deletionSentFor;
