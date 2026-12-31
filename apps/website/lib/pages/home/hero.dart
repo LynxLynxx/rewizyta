@@ -1,16 +1,18 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
+import '../../components/launch.dart';
 import '../../constants/theme.dart';
 import '../../waitlist/signup_form.dart';
 
-/// The promise, the call to action and a phone showing the client card on an
-/// incoming call.
+/// The promise, the call to action (the waitlist, or Google Play once launched)
+/// and a phone showing the client card on an incoming call.
 class Hero extends StatelessComponent {
   const Hero({super.key});
 
   @override
   Component build(BuildContext context) {
+    final launch = Launch.of(context);
     return section(classes: 'hero container', [
       div(classes: 'hero-text', [
         div(classes: 'hero-kicker', [.text('DLA KOMINIARZY, SERWISANTÓW I INSPEKTORÓW')]),
@@ -23,15 +25,31 @@ class Hero extends StatelessComponent {
           ),
         ]),
         div(classes: 'hero-actions', [
-          a(href: '#${SignupForm.sectionId}', id: SignupForm.heroCtaId, classes: 'button-primary', [
-            .text('Zapisz się na listę'),
-          ]),
-          span(classes: 'hero-offer', [
-            strong([.text('3 miesiące za darmo')]),
-            .text(' na start · 7 krótkich pytań'),
-            br(),
-            span(classes: 'hero-launch', [.text('Start aplikacji: wiosna 2027')]),
-          ]),
+          if (!launch.isLaunched) ...[
+            a(href: '#${SignupForm.sectionId}', id: SignupForm.heroCtaId, classes: 'button-primary', [
+              .text('Zapisz się na listę'),
+            ]),
+            span(classes: 'hero-offer', [
+              strong([.text('3 miesiące za darmo')]),
+              .text(' na start · 7 krótkich pytań'),
+              br(),
+              span(classes: 'hero-launch', [.text('Start aplikacji: wiosna 2027')]),
+            ]),
+          ] else ...[
+            if (launch.playAppId.isNotEmpty)
+              a(href: 'https://play.google.com/store/apps/details?id=${launch.playAppId}', classes: 'button-primary', [
+                .text('Pobierz z Google Play'),
+              ])
+            else
+              span(classes: 'hero-offer', [
+                strong([.text('Wkrótce w Google Play')]),
+              ]),
+            span(classes: 'hero-offer', [
+              .text(
+                'Aplikacja jest darmowa. Przypomnienia SMS przez pierwsze 30 dni też. Na telefony z Androidem.',
+              ),
+            ]),
+          ],
         ]),
       ]),
       div(classes: 'hero-phone-slot', [const IncomingCallCard()]),

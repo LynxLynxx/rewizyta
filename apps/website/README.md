@@ -22,7 +22,14 @@ jaspr build --dart-define=FUNCTIONS_URL=https://<ref>.supabase.co/functions/v1 -
                              # pre-renders to build/jaspr
 ```
 
-- Two settings, both public. `FUNCTIONS_URL`: without it the form talks to
+- The launch page is built behind a flag. Without `LAUNCHED=true` every page is
+  the waitlist one. To see the launch page locally:
+  `jaspr serve --dart-define=LAUNCHED=true`, and add
+  `--dart-define=PLAY_APP_ID=com.example.app` for the Google Play button.
+  `PLAY_APP_ID` is the application id, not an address (`jaspr build` refuses a
+  value with `=`); without it the page says the app is coming to Google Play.
+  The deployment takes both from the GitHub environment's variables.
+- Two more settings, both public. `FUNCTIONS_URL`: without it the form talks to
   `supabase start` on this machine (`http://127.0.0.1:54321/functions/v1`).
   `SITE_URL`: the site's own address, for the absolute `og:url` and `og:image`
   link previews need; defaults to `http://localhost:8080`.

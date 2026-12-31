@@ -149,3 +149,5 @@ jobs:
       - run: dart analyze --fatal-infos
       - run: if [ -d test ]; then dart test; else echo "no tests yet"; fi
       - run: jaspr build
+      # The launch page, which the site shows once LAUNCHED is set.
+      - run: jaspr build --dart-define=LAUNCHED=true

@@ -1381,13 +1381,26 @@ banner.
   to; `/prywatnosc/` is the privacy notice. The sign-up closes on the launch
   date and the static pages cannot know that date, so the texts of the mail
   pages are true both before and after the launch, and their cards offer no new
-  sign-up (the header link that every page shows changes at launch, #130). An
+  sign-up (the header link to the form, which every page shows until the
+  launch, goes away with it). An
   old copy of the form, sent after the sign-up closed, gets 410 `signup_closed`
   and shows that the sign-up has ended and the app is out, with a link that
   loads the home page again. The site has no Supabase key; the
   functions' URLs are public and the table is written only through the
   functions' service role. (The client portal, after MVP, is the first page to
   carry the publishable key, which is public by design; see "Client portal".)
+- **The launch flag.** The launch home page is built early and published by a
+  setting. `apps/website/lib/components/launch.dart` is the only place that
+  reads the two build settings; without `LAUNCHED=true` every page is the
+  waitlist one. The deployment passes them from the variables of the target's
+  GitHub environment, and fails on a `LAUNCHED` other than empty, `true` or
+  `false`; a changed variable needs a new run.
+
+  | Variable | Effect |
+  |---|---|
+  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up |
+  | `PLAY_APP_ID` | The app's Google Play application id (an address cannot be passed: `jaspr build` refuses a value with `=`). Set: the hero has a button to the Play page. Empty, while the app has no public page: it says the app is coming to Google Play, with no link |
+
 - **From launch – the app's information and support site.** Not a web version
   of the app (the app is phone-only), but the pages the store listings need:
 

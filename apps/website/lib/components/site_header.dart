@@ -3,8 +3,9 @@ import 'package:jaspr/jaspr.dart';
 
 import '../constants/theme.dart';
 import '../waitlist/signup_form.dart';
+import 'launch.dart';
 
-/// Logo and the "sign up" link.
+/// Logo and, until the launch, the "sign up" link.
 class SiteHeader extends StatelessComponent {
   const SiteHeader({super.key});
 
@@ -16,7 +17,8 @@ class SiteHeader extends StatelessComponent {
         span([.text('Rewizyta')]),
       ]),
       // From the home page itself this only scrolls; from any other page it goes home first.
-      a(href: '/#${SignupForm.sectionId}', classes: 'site-header-link', [.text('Zapisz się')]),
+      if (!Launch.of(context).isLaunched)
+        a(href: '/#${SignupForm.sectionId}', classes: 'site-header-link', [.text('Zapisz się')]),
     ]);
   }
 
