@@ -1350,7 +1350,13 @@ banner.
   posts to the `waitlist-signup` edge function (rate-limited, decoy field),
   which inserts into `waitlist_signups`, sends the confirmation mail and returns
   the promo code. `/potwierdz/` and `/wypisz/` carry the buttons the mail links
-  to; `/prywatnosc/` is the privacy notice. The site has no Supabase key; the
+  to; `/prywatnosc/` is the privacy notice. The sign-up closes on the launch
+  date and the static pages cannot know that date, so the texts of the mail
+  pages are true both before and after the launch, and their cards offer no new
+  sign-up (the header link that every page shows changes at launch, #130). An
+  old copy of the form, sent after the sign-up closed, gets 410 `signup_closed`
+  and shows that the sign-up has ended and the app is out, with a link that
+  loads the home page again. The site has no Supabase key; the
   functions' URLs are public and the table is written only through the
   functions' service role. (The client portal, after MVP, is the first page to
   carry the publishable key, which is public by design; see "Client portal".)
