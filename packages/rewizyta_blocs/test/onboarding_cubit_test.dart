@@ -886,6 +886,7 @@ void main() {
 
       await cubit.requestCallerCard();
 
+      verify(contacts.requestPermissionAgain).called(1);
       verifyNever(contacts.requestPermission);
       if (permission == ContactsPermission.blocked) {
         verify(contacts.openPermissionSettings).called(1);

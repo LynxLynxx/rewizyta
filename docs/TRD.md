@@ -285,6 +285,7 @@ self-hoster can build without any account:
 | `AnalyticsService` | PostHog EU cloud (Frankfurt) | none (leave the key empty) | `…/posthog_analytics_service.dart` |
 | `PushNotificationsService` | FCM (Google) – the only reliable Android delivery | UnifiedPush / ntfy for the self-hosted build | `…/fcm_push_notifications_service.dart` |
 | `GeocodingService` | the platform geocoder (Google on Android, Apple on iOS); no key | none (`NoopGeocodingService` finds nothing) | `…/platform_geocoding_service.dart` |
+| `CallerCardRoleService` | Android's call-screening role (platform API, no key) | none (`NoopCallerCardRoleService`: the first run has no caller card step) | `…/android_caller_card_role_service.dart` |
 
 `AppConfig` reads the keys from `--dart-define-from-file`; an empty key (for PostHog,
 also an empty host) selects the no-op in `Dependencies._registerReporting()`. The global `AppBlocObserver`

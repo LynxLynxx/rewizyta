@@ -833,6 +833,7 @@ void main() {
       await tester.tap(find.text(contactsButton));
       await tester.pumpAndSettle();
 
+      verify(contacts.requestPermissionAgain).called(1);
       if (opens) {
         verify(contacts.openPermissionSettings).called(1);
       } else {
