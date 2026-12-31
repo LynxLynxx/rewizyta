@@ -29,6 +29,7 @@ export 'src/reminder/reminders_settings_view_model.dart';
 export 'src/reminder/sms_failure.dart';
 export 'src/reminder/sms_status.dart';
 export 'src/settings/profile_validation_error_x.dart';
+export 'src/settings/promo_refusal_x.dart';
 export 'src/settings/sms_preview.dart';
 export 'src/sign_in/sign_in_field_error.dart';
 export 'src/sync/sync_failure_x.dart';
