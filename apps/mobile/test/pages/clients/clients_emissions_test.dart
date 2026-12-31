@@ -9,6 +9,7 @@ import 'package:rewizyta/pages/clients/clients_page.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 
+import '../../helpers/idle_account_cubit.dart';
 import '../../helpers/pump_app.dart';
 
 class MockClientsCubit() extends MockCubit<ClientsState> implements ClientsCubit;
@@ -78,7 +79,13 @@ void main() {
     whenListen(cubit, states.stream, initialState: const ClientDetailState());
 
     await tester.pumpApp(
-      BlocProvider<ClientDetailCubit>.value(value: cubit, child: const ClientDetailView()),
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ClientDetailCubit>.value(value: cubit),
+          BlocProvider<AccountCubit>.value(value: idleAccountCubit()),
+        ],
+        child: const ClientDetailView(),
+      ),
     );
     states.add(
       const ClientDetailState(

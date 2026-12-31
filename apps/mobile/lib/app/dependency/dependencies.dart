@@ -379,6 +379,7 @@ final class Dependencies._() extends DependencyProvider {
         get<AccountService>(),
       ),
     );
+    registerFactory<DeleteAccountCubit>(() => DeleteAccountCubit(get<AccountService>()));
     registerFactory<MonthSummaryCubit>(
       () => MonthSummaryCubit(
         get<VisitsService>(),

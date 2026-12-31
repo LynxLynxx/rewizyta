@@ -35,7 +35,6 @@ class const ClientReminderCard({
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  Text(l10n.clientSms, style: textTheme.bodyMedium),
                   SmsStatusTag(status: reminder.status),
                 ],
               ),

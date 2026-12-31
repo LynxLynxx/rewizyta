@@ -99,6 +99,14 @@
   "@clientEdit": {
     "description": "Opens the edit form from the client card."
   },
+  "clientExport": "Eksportuj dane klienta",
+  "@clientExport": {
+    "description": "Client card: the button that exports this client's data; also the screen reader label of its progress."
+  },
+  "clientExportLead": "Dostaniesz plik ZIP z danymi tego klienta: urządzeniami, wizytami i SMS-ami.",
+  "@clientExportLead": {
+    "description": "Client card: what the exported file holds, under the export button."
+  },
   "clientDelete": "Usuń klienta",
   "@clientDelete": {
     "description": "Soft-deletes the client from the client card."
@@ -841,6 +849,47 @@
   "accountSignOutAnyway": "Wyloguj mimo to",
   "@accountSignOutAnyway": {
     "description": "Confirmation button: sign out although changes are unsent."
+  },
+  "accountDelete": "Usuń konto",
+  "@accountDelete": {
+    "description": "Account screen: the quiet last button, opens the account deletion sheet."
+  },
+  "accountDeleteQuestion": "Usunąć konto?",
+  "@accountDeleteQuestion": {
+    "description": "Account deletion sheet: its title."
+  },
+  "accountDeleteWarning": "Usuniemy konto, wszystkich klientów, historię wizyt i zaplanowane SMS-y. Tego nie da się cofnąć.",
+  "@accountDeleteWarning": {
+    "description": "Account deletion sheet: what the deletion removes, on the error container colour."
+  },
+  "accountDeleteExportHint": "Najpierw zapisz swoje dane. Zanim usuniesz konto, sprawdź, czy plik się zapisał.",
+  "@accountDeleteExportHint": {
+    "description": "Account deletion sheet: line above the export button."
+  },
+  "accountDeleteWord": "USUŃ",
+  "@accountDeleteWord": {
+    "description": "The word to type to confirm the account deletion; compared without case and Polish letters."
+  },
+  "accountDeleteWordLabel": "Wpisz słowo {word}",
+  "@accountDeleteWordLabel": {
+    "description": "Account deletion sheet: label of the confirmation field.",
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "accountDeleteSubmit": "Usuń konto i dane",
+  "@accountDeleteSubmit": {
+    "description": "Account deletion sheet: the button that deletes."
+  },
+  "accountDeleted": "Usunięto konto.",
+  "@accountDeleted": {
+    "description": "Snackbar after the account was deleted."
+  },
+  "accountPasswordWrong": "Błędne hasło.",
+  "@accountPasswordWrong": {
+    "description": "Under the password field: the password was refused."
   },
   "cancel": "Anuluj",
   "@cancel": {

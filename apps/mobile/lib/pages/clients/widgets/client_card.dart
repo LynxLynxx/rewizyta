@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/common/export_button.dart';
 import 'package:rewizyta/pages/clients/widgets/client_card_header.dart';
 import 'package:rewizyta/pages/clients/widgets/client_equipment_card.dart';
 import 'package:rewizyta/pages/clients/widgets/client_history_section.dart';
@@ -8,7 +9,8 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// The body of the client card: a spinner until the client loads.
-class const ClientCard({super.key}) extends StatelessWidget {
+class const ClientCard({super.key, required final ValueChanged<String> onExport})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final client = context.select<ClientDetailCubit, ClientDetailViewModel?>(
@@ -17,6 +19,7 @@ class const ClientCard({super.key}) extends StatelessWidget {
     if (client == null) return const Center(child: CircularProgressIndicator());
     return _ClientCard(
       client: client,
+      onExport: () => onExport(client.id),
       onDelete: () => context.read<ClientDetailCubit>().deleteClient(),
     );
   }
@@ -24,6 +27,7 @@ class const ClientCard({super.key}) extends StatelessWidget {
 
 class const _ClientCard({
   required final ClientDetailViewModel client,
+  required final VoidCallback onExport,
   required final VoidCallback onDelete,
 }) extends StatelessWidget {
   @override
@@ -76,6 +80,16 @@ class const _ClientCard({
                   ],
                 ),
               SliverClientHistory(client: client),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.lg),
+                  child: ExportButton(
+                    label: l10n.clientExport,
+                    lead: l10n.clientExportLead,
+                    onPressed: onExport,
+                  ),
+                ),
+              ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.lg),
