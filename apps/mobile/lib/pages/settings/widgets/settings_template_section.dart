@@ -66,28 +66,10 @@ class const _Preview() extends StatelessWidget {
     final (template, business, phone) = context.select<SettingsCubit, (String, String, String)>(
       (cubit) => (cubit.state.template, cubit.state.businessName, cubit.state.phone),
     );
-    final l10n = context.l10n;
-    final text = smsPreview(l10n, template, business: business, phone: phone);
-    final length = SmsLength.of(text);
+    final text = smsPreview(context.l10n, template, business: business, phone: phone);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: AppSpacing.xs,
-            children: [
-              Text(l10n.settingsPreview, style: context.textTheme.labelMedium),
-              Text(text),
-              Text(
-                l10n.settingsSmsCount(length.characters, length.segments),
-                style: context.textTheme.bodySmall?.copyWith(color: context.appColors.text2),
-              ),
-            ],
-          ),
-        ),
-      ),
+      child: SmsPreviewCard(preview: SmsPreviewViewModel.of(text)),
     );
   }
 }

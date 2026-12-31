@@ -65,7 +65,10 @@ void main() {
     ).thenAnswer((_) async => queue.isEmpty ? [] : queue.removeAt(0));
   }
 
-  SyncServiceImpl build({int batchSize = 500}) => SyncServiceImpl(
+  SyncServiceImpl build({
+    int batchSize = 500,
+    Duration wipeRetry = const Duration(seconds: 1),
+  }) => SyncServiceImpl(
     api,
     repository,
     syncState,
@@ -81,6 +84,7 @@ void main() {
     online: online.stream,
     batchSize: batchSize,
     maxRetry: maxRetry,
+    wipeRetry: wipeRetry,
     now: () => now,
   );
 
@@ -1326,6 +1330,569 @@ void main() {
       await pumpEventQueue();
 
       expect(seen, [0, 3]);
+    });
+  });
+
+  group('a deletion was sent', () {
+    const other = UserSession(userId: 'user-2');
+    String? marker() => syncState.values[SyncStateKey.deletionSentFor];
+
+    /// The phone holds [user]'s restored data and a deletion of it was sent.
+    void deletedPhone() => syncState.values.addAll({
+      SyncStateKey.userId: user.userId,
+      SyncStateKey.lastPulledAt: '2026-12-02T10:00:00.000Z',
+      SyncStateKey.deletionSentFor: user.userId,
+    });
+
+    /// Fails the first [failures] wipes; [calls] counts every try.
+    var calls = 0;
+    void failWipes(int failures) {
+      calls = 0;
+      when(() => repository.wipe()).thenAnswer((_) async {
+        if (calls++ < failures) throw StateError('database is locked');
+        syncState.values.clear();
+      });
+    }
+
+    test('S298: sendDeletion stores the marker in a transaction before send', () async {
+      session.session = user;
+      String? seen;
+
+      await service.sendDeletion(() async => seen = marker());
+
+      expect(seen, 'user-1');
+      expect(syncState.inTransaction[SyncStateKey.deletionSentFor], isTrue);
+      expect(marker(), 'user-1');
+    });
+
+    test('S298: sendDeletion waits for the run in progress', () async {
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      when(() => api.pull(any())).thenAnswer((_) => pull.future);
+      final run = service.sync();
+      await pumpEventQueue();
+      var sent = false;
+
+      final deletion = service.sendDeletion(() async => sent = true);
+      await pumpEventQueue();
+      expect(sent, isFalse);
+      expect(marker(), isNull);
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await Future.wait([run, deletion]);
+
+      expect(sent, isTrue);
+    });
+
+    test('S298: a sync() during the request starts after it, even behind a run', () async {
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      var pulls = 0;
+      when(() => api.pull(any())).thenAnswer(
+        (_) => pulls++ == 0 ? pull.future : Future.value(SyncPullResponse(serverNow: serverNow)),
+      );
+      final first = service.sync();
+      await pumpEventQueue();
+      // Asked for before the deletion, so it goes first.
+      final second = service.sync();
+      final request = Completer<void>();
+      final deletion = service.sendDeletion(() => request.future);
+      final third = service.sync();
+
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await Future.wait([first, second]);
+      await pumpEventQueue();
+      expect(pulls, 2);
+
+      request.complete();
+      await Future.wait([deletion, third]);
+      expect(pulls, 3);
+    });
+
+    test('S298: a purge during a run does not go ahead of a waiting request', () async {
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      final push = Completer<SyncPushResponse>();
+      when(() => api.push(any())).thenAnswer((_) => push.future);
+      final calls = <String>[];
+      when(() => api.pull(any())).thenAnswer((_) async {
+        calls.add('pull');
+        return SyncPullResponse(serverNow: serverNow);
+      });
+      final run = service.sync();
+      await pumpEventQueue();
+      final deletion = service.sendDeletion(() async => calls.add('send'));
+
+      push.complete(
+        const SyncPushResponse(
+          purged: {
+            'clients': ['c1'],
+          },
+        ),
+      );
+      await Future.wait([run, deletion]);
+
+      expect(calls, ['pull', 'send', 'pull']);
+    });
+
+    test('S298: a marker that cannot be stored sends nothing', () async {
+      session.session = user;
+      syncState.failingWrite = SyncStateKey.deletionSentFor;
+      var sent = false;
+
+      await expectLater(service.sendDeletion(() async => sent = true), throwsStateError);
+
+      expect(sent, isFalse);
+    });
+
+    test('S298: the marker stays after a send that failed', () async {
+      session.session = user;
+      const failure = AccountFailedException(AccountFailure.offline);
+
+      await expectLater(service.sendDeletion(() async => throw failure), throwsA(failure));
+
+      expect(marker(), 'user-1');
+      expect(await service.isDeletionSent(), isTrue);
+      // The gate is free again.
+      await service.sync();
+      verify(() => api.pull(any())).called(1);
+    });
+
+    for (final (change, next) in [('a sign-out', null), ('another account', other)]) {
+      test('S298: $change before the turn sends nothing', () async {
+        session.session = user;
+        var sent = false;
+
+        final deletion = service.sendDeletion(() async => sent = true);
+        session.session = next;
+
+        await expectLater(
+          deletion,
+          throwsA(const AccountFailedException(AccountFailure.unauthorized)),
+        );
+        expect(sent, isFalse);
+        expect(marker(), isNull);
+      });
+    }
+
+    test('without a session nothing is sent', () async {
+      await expectLater(
+        service.sendDeletion(() async => fail('sent')),
+        throwsA(const AccountFailedException(AccountFailure.unauthorized)),
+      );
+      expect(await service.isDeletionSent(), isFalse);
+    });
+
+    test('forgetDeletion removes the marker', () async {
+      session.session = user;
+      await service.sendDeletion(() async {});
+
+      await service.forgetDeletion();
+
+      expect(marker(), isNull);
+      expect(await service.isDeletionSent(), isFalse);
+    });
+
+    test('S300: the session ends without a marker: nothing is wiped', () async {
+      deletedPhone();
+      syncState.values.remove(SyncStateKey.deletionSentFor);
+      session.session = user;
+      await service.init();
+      await pumpEventQueue();
+
+      session.session = null;
+      await pumpEventQueue();
+      await service.wipeDeletedAccount();
+
+      verifyNever(() => repository.wipe());
+      expect(service.status.restoredUserId, 'user-1');
+    });
+
+    test('S301: init with the marker and no session wipes', () async {
+      deletedPhone();
+      when(catalog.isUntouched).thenAnswer((_) async => true);
+
+      await service.init();
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+      expect(wipedInTransaction, isTrue);
+      expect(service.status.restoredUserId, isNull);
+      expect(service.status.needsOnboarding, isFalse);
+    });
+
+    test('S301: init with the marker and its session does not wipe or remove it', () async {
+      deletedPhone();
+      session.session = user;
+
+      await service.init();
+      await pumpEventQueue();
+
+      verifyNever(() => repository.wipe());
+      expect(marker(), 'user-1');
+    });
+
+    test("S301: a marker never wipes another account's data", () async {
+      deletedPhone();
+      syncState.values[SyncStateKey.userId] = 'user-2';
+
+      await service.init();
+      await pumpEventQueue();
+
+      verifyNever(() => repository.wipe());
+      expect(marker(), 'user-1');
+    });
+
+    test('S303: a push with one stored row removes the marker; a later sign-out keeps '
+        'the data', () async {
+      deletedPhone();
+      session.session = user;
+      outboxPages([
+        [entry(1, 'clients', 'c1'), entry(2, 'clients', 'c2')],
+      ]);
+      when(() => api.push(any())).thenAnswer(
+        (_) async => const SyncPushResponse(
+          rejected: {
+            'clients': [RejectedRow(id: 'c2', code: '23514', message: 'check violation')],
+          },
+        ),
+      );
+      await service.init();
+      await pumpEventQueue();
+      expect(marker(), isNull);
+
+      session.session = null;
+      await pumpEventQueue();
+
+      verifyNever(() => repository.wipe());
+    });
+
+    test('S303: a push of rejected, stale and purged rows only, and an empty pull, keep '
+        'the marker', () async {
+      deletedPhone();
+      session.session = user;
+      outboxPages([
+        [entry(1, 'profiles', 'user-1'), entry(2, 'clients', 'c1'), entry(3, 'visits', 'v1')],
+      ]);
+      when(() => api.push(any())).thenAnswer(
+        (_) async => const SyncPushResponse(
+          stale: {
+            'profiles': [
+              {'user_id': 'user-1'},
+            ],
+          },
+          rejected: {
+            'clients': [RejectedRow(id: 'c1', code: '23503', message: 'foreign key')],
+          },
+          purged: {
+            'visits': ['v1'],
+          },
+        ),
+      );
+      await service.init();
+      await pumpEventQueue();
+      verify(() => api.pull(any())).called(greaterThan(0));
+      expect(marker(), 'user-1');
+
+      session.session = null;
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+    });
+
+    test('S304: two failed wipes and a good one: wiped, nothing reported', () {
+      fakeAsync((async) {
+        deletedPhone();
+        failWipes(2);
+
+        unawaited(service.init());
+        async.flushMicrotasks();
+        expect(calls, 1);
+        async.elapse(const Duration(milliseconds: 999));
+        expect(calls, 1);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(calls, 2);
+        async.elapse(const Duration(seconds: 1));
+
+        expect(calls, 3);
+        expect(syncState.values, isEmpty);
+        expect(service.status.restoredUserId, isNull);
+        verifyNever(() => reporting.recordError(any(), any(), reason: any(named: 'reason')));
+      });
+    });
+
+    test('S304: three failures: one report without the account id, the marker stays and '
+        'the next init wipes', () async {
+      service = build(wipeRetry: Duration.zero);
+      deletedPhone();
+      failWipes(3);
+
+      await service.init();
+      await pumpEventQueue();
+
+      expect(calls, 3);
+      expect(marker(), 'user-1');
+      expect(service.status.restoredUserId, 'user-1');
+      final report = verify(
+        () => reporting.recordError(captureAny(), any(), reason: captureAny(named: 'reason')),
+      )..called(1);
+      expect('${report.captured}', isNot(contains('user-1')));
+      verifyNever(() => reporting.log(any()));
+
+      final next = build();
+      addTearDown(next.dispose);
+      await next.init();
+      await pumpEventQueue();
+
+      expect(calls, 4);
+      expect(syncState.values, isEmpty);
+    });
+
+    test('dispose does not wait out the pause before the next try', () async {
+      service = build(wipeRetry: const Duration(hours: 1));
+      deletedPhone();
+      failWipes(1);
+      await service.init();
+      await pumpEventQueue();
+
+      await service.dispose();
+
+      expect(calls, 1);
+    });
+
+    /// Init without a session, on a phone where all three wipes failed.
+    Future<void> failedWipe() async {
+      service = build(wipeRetry: Duration.zero);
+      deletedPhone();
+      failWipes(3);
+      await service.init();
+      await pumpEventQueue();
+      expect(calls, 3);
+    }
+
+    test('S305: after a failed wipe, a sign-in to the same account removes the marker and '
+        'keeps the data', () async {
+      await failedWipe();
+
+      session.session = user;
+      await pumpEventQueue();
+      expect(marker(), isNull);
+      session.session = null;
+      await pumpEventQueue();
+
+      expect(calls, 3);
+      expect(syncState.values[SyncStateKey.userId], 'user-1');
+    });
+
+    test('S305: after a failed wipe, a sign-in to another account wipes without asking '
+        'about unsent changes', () async {
+      await failedWipe();
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((invocation) async {
+        // Unsent until the wipe.
+        return calls > 3 ? [] : [entry(1, 'clients', 'c1')];
+      });
+
+      session.session = other;
+      await pumpEventQueue();
+
+      expect(calls, 4);
+      expect(service.status.lastError, isNull);
+      expect(syncState.values[SyncStateKey.userId], 'user-2');
+      expect(marker(), isNull);
+    });
+
+    test('another account taking over with no sign-out wipes once, without asking, even '
+        'behind a queued run', () async {
+      deletedPhone();
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      var pulls = 0;
+      when(() => api.pull(any())).thenAnswer(
+        (_) => pulls++ == 0 ? pull.future : Future.value(SyncPullResponse(serverNow: serverNow)),
+      );
+      await service.init();
+      await pumpEventQueue();
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => wipedInTransaction == null ? [entry(1, 'clients', 'c1')] : []);
+      // Asked for by the first account, runs once the second is signed in.
+      final queued = service.sync();
+
+      session.session = other;
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await queued;
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+      expect(syncState.values[SyncStateKey.userId], 'user-2');
+      expect(marker(), isNull);
+      expect(service.status.lastError, isNull);
+    });
+
+    test('dispose leaves a queued wipe and a queued request undone', () async {
+      deletedPhone();
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      when(() => api.pull(any())).thenAnswer((_) => pull.future);
+      await service.init();
+      await pumpEventQueue();
+      syncState.values.remove(SyncStateKey.deletionSentFor);
+      final request = expectLater(
+        service.sendDeletion(() async => fail('sent')),
+        throwsA(const AccountFailedException(AccountFailure.unauthorized)),
+      );
+      final wipe = service.wipeDeletedAccount();
+
+      final disposed = service.dispose();
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await Future.wait([disposed, request, wipe]);
+
+      expect(marker(), isNull);
+      verifyNever(() => repository.wipe());
+    });
+
+    test('a marker without an owner does not outlive a sign-in to another account', () async {
+      syncState.values[SyncStateKey.deletionSentFor] = 'user-1';
+      session.session = other;
+
+      await service.sync();
+
+      verify(() => repository.wipe()).called(1);
+      expect(syncState.values[SyncStateKey.userId], 'user-2');
+      expect(marker(), isNull);
+    });
+
+    test('a sign-in ended before its run got a turn still removes the marker', () async {
+      await failedWipe();
+
+      session
+        ..session = user
+        ..session = null;
+      await pumpEventQueue();
+
+      expect(marker(), isNull);
+      expect(calls, 3);
+    });
+
+    test('a removal that failed after a sign-in is tried again before any wipe', () async {
+      await failedWipe();
+      syncState.failingWrite = SyncStateKey.deletionSentFor;
+
+      session.session = user;
+      await pumpEventQueue();
+      expect(service.status.lastError, SyncFailure.local);
+      expect(await service.isDeletionSent(), isFalse);
+      verifyNever(() => api.pull(any()));
+
+      syncState.failingWrite = null;
+      session.session = null;
+      await pumpEventQueue();
+
+      expect(marker(), isNull);
+      expect(calls, 3);
+    });
+
+    test('a sign-in while the wipe runs ends it quietly: no second try, no report', () async {
+      service = build(wipeRetry: const Duration(hours: 1));
+      deletedPhone();
+      when(() => repository.wipe()).thenAnswer((_) async => session.session = user);
+
+      await service.init();
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+      // The turn has ended, so the sign-in's run went through.
+      verify(() => api.pull(any())).called(1);
+      verifyNever(() => reporting.recordError(any(), any(), reason: any(named: 'reason')));
+    });
+
+    test('a direct wipe call keeps the data of the signed-in account', () async {
+      deletedPhone();
+      session.session = user;
+      await service.init();
+      await pumpEventQueue();
+
+      await service.wipeDeletedAccount();
+
+      verifyNever(() => repository.wipe());
+      expect(marker(), 'user-1');
+    });
+
+    test("another account's marker does not discard the owner's unsent changes", () async {
+      syncState.values.addAll({
+        SyncStateKey.userId: 'user-1',
+        SyncStateKey.deletionSentFor: 'user-2',
+      });
+      outboxPages([
+        [entry(1, 'clients', 'c1')],
+      ]);
+      session.session = const UserSession(userId: 'user-3');
+
+      await service.sync();
+
+      expect(service.status.lastError, SyncFailure.otherAccount);
+      verifyNever(() => repository.wipe());
+    });
+
+    /// A deletion whose request is out while its account signs out and in again.
+    Future<(Future<void>, Completer<void>)> signInDuringSend() async {
+      session.session = user;
+      await service.init();
+      await pumpEventQueue();
+      final request = Completer<void>();
+      final deletion = service.sendDeletion(() => request.future);
+      await pumpEventQueue();
+      session
+        ..session = null
+        ..session = user;
+      await pumpEventQueue();
+      return (deletion, request);
+    }
+
+    test('a sign-in during a request that succeeds keeps the marker', () async {
+      final (deletion, request) = await signInDuringSend();
+
+      request.complete();
+      await deletion;
+      await service.sync();
+
+      expect(marker(), 'user-1');
+      expect(await service.isDeletionSent(), isTrue);
+    });
+
+    test('a sign-in during a request that fails removes the marker', () async {
+      final (deletion, request) = await signInDuringSend();
+      const failure = AccountFailedException(AccountFailure.offline);
+      final thrown = expectLater(deletion, throwsA(failure));
+
+      request.completeError(failure);
+      await thrown;
+      await service.sync();
+
+      expect(marker(), isNull);
+    });
+
+    test('a deletion sent after a sign-in keeps its marker', () async {
+      await service.init();
+      syncState.failingWrite = SyncStateKey.deletionSentFor;
+      syncState.values[SyncStateKey.deletionSentFor] = 'user-1';
+      session.session = user;
+      await pumpEventQueue();
+      syncState.failingWrite = null;
+
+      await service.sendDeletion(() async {});
+      await service.sync();
+
+      expect(marker(), 'user-1');
     });
   });
 
