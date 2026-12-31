@@ -1416,11 +1416,38 @@ that the portal shows a card on the technician's instruction.
 
 ## Platform notes
 
-- **Caller card (MVP, M7, Android).** `CallScreeningService` (Android 10+) gives the
-  number without call-log permissions; the card itself is an overlay
-  (`SYSTEM_ALERT_WINDOW`) or a full-screen notification. Play review needs the
-  privacy policy URL and a declaration form. iOS gets no overlay; CallKit's
-  caller-ID directory extension can show a label at most.
+- **Caller card (MVP, M7, Android).** `CallerCardService`, a
+  `CallScreeningService`, lets every call through at once and, for an incoming
+  call with a number on Android 11 or later, draws the card as an overlay window
+  (`TYPE_APPLICATION_OVERLAY`) as large as the card, which never takes focus.
+  It is not an activity: Android puts a full-screen input sink under every
+  activity, so on a locked phone the gesture that answers the call never reaches
+  the call screen. It is not a full-screen notification either. It needs the
+  call-screening role and `SYSTEM_ALERT_WINDOW` (the role grants it from
+  Android 11, to an app that declares it), and no call-log or phone-state
+  permission. A call from a number in the phone's contacts is screened only
+  while the app holds `READ_CONTACTS`.
+  - The card closes on its button, with a new call and when the call ends.
+    While the phone rings, the screen turning off closes it too; after the
+    answer it does not, as the proximity sensor turns the screen off at the ear.
+    The end comes from `ACTION_POST_CALL`, which Telecom sends to the screening
+    app as an activity when a call ends (`PostCallActivity`, invisible; it
+    neither wakes the phone nor takes the app in front), and from the audio
+    mode. A call never answered is also closed after 60 seconds, in case neither
+    speaks (a silent ringer leaves the mode normal). A call waiting behind another changes no mode when answered, so its
+    card starts as after an answer and has no limit.
+  - It can be dragged up and down and remembers the place as a share of the
+    screen height, upright and sideways apart. After the answer it shrinks to a strip (`AfterAnswer`, the
+    default `STRIP`, a tap opens it) or stays whole (`FULL`); in debug builds a
+    long press on the app's name switches the two.
+  - Android hides overlays over Settings, permission dialogs and other screens
+    that ask for it (the emulator's contact editor does); the heads-up call
+    banner lies over a card dragged under it. In landscape the card starts at the
+    bottom edge, below the banner.
+  - Until the client lookup is built it shows sample data, in debug builds only;
+    profile and release builds show no card.
+  - Play review needs the privacy policy URL and a declaration form. iOS gets no
+    overlay; CallKit's caller-ID directory extension can show a label at most.
 - **Background sync** on Android via `workmanager`; on iOS it is opportunistic
   (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
 - **Contacts** go through the system picker behind `ContactsService`. Android
