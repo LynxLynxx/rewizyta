@@ -784,7 +784,11 @@ We keep the mailing list ourselves so no vendor owns it:
    code right away so the visitor has a reason to keep it. An address that is
    already on the list never gets its code in the response, only by mail, so
    typing someone else's address reveals nothing but the fact that it is
-   known.
+   known. From the launch day on (the date in `waitlist_launch`, in
+   Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
+   writes nothing, and the function answers 410 `{"error": "signup_closed"}`
+   with no mail; the decoy field, the input checks and both rate limits still
+   answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
    `confirmed_at`. Only confirmed rows ever receive a second mail (GDPR
@@ -816,13 +820,13 @@ We keep the mailing list ourselves so no vendor owns it:
    one mail through the same adapter, after logging the row id. A run that is cut
    off leaves marked the address in flight and up to two refused ones it had not
    released yet. No address is claimed once the run has taken 100 seconds
-   (`stopped`); there is no timeout on the provider call itself. It answers
+   (`stopped`). One provider call is given up after 10 seconds. It answers
    `{sent, failed, stopped, done}`. A retryable provider error (network, 429,
    5xx) releases the address and stops the run (`stopped`). Any other provider
    error counts in `failed`: the address stays marked if a later mail in the run
    is sent and is released if none is, and three in a row stop the run and
-   release all three. A mail the provider accepted without a message id may have
-   gone out: it counts in `failed`, stays marked and stops the run. A dropped
+   release all three. A mail the provider accepted without a message id, or did not
+   answer about in time, may have gone out: it counts in `failed`, stays marked and stops the run. A dropped
    connection or a 5xx after the provider accepted a mail cannot be told apart
    from one before, so that address can get the mail twice. Releases happen after the last claim, or a released
    address would be claimed again at once. A database error answers 500, and so
@@ -995,15 +999,33 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
    key to `auth.users` waits for the deletion's row lock and then fails. A row
    that committed first is removed by the cascade from `auth.users`.
 6. Outside the database:
-   - The PostHog person is deleted through the EU API. Its `distinctId` is the
-     account id, which analytics events carry.
+   - The PostHog person is deleted through the EU API
+     (`delete-account/posthog.ts`, below). Its `distinctId` is the account id,
+     which analytics events carry.
      Error reports carry no user id, only a random installation id.
    - The SMS gateway keeps its own delivery logs under its DPA, as stated in
      the privacy policy.
    - A confirmation e-mail goes to the address that was on the account.
 
-   The PostHog delete is not built yet. The e-mail is
-   (`delete-account/mail.ts`):
+   The PostHog delete (`delete-account/posthog.ts`):
+   - It sends `POST
+     https://eu.posthog.com/api/projects/<POSTHOG_PROJECT_ID>/persons/bulk_delete/`
+     with `{"distinct_ids": ["<account id>"], "delete_events": true}` and
+     nothing else about the account. PostHog removes the person, and the events
+     later in a batch, not at once. It deletes only events captured before the
+     request.
+   - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
+     `person:write` only, not the project key that ships in the app. Without it
+     and the project id nothing is sent; with one of the two, one log line names
+     the missing one.
+   - It runs after the commit, in the background, independently of the e-mail,
+     after every successful call, so a repeated call tries again. An account
+     that never agreed to analytics has no person, which counts as success.
+   - One try of at most 10 seconds, no queue. A failure logs `delete-account:
+     PostHog did not delete <account id>`, and the operator repeats it by hand
+     (`supabase/README.md`, "Deleting an account on request").
+
+   The e-mail (`delete-account/mail.ts`):
    - `delete_account` returns the address only to the call that deleted the
      account, so a repeated call mails nothing.
    - The function sends it through the e-mail adapter after the commit, in the
