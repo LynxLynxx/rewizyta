@@ -39,6 +39,11 @@ final class SignupKnown extends SignupOutcome {
   final MailDelivery mail;
 }
 
+/// The list takes no new sign-ups: the app has launched.
+final class SignupClosed extends SignupOutcome {
+  const SignupClosed();
+}
+
 enum SignupFailureReason { invalidEmail, invalidPhone, rateLimited, other }
 
 final class SignupFailed extends SignupOutcome {
@@ -115,6 +120,7 @@ class WaitlistClient {
         _ => const SignupFailed(SignupFailureReason.other),
       };
     }
+    if (response.statusCode == 410 && json['error'] == 'signup_closed') return const SignupClosed();
     return SignupFailed(switch ((response.statusCode, json['error'])) {
       (400, 'invalid_email') => SignupFailureReason.invalidEmail,
       (400, 'invalid_phone') => SignupFailureReason.invalidPhone,
