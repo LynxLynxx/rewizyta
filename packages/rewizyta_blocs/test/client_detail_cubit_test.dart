@@ -346,7 +346,7 @@ void main() {
     );
   });
 
-  group('reminders', () {
+  group('S252: reminders', () {
     Reminder reminder(ReminderStatus status) => Reminder(
       id: 'r1',
       clientId: 'c1',
@@ -425,6 +425,20 @@ void main() {
       ],
       errors: () => isEmpty,
     );
+
+    test('a failed read says nothing on the error channel', () async {
+      final cubit = build();
+      final errors = <Object>[];
+      final sub = cubit.errorStream.listen(errors.add);
+      cubit.init('c1');
+
+      reminders.addError(StateError('unknown status'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(errors, isEmpty);
+      await sub.cancel();
+      await cubit.close();
+    });
 
     blocTest<ClientDetailCubit, ClientDetailState>(
       'a read that fails before the client arrives still opens the card',

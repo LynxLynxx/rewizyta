@@ -516,7 +516,7 @@ void main() {
     Finder inReminder(String text) =>
         find.descendant(of: find.byType(ClientReminderCard), matching: find.text(text));
 
-    testWidgets('shows a delivered and a failed reminder between the visits', (tester) async {
+    testWidgets('S253: shows a delivered and a failed reminder between the visits', (tester) async {
       tall(tester);
       when(() => cubit.state).thenReturn(withHistory);
 
@@ -545,7 +545,7 @@ void main() {
       );
     });
 
-    testWidgets('a reminder fits a narrow phone at large text', (tester) async {
+    testWidgets('S253: a reminder fits a narrow phone at large text', (tester) async {
       tall(tester, width: 320);
       when(() => cubit.state).thenReturn(
         stateWith(const [
@@ -564,7 +564,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('only reminders and no visit is not an empty history', (tester) async {
+    testWidgets('S253: only reminders and no visit is not an empty history', (tester) async {
       when(() => cubit.state).thenReturn(
         stateWith(const [
           ClientReminderViewModel(id: 'r', dateLabel: '01.10.2026', status: SmsStatus.sent),
@@ -578,7 +578,7 @@ void main() {
       expect(find.text(l10n.listLoadFailed), findsNothing);
     });
 
-    testWidgets('a failed read says so instead of an empty history', (tester) async {
+    testWidgets('S253: a failed read says so instead of an empty history', (tester) async {
       when(() => cubit.state).thenReturn(stateWith(const [], failed: true));
 
       await tester.pumpApp(subject());
@@ -587,7 +587,7 @@ void main() {
       expect(find.text(l10n.clientHistoryEmpty), findsNothing);
     });
 
-    testWidgets('a failed read keeps the visits', (tester) async {
+    testWidgets('S253: a failed read keeps the visits', (tester) async {
       when(() => cubit.state).thenReturn(
         stateWith(const [ClientVisitViewModel(id: 'v', dateLabel: '02.10.2026')], failed: true),
       );
@@ -620,7 +620,7 @@ void main() {
       expect(find.textContaining('Nie ma jeszcze wizyt.'), findsOneWidget);
     });
 
-    group('a tap opens the visit on the sheet', () {
+    group('S253: a tap opens the visit on the sheet', () {
       late MockVisitFormCubit visitCubit;
       late StreamController<VisitFormSignal> visitSignals;
 

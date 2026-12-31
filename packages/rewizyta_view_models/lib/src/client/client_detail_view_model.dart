@@ -73,7 +73,7 @@ final class const ClientDetailViewModel({
         [
           for (final visit in visits)
             (
-              visit.doneAt,
+              calendarDay(visit.doneAt),
               ClientVisitViewModel.fromDomain(
                 visit,
                 items: visitItems,
@@ -104,7 +104,12 @@ final class const ClientDetailViewModel({
     List<Reminder> reminders,
   ) {
     DateTime momentOf(Reminder reminder) => reminder.sentAt ?? reminder.sendAt;
-    final latestFirst = [...reminders]..sort((a, b) => momentOf(b).compareTo(momentOf(a)));
+    // The id keeps two of one moment from swapping between reads.
+    final latestFirst = [...reminders]
+      ..sort((a, b) {
+        final byMoment = momentOf(b).compareTo(momentOf(a));
+        return byMoment != 0 ? byMoment : a.id.compareTo(b.id);
+      });
     final rows = <(DateTime, ClientHistoryEntry)>[...visits];
     for (final reminder in latestFirst) {
       // Null for a cancelled one, which is not shown.

@@ -258,7 +258,7 @@ void main() {
 
     List<String> ids(ClientDetailViewModel vm) => [for (final entry in vm.history) entry.id];
 
-    test('mixes them newest day first, visits before reminders on a day', () {
+    test('S250: mixes them newest day first, visits before reminders on a day', () {
       final vm = card(
         visits: [visit('v-old', 3, 1), visit('v-b', 5, 2), visit('v-a', 5, 2)],
         reminders: [
@@ -274,7 +274,7 @@ void main() {
       expect(vm.remindersFailed, isFalse);
     });
 
-    test('takes the local day of sentAt, or of sendAt without one', () {
+    test('S250: takes the local day of sentAt, or of sendAt without one', () {
       final vm = card(
         visits: [visit('v', 5, 2)],
         reminders: [
@@ -288,7 +288,7 @@ void main() {
       expect((vm.history.last as ClientReminderViewModel).dateLabel, '01.05.2026');
     });
 
-    test('shows each status and leaves a cancelled one out', () {
+    test('S250: shows each status and leaves a cancelled one out', () {
       final vm = card(
         reminders: [
           for (final (index, status) in ReminderStatus.values.indexed)
@@ -303,7 +303,7 @@ void main() {
       );
     });
 
-    test('null reminders keep the visits and set remindersFailed', () {
+    test('S250: null reminders keep the visits and set remindersFailed', () {
       final vm = card(visits: [visit('v', 5, 2)], reminders: null);
 
       expect(ids(vm), ['v']);
@@ -323,7 +323,7 @@ void main() {
       ('smsapi: 405 UNDELIVERED', sent, SmsFailure.undelivered),
       ('smsapi: 101 AUTH', null, null),
     ]) {
-      test('a failed reminder with error $error, sentAt $sentAt gives $failure', () {
+      test('S251: a failed reminder with error $error, sentAt $sentAt gives $failure', () {
         final vm = card(
           reminders: [
             reminder(
@@ -340,7 +340,7 @@ void main() {
       });
     }
 
-    test('a reminder that did not fail has no reason', () {
+    test('S251: a reminder that did not fail has no reason', () {
       final vm = card(
         reminders: [
           reminder('r', sent, status: ReminderStatus.sent, sentAt: sent, error: 'expired'),
