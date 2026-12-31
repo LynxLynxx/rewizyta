@@ -149,6 +149,9 @@ final class BackgroundSyncTask({
   required final Future<void> Function() disposeSupabase,
   required final Future<void> Function() initContainer,
   final Duration appWait = const Duration(seconds: 2),
+
+  /// A test's way to start an app between the first look and the second.
+  final SendPort? Function(String name) lookupPort = IsolateNameServer.lookupPortByName,
 }) {
   final _replies = ReceivePort();
   final _appAlive = Completer<void>();
@@ -198,12 +201,12 @@ final class BackgroundSyncTask({
   }
 
   Future<void> _run() async {
-    final first = IsolateNameServer.lookupPortByName(appPortName);
+    final first = lookupPort(appPortName);
     if (first != null) await _askApp(first);
     if (!_appAlive.isCompleted && !_isStopped) {
       _publishPort();
       // Again, now that an app starting from here on finds this task.
-      final second = IsolateNameServer.lookupPortByName(appPortName);
+      final second = lookupPort(appPortName);
       if (second != null && second != first) await _askApp(second);
     }
     if (_appAlive.isCompleted) {

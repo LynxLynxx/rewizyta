@@ -244,6 +244,33 @@ void main() {
       },
     );
 
+    test(
+      'an app that registers after the first look found none is asked, and left to it',
+      () async {
+        final late = app();
+        var looks = 0;
+        final run = BackgroundSyncTask(
+          initSupabase: () async => started.add('supabase'),
+          disposeSupabase: () async {},
+          initContainer: () async => started.add('container'),
+          appWait: short,
+          lookupPort: (name) {
+            if (looks++ > 0) return IsolateNameServer.lookupPortByName(name);
+            late.register();
+            return null;
+          },
+        ).run();
+
+        (await late.asked.future)
+          ..send('alive')
+          ..send('done');
+
+        expect(await run, isTrue);
+        expect(late.asks, 1);
+        expect(started, isEmpty);
+      },
+    );
+
     test('an answer that arrives after the wait stops its own run before the sync', () async {
       await addOfflineClient();
       final slow = app()..register();
@@ -328,6 +355,27 @@ void main() {
       final after = await stored();
       expect(after.pending, greaterThan(0));
       expect(after.pulledAt, isNull);
+      expect(api.pulls, 0);
+    });
+
+    test('S180: a push that fails after a stop leaves the outbox, and nothing is pulled', () async {
+      await addOfflineClient();
+      final before = (await stored()).pending;
+      api
+        ..hold = Completer<void>()
+        ..fails = true;
+      final run = task().run();
+      await api.pushCalled.future;
+      final db = GetIt.instance<AppDatabase>();
+
+      final appStart = startApp();
+      await Future<void>.delayed(short);
+      api.hold!.complete();
+      await appStart;
+
+      await expectLater(db.customSelect('SELECT 1').get(), throwsA(anything));
+      expect(await run, isTrue);
+      expect((await stored()).pending, before);
       expect(api.pulls, 0);
     });
 
