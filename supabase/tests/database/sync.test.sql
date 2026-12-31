@@ -535,7 +535,8 @@ reset role;
 select results_eq(
   $$select business_name, work_start, paid_until, sms_balance, sms_sender_name, deleted_at, created_at > '2001-01-01'
     from public.profiles where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$,
-  $$values ('Nowa nazwa', '06:45'::time, null::date, 0, null::text, null::timestamptz, true)$$,
+  $$values ('Nowa nazwa', '06:45'::time,
+      (now() at time zone 'Europe/Warsaw')::date + 30, 0, null::text, null::timestamptz, true)$$,
   '... to the caller''s own profile, settings only: the server-owned columns stay'
 );
 select is(

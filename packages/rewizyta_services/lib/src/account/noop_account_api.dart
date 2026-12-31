@@ -11,4 +11,8 @@ final class const NoopAccountApi() implements AccountApi {
 
   @override
   Future<void> delete() async => throw const AccountFailedException(AccountFailure.offline);
+
+  @override
+  Future<DateTime> redeemPromo(String code) async =>
+      throw const AccountFailedException(AccountFailure.offline);
 }

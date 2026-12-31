@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:rewizyta_models/rewizyta_models.dart';
@@ -18,5 +19,15 @@ final class AccountServiceImpl(
     final (:count, lastId: _) = await _outbox.watchOutbox().first;
     if (count > 0 && !ignoreUnsent) throw UnsentChangesException(count);
     return await _api.export(clientId: clientId);
+  }
+
+  @override
+  Future<DateTime> redeemPromo(String code) async {
+    // A profile edit that still waits gets the same `updated_at` on both sides once it is
+    // pushed, and the pull would then skip the new `paid_until`. So push it before the call.
+    await _sync.sync();
+    final paidUntil = await _api.redeemPromo(code);
+    unawaited(_sync.sync());
+    return paidUntil;
   }
 }

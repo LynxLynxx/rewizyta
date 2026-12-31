@@ -672,8 +672,15 @@ $$;
 
 -- Takes one reminder, marks it sent and returns it decrypted; no row when none
 -- is left. The oldest updated_at goes first, so a released one goes to the back.
--- #111 adds its trial and monthly-limit check here and nowhere else.
-create function public.claim_due_sms()
+--
+-- p_billing false: no period, no limit. The default keeps a caller without the
+-- argument limited, and so does a null. With billing, a reminder is taken only
+-- when paid_until is not before its own day (due_on - offset_days) and the
+-- account has sent fewer than 300 messages, of any kind and length, in this
+-- month. One that is not taken stays pending, for a new date or for
+-- settle_due_sms to expire. The count takes no lock, so two overlapping runs
+-- may each take the last free message.
+create function public.claim_due_sms(p_billing boolean default true)
 returns table (id uuid, user_id uuid, phone text, body text, sender text)
 language plpgsql
 volatile
@@ -681,10 +688,11 @@ security invoker
 set search_path = ''
 as $$
 declare
+  v_billing boolean := p_billing is not false;
   v_row record;
   v_phone text;
   v_body text;
-  v_readable boolean;
+  v_error text;
 begin
   loop
     -- Client and switch again: settle runs once, claims go on long after it.
@@ -697,6 +705,16 @@ begin
     where r.kind = 'due' and r.status = 'pending' and r.deleted_at is null
       and r.send_at <= now() and r.send_at > now() - interval '12 hours'
       and c.deleted_at is null and p.reminders_enabled
+      -- A null paid_until fails the comparison. The month is Warsaw's for
+      -- every account: profiles.timezone is the phone's to write.
+      and (not v_billing or (
+        p.paid_until >= r.due_on - r.offset_days
+        and (
+          select count(*) from public.reminders s
+          where s.user_id = r.user_id
+            and s.sent_at >= date_trunc('month', now(), 'Europe/Warsaw')
+        ) < 300
+      ))
     order by r.updated_at, r.id
     limit 1
     for update of r skip locked;
@@ -705,20 +723,35 @@ begin
       return;
     end if;
 
+    v_error := null;
     -- Only what a broken row raises (wrong key or corrupt data, no key, bytes
     -- that are not UTF-8). Anything else is the system's fault and must fail the
     -- call, not mark every row in turn.
     begin
       v_phone := public.pii_decrypt_for(v_row.user_id, v_row.phone);
       v_body := public.pii_decrypt_for(v_row.user_id, v_row.body);
-      v_readable := true;
     exception
       when external_routine_invocation_exception or invalid_authorization_specification
         or character_not_in_repertoire then
-        v_readable := false;
+        v_error := 'unreadable';
     end;
 
-    if v_readable then
+    -- Polish numbers only, and at most three SMS: 459 characters of plain
+    -- ASCII, or 201 once one character is outside it (more bytes than
+    -- characters), as the app counts them (sms_length.dart). Characters that
+    -- take two places in an SMS count once here, so a text full of them can go
+    -- out as more than three.
+    if v_error is null and v_billing then
+      if v_phone !~ '^\+48[0-9]{9}$' then
+        v_error := 'unsupported_number';
+      -- In parentheses: PL/pgSQL ends a condition at the first bare `then`.
+      elsif char_length(v_body)
+        > (case when octet_length(v_body) > char_length(v_body) then 201 else 459 end) then
+        v_error := 'too_long';
+      end if;
+    end if;
+
+    if v_error is null then
       return query
         update public.reminders r
         set status = 'sent', sent_at = now(),
@@ -729,7 +762,7 @@ begin
     end if;
 
     update public.reminders r
-    set status = 'failed', error = 'unreadable',
+    set status = 'failed', error = v_error,
       updated_at = greatest(now(), least(r.updated_at, timestamptz '9999-12-31+00') + interval '1 microsecond')
     where r.id = v_row.id;
   end loop;

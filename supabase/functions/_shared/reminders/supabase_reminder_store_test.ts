@@ -14,13 +14,14 @@ function storeAnswering(data: unknown) {
   return { store: new SupabaseReminderStore(client), calls };
 }
 
-Deno.test('claiming returns the first row, or null when there is none', async () => {
+Deno.test('S158: claiming passes p_billing and returns the first row, or null when there is none', async () => {
   const row = { id: 'a', user_id: 'u', phone: '+48601234567', body: 'Tekst', sender: null };
   const { store, calls } = storeAnswering([row]);
 
-  assertEquals(await store.claimDueSms(), row);
-  assertEquals(calls, [['claim_due_sms', {}]]);
-  assertEquals(await storeAnswering([]).store.claimDueSms(), null);
+  assertEquals(await store.claimDueSms(true), row);
+  assertEquals(await store.claimDueSms(false), row);
+  assertEquals(calls, [['claim_due_sms', { p_billing: true }], ['claim_due_sms', { p_billing: false }]]);
+  assertEquals(await storeAnswering([]).store.claimDueSms(true), null);
 });
 
 Deno.test('settling, finishing and releasing name every argument, nulls included', async () => {

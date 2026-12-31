@@ -17,6 +17,8 @@ type Step = 'settle' | 'claim' | 'finish' | 'release';
 class FakeQueue implements SmsQueueStore {
   settled = 0;
   claims = 0;
+  /** The `billing` of every claim, the empty ones included. */
+  readonly billing: boolean[] = [];
   readonly finished: [string, string | null, string | null][] = [];
   readonly released: string[] = [];
   readonly pending: ClaimedSms[];
@@ -30,7 +32,8 @@ class FakeQueue implements SmsQueueStore {
     return this.answer('settle', undefined);
   }
 
-  claimDueSms(): Promise<ClaimedSms | null> {
+  claimDueSms(billing: boolean): Promise<ClaimedSms | null> {
+    this.billing.push(billing);
     if (this.failsIn === 'claim') return this.answer('claim', null);
     const sms = this.pending.shift() ?? null;
     if (sms !== null) this.claims++;
@@ -62,10 +65,11 @@ const unknown = () => new TypeError(`bug ${phone} ${body}`);
 
 /** [fail] gets the send's number (from 1); what it returns, that send rejects with. */
 function setUp(
-  { queue = new FakeQueue(), fail = () => undefined, now }: {
+  { queue = new FakeQueue(), fail = () => undefined, now, billing = true }: {
     queue?: FakeQueue;
     fail?: (n: number) => Error | undefined;
     now?: () => number;
+    billing?: boolean;
   } = {},
 ) {
   const messages: SmsMessage[] = [];
@@ -78,7 +82,14 @@ function setUp(
     },
   };
   const logs: string[] = [];
-  const handler = createSendPendingSmsHandler({ store: queue, gateway, secret, log: (line) => logs.push(line), now });
+  const handler = createSendPendingSmsHandler({
+    store: queue,
+    gateway,
+    secret,
+    billing,
+    log: (line) => logs.push(line),
+    now,
+  });
   const run = async (authorization: string | null = `Bearer ${secret}`, method = 'POST') => {
     const headers: Record<string, string> = authorization === null ? {} : { authorization };
     const response = await handler(new Request(url, { method, headers }));
@@ -105,6 +116,17 @@ Deno.test('S90: a message id is stored, with the reminder id as the reference', 
   assertEquals(queue.settled, 1);
   assertEquals(messages, [{ to: phone, body, from: null, reference: 'id-1' }]);
   assertEquals(queue.finished, [['id-1', delivered.sent[0].providerMessageId, null]]);
+});
+
+Deno.test('S158: every claim gets the billing switch', async () => {
+  for (const billing of [true, false]) {
+    const { queue, run } = setUp({ queue: new FakeQueue(2), billing });
+
+    await run();
+
+    // Two rows and the claim that finds none.
+    assertEquals(queue.billing, [billing, billing, billing]);
+  }
 });
 
 Deno.test('S83: two runs over one store send each message once', async () => {

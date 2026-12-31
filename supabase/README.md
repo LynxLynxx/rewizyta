@@ -35,6 +35,13 @@ those dates and appointments today and tomorrow. Never seed a hosted project:
 `db reset --linked` does unless given `--no-seed`. Dates count from the day of
 the reset. A reset ends the app's session; clear the app's data and sign in again.
 
+To test that account on the QA emulator, without any `.env` file (needs Docker,
+`supabase start` and `supabase db reset`):
+
+```bash
+bash tool/qa_start.sh --supabase   # builds against the local stack; stop with tool/qa_stop.sh
+```
+
 Edge functions read their secrets from `functions/.env` (git-ignored):
 
 ```bash
@@ -155,8 +162,13 @@ supabase secrets set --project-ref <ref> \
   EMAIL_PROVIDER=brevo BREVO_API_KEY=xkeysib-... \
   WAITLIST_SITE_URL=https://<waitlist-domain> WAITLIST_FROM_EMAIL=<sender on a verified domain> \
   WAITLIST_IP_SALT="$(openssl rand -base64 32)" \
-  WAITLIST_LAUNCH_SECRET=<secret>
+  WAITLIST_LAUNCH_SECRET=<secret> \
+  BILLING_ENABLED=true
 ```
+
+`BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
+without it. With `true` it sends only within an account's paid period and 300
+messages a month.
 
 `<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
 secret cannot be read back, and you send it with every launch-mail batch.
@@ -390,7 +402,7 @@ publishable and secret keys and `SUPABASE_DB_URL`; do not set them.
 | Function | Reads |
 |---|---|
 | `send-due-reminders` | required: `REMINDER_JOBS_SECRET` (a long random string, one for both reminder functions; without it the function does not start). The caller sends it as `Authorization: Bearer <secret>` with a `POST`, any time between the accounts' local midnight and 08:00 |
-| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, and `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
+| `send-pending-sms` | required: `REMINDER_JOBS_SECRET`, sent the same way, `SMS_PROVIDER` (`console` or `smsapi`, which also needs `SMSAPI_TOKEN` and `SMS_WEBHOOK_SECRET`) and `BILLING_ENABLED` (`false` when you pay your own gateway: no paid period and no monthly limit; `true` applies both); without them it does not start. With `smsapi`, set `SMS_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. Each `POST` sends what is due now, up to 200 messages |
 | `sms-webhook` | required: `SMS_WEBHOOK_SECRET` (`openssl rand -hex 32`; letters, digits, `-` and `_`), the last part of its path; without it the function does not start. SMSAPI calls it with a `GET`, so it must be reachable from the internet |
 | `export-account`, `delete-account`, `redeem-promo` | only what the runtime injects. They verify the caller with `auth.getClaims` against the stack's Auth |
 | `waitlist-signup` | required: `WAITLIST_SITE_URL`, `WAITLIST_FROM_EMAIL`, `WAITLIST_IP_SALT`. Optional: `WAITLIST_ALLOWED_ORIGINS`, `WAITLIST_FROM_NAME`, `WAITLIST_REPLY_TO`. Set `WAITLIST_FUNCTIONS_URL` to `https://api.example.com/functions/v1`, because the injected URL is internal. `EMAIL_PROVIDER` is `console` or `brevo`; `brevo` also needs `BREVO_API_KEY` |

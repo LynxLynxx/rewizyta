@@ -1,8 +1,15 @@
-/// Thrown by every `export-account` or `delete-account` call that fails. It
-/// carries the reason only: the server's answer may hold personal data.
+/// Thrown by every account call that fails (`export-account`, `delete-account`,
+/// `redeem-promo`), a refused promo code aside. It carries the reason only: the
+/// server's answer may hold personal data.
 final class const AccountFailedException(final AccountFailure failure) implements Exception {
   @override
   String toString() => 'AccountFailedException($failure)';
+}
+
+/// The server refused the promo code. It never carries the code.
+final class const PromoRefusedException(final PromoRefusal refusal) implements Exception {
+  @override
+  String toString() => 'PromoRefusedException($refusal)';
 }
 
 /// The export is the server's copy, and [count] changes on the phone have not
@@ -28,4 +35,19 @@ enum AccountFailure() {
 
   /// The server answered with an error or a response the phone cannot read.
   server,
+}
+
+/// Why the server refused a promo code.
+enum PromoRefusal() {
+  /// No such code, or not the shape of one.
+  unknownCode,
+
+  /// Another account has used it.
+  codeUsed,
+
+  /// The account has already used another code.
+  accountRedeemed,
+
+  /// Too many tries in an hour.
+  rateLimited,
 }

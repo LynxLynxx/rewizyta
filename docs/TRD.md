@@ -550,7 +550,8 @@ whatever the function answers. At 08:30 UTC `check_reminder_jobs()` reads
 pg_net's answers and fails, with the reason in `cron.job_run_details`, when
 `send-due-reminders` gave no answer in the last 5 hours or an account failed, or
 nothing answered for sending in 15 minutes or the run stopped early. It looks at that
-moment only, and nobody is mailed.
+moment only, and nobody is mailed. A reminder that expires because its account
+has no valid period, or has used up its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
    midnight and 08:00, because `send_at` holds the hour. For each
@@ -588,8 +589,8 @@ moment only, and nobody is mailed.
      hours past `send_at` becomes `failed` with `expired`. `send_at` is 08:00
      local, so nothing goes out at night and a retry stays inside the gateway's
      24-hour duplicate check.
-   - It then claims and sends one by one (`claim_due_sms()`, `for update skip
-     locked`, oldest `updated_at` first). The claim marks the row `sent` with
+   - It then claims and sends one by one (`claim_due_sms(p_billing)`, `for
+     update skip locked`, oldest `updated_at` first; what it checks is step 4). The claim marks the row `sent` with
      `sent_at` before the gateway is called, so a run that is cut off never sends
      it again; a `sent` row can no longer be cancelled from the phone. A row that
      cannot be decrypted becomes `failed` with `unreadable`, and the claim goes
@@ -624,11 +625,22 @@ moment only, and nobody is mailed.
    secret, and 500 when the database failed for a report, after the others are
    stored. The app pulls the rows like any other and is to show the status in
    the client's history (#114).
-4. **Entitlement.** A message goes out when `profiles.paid_until >= today` and
-   this month's sent count (from `reminders`) is under the 300 fair-use pool,
-   or, past the pool, when `profiles.sms_balance > 0`, which the send then
-   decrements. Otherwise the job skips the user, and the app shows the pass
-   expiry and the balance well before either runs out. See "Billing".
+4. **Entitlement.** The claim checks it, with `p_billing` taken from
+   `BILLING_ENABLED`. A reminder is taken only when `profiles.paid_until` is not
+   before the reminder's day (`due_on - offset_days`; the last day counts, no
+   date means no sending) and the account has fewer than 300 messages this
+   calendar month in `Europe/Warsaw`: reminders of every kind with a `sent_at`,
+   so a message the gateway refused does not count and an undelivered one does.
+   A message counts once whatever its length. `profiles.timezone` plays no part.
+   A reminder that may not go out stays `pending`, holds up no other account,
+   goes out the same day if a new date arrives in time and otherwise expires as
+   in step 2. Two reminders fail instead: `unsupported_number` (not `+48` and
+   nine digits) and `too_long` (more than three SMS: over 459 characters, or
+   over 201 with any character outside plain ASCII). Two overlapping runs may
+   each take the last free message. A new account is paid for 30 days
+   (`handle_new_user()`). With `p_billing` false none of this applies. Top-ups
+   past the pool (`profiles.sms_balance`) are planned and not checked yet. See
+   "Billing".
 
 The gateway adapter is a TypeScript interface (`send({to, body, from?,
 reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
@@ -660,10 +672,11 @@ See `docs/PRD.md`, "Pricing", for why this and not a web checkout.
    in the UI until the pull shows the new date. If the phone was offline when
    the store completed the purchase, `in_app_purchase` redelivers it on the
    next start and the app retries the call.
-4. `BILLING_ENABLED` (function secret, off by default) gates all of this. Off,
-   `send-pending-sms` ignores `paid_until` and `sms_balance`, so a self-hoster
-   with their own gateway account has no billing at all and configures no Play
-   products.
+4. `BILLING_ENABLED` (function secret, `true` or `false`; `send-pending-sms`
+   does not start without it) gates all of this. With `false`,
+   `send-pending-sms` ignores `paid_until` and the monthly pool (and, once
+   built, `sms_balance`), so a self-hoster with their own gateway account has no
+   billing at all and configures no Play products.
 
 Renewal: a push and an e-mail seven days before `paid_until`, and the app shows
 the date on the settings page. Google is the merchant of record; we invoice
@@ -779,7 +792,9 @@ We keep the mailing list ourselves so no vendor owns it:
    released. Logs hold row ids, counts and database errors. Later sends need
    their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
-   onboarding (the step is not built yet). The app sends `POST {"code": "<as
+   onboarding (the step is not built yet). The app calls it through
+   `AccountService.redeemPromo`, with a sync before (a waiting profile edit
+   would make the pull skip the new date) and after. It sends `POST {"code": "<as
    typed>"}` to `redeem-promo` with the user's session (`verify_jwt = true`; the
    function checks the caller itself and takes the user id from the token).
    Case, spaces and dashes do not matter, `REWI` may be left out, and `O`, `I`
@@ -1368,9 +1383,10 @@ that the portal shows a card on the technician's instruction.
   order) uses the platform geocoder, not a paid API.
 - Exporting an account (JSON/CSV of every table) and deleting it are server
   functions, because GDPR requires both and a self-hoster should not have to write them.
-- Billing is a single server-side switch (`BILLING_ENABLED`, a function secret,
-  off by default). With it off, `send-pending-sms` ignores `paid_until` and
-  `sms_balance`, `verify-purchase` is never called and no Play products exist;
+- Billing is a single server-side switch (`BILLING_ENABLED`, a function secret
+  that has to be set to `true` or `false`). With `false`, `send-pending-sms`
+  ignores `paid_until` and the monthly pool, `verify-purchase` is never called
+  and no Play products exist;
   every message goes to the self-hoster's own gateway account. The hosted
   service turns it on; the app and the functions are otherwise identical. See
   "Billing" above and `docs/PRD.md`, "Pricing".
