@@ -43,9 +43,9 @@ void main() {
     updatedAt: today,
     deletedAt: deletedAt,
   );
-  final komin = ServiceType(
+  final chimney = ServiceType(
     id: 's',
-    name: 'Komin',
+    name: 'Chimney',
     cycleMonths: 12,
     createdAt: today,
     updatedAt: today,
@@ -54,13 +54,13 @@ void main() {
   test('S277: a client with everything gives every key', () {
     final card = CallerViewModel.fromDomain(
       [client(addressLine: 'ul. Leśna 12', postalCode: '34-400', town: 'Nowy Targ')],
-      serviceTypes: [komin],
+      serviceTypes: [chimney],
       equipment: [
-        item('none', label: 'Piec'),
-        item('later', label: 'Kuchnia', nextDueAt: DateTime.utc(2027)),
+        item('none', label: 'Stove'),
+        item('later', label: 'Kitchen', nextDueAt: DateTime.utc(2027)),
         item('unlabelled', nextDueAt: DateTime.utc(2026, 11)),
-        item('twin', label: 'Kuchnia', nextDueAt: DateTime.utc(2027, 2)),
-        item('gone', label: 'Usunięte', nextDueAt: DateTime.utc(2020), deletedAt: today),
+        item('twin', label: 'Kitchen', nextDueAt: DateTime.utc(2027, 2)),
+        item('gone', label: 'Deleted', nextDueAt: DateTime.utc(2020), deletedAt: today),
       ],
       visits: [
         visit(DateTime.utc(2024, 3, 5)),
@@ -74,7 +74,7 @@ void main() {
       'name': 'Jan',
       'status': l10n.dueOverdue(3),
       'tag': 'overdue',
-      'equipment': 'Komin, Kuchnia, Piec',
+      'equipment': 'Chimney, Kitchen, Stove',
       'lastVisitLabel': l10n.clientFormLastVisit,
       'lastVisit': '01.11.2025',
       'address': 'ul. Leśna 12, 34-400 Nowy Targ',
@@ -122,7 +122,7 @@ void main() {
   test('S279: equipment with neither a label nor a service type has no line', () {
     final card = CallerViewModel.fromDomain(
       [client()],
-      serviceTypes: [komin],
+      serviceTypes: [chimney],
       equipment: [item('e', serviceTypeId: 'deleted')],
       today: today,
     ).toCard(l10n);
@@ -133,7 +133,7 @@ void main() {
   test('S279: two clients give only their names, in the given order', () {
     final card = CallerViewModel.fromDomain(
       [client(name: 'Adam', town: 'Nowy Targ'), client()],
-      serviceTypes: [komin],
+      serviceTypes: [chimney],
       equipment: [item('e')],
       visits: [visit(today)],
       today: today,
