@@ -1707,6 +1707,59 @@ void main() {
       expect(marker(), isNull);
     });
 
+    test('another account taking over with no sign-out wipes once, without asking, even '
+        'behind a queued run', () async {
+      deletedPhone();
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      var pulls = 0;
+      when(() => api.pull(any())).thenAnswer(
+        (_) => pulls++ == 0 ? pull.future : Future.value(SyncPullResponse(serverNow: serverNow)),
+      );
+      await service.init();
+      await pumpEventQueue();
+      when(
+        () => repository.pending(
+          limit: any(named: 'limit'),
+          after: any(named: 'after'),
+        ),
+      ).thenAnswer((_) async => wipedInTransaction == null ? [entry(1, 'clients', 'c1')] : []);
+      // Asked for by the first account, runs once the second is signed in.
+      final queued = service.sync();
+
+      session.session = other;
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await queued;
+      await pumpEventQueue();
+
+      verify(() => repository.wipe()).called(1);
+      expect(syncState.values[SyncStateKey.userId], 'user-2');
+      expect(marker(), isNull);
+      expect(service.status.lastError, isNull);
+    });
+
+    test('dispose leaves a queued wipe and a queued request undone', () async {
+      deletedPhone();
+      session.session = user;
+      final pull = Completer<SyncPullResponse>();
+      when(() => api.pull(any())).thenAnswer((_) => pull.future);
+      await service.init();
+      await pumpEventQueue();
+      syncState.values.remove(SyncStateKey.deletionSentFor);
+      final request = expectLater(
+        service.sendDeletion(() async => fail('sent')),
+        throwsA(const AccountFailedException(AccountFailure.unauthorized)),
+      );
+      final wipe = service.wipeDeletedAccount();
+
+      final disposed = service.dispose();
+      pull.complete(SyncPullResponse(serverNow: serverNow));
+      await Future.wait([disposed, request, wipe]);
+
+      expect(marker(), isNull);
+      verifyNever(() => repository.wipe());
+    });
+
     test('a marker without an owner does not outlive a sign-in to another account', () async {
       syncState.values[SyncStateKey.deletionSentFor] = 'user-1';
       session.session = other;

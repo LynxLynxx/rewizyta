@@ -24,9 +24,13 @@ void main() {
 
     test('never touches the outbox', () async {
       await SyncStateRepositoryImpl(db).write(SyncStateKey.deviceId, 'd1');
+      expect(await db.select(db.outbox).get(), isEmpty);
+    });
+
+    test('stores the deletion marker as deletion_sent_for', () async {
       await SyncStateRepositoryImpl(db).write(SyncStateKey.deletionSentFor, 'u1');
 
-      expect(await db.select(db.outbox).get(), isEmpty);
+      expect((await db.select(db.syncState).getSingle()).key, 'deletion_sent_for');
     });
   });
 

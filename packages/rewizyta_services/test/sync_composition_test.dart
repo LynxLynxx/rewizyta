@@ -645,8 +645,8 @@ void main() {
       await sync.sendDeletion(() async {});
 
       session.session = null;
+      // The service wipes by itself.
       await pumpEventQueue();
-      await sync.wipeDeletedAccount();
 
       await expectWiped();
       expect(await syncStateRows(), {'device_id': 'd1'});
@@ -682,7 +682,6 @@ void main() {
 
       await sync.init();
       await pumpEventQueue();
-      await sync.wipeDeletedAccount();
 
       expect(await ids('gone'), ['c1']);
       await expectWiped();
