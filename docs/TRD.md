@@ -326,6 +326,34 @@ locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
 or stop them. Error reports therefore do not depend on the answer: they are the
 same before consent, with it and after a withdrawal.
 
+The app records three product events, each every time it happens; PostHog
+finds the first one of an account over all its phones (a mark on the phone would
+be wrong on a second one):
+
+| Event | When | Property | Recorded in |
+|---|---|---|---|
+| `client_added` | a new client was saved, or an import added at least one (one event per import) | none | `ClientsServiceImpl` |
+| `visit_recorded` | a new visit was recorded; not an edit, a deletion, an undo or the last visit typed in the client form | none | `VisitsServiceImpl` |
+| `app_opened` | the app is on the screen, at most once per calendar day of the phone while it runs (a restart may add one) | `reminder_sent`: true when any reminder on the phone is sent or delivered; left out when they cannot be read | `UsageServiceImpl` |
+
+A property never holds data of a person: no name, phone number, address,
+e-mail, text, price, date, count or row id. An event is recorded after its
+transaction commits, is never awaited and never fails the save. Without consent
+it is dropped, not kept for later. `app_opened` alone waits: it goes out once the
+answer is yes, also during the first run, and a new account on the same day gets
+its own. Only `bootstrap` starts `UsageService`, so the background sync and the
+caller card record nothing.
+
+How each question is read:
+
+- first client and first visit: a funnel from the first `app_opened` to
+  `client_added` to `visit_recorded`;
+- first reminder: the first `app_opened` with `reminder_sent` true. It can be a
+  day or more late;
+- coming back: retention on `app_opened`;
+- the number of sign-ups: the database, because consent is asked only after the
+  sign-up.
+
 The user changes the answer with the switch on the Account screen
 (`/more/account`), which a build without a PostHog key does not show. Error
 reports have no switch.
