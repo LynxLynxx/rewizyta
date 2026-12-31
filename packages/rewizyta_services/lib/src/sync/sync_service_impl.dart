@@ -61,7 +61,8 @@ final class SyncServiceImpl(
   Completer<void>? _wipeWait;
 
   /// Accounts that signed in while the app runs and whose deletion marker is
-  /// not removed yet. An id leaves only after the removal is committed.
+  /// not removed yet. An id leaves once the removal is committed, or when a
+  /// deletion request of that account succeeds.
   final _returned = <String>{};
   bool _isDisposed = false;
   Timer? _writeTimer;

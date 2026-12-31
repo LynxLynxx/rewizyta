@@ -746,9 +746,10 @@ void main() {
     });
 
     for (final (name, signsOutAgain) in [('a sign-in', false), ('a sign-in and out', true)]) {
-      test('S306: $name to the deleted account while its wipe runs rolls it back', () async {
+      test('$name to the deleted account while its wipe runs rolls it back', () async {
         await syncState.write(SyncStateKey.userId, userA.userId);
         await syncState.write(SyncStateKey.deletionSentFor, userA.userId);
+        await syncState.write(SyncStateKey.lastPulledAt, cursor);
         await addClient('c1');
         syncRepository.onWipe = () async {
           session.session = userA;
@@ -762,6 +763,7 @@ void main() {
         await sync.sync();
 
         expect(syncRepository.wipes, 1);
+        expect(sync.status.restoredUserId, userA.userId);
         expect(await ids('clients'), ['c1']);
         expect(await syncState.read(SyncStateKey.userId), userA.userId);
         // The unsent change: still waiting after a sign-out, pushed by the sign-in's run.
