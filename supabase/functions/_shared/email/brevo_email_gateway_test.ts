@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assertEquals, assertInstanceOf, assertRejects } from 'jsr:@std/assert@1';
 import { BrevoEmailGateway, brevoEndpoint } from './brevo_email_gateway.ts';
 import { EmailGatewayError, type EmailMessage } from './email_gateway.ts';
 import { type DeliveredEmail, emailGatewayContract } from './email_gateway_contract.ts';
@@ -96,4 +96,19 @@ Deno.test('BrevoEmailGateway: a 2xx without a messageId may have been sent', asy
     );
     assertEquals([error.retryable, error.maybeSent], [false, true]);
   }
+});
+
+Deno.test('BrevoEmailGateway sends with a timeout, and a timeout is final, since the mail may have gone out', async () => {
+  let signal: AbortSignal | null | undefined;
+  const timedOut: typeof fetch = (_input, init) => {
+    signal = init?.signal;
+    return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
+  };
+  const error = await assertRejects(
+    () => new BrevoEmailGateway('k', timedOut).send(message),
+    EmailGatewayError,
+    'may have been sent',
+  );
+  assertInstanceOf(signal, AbortSignal);
+  assertEquals([error.retryable, error.maybeSent], [false, true]);
 });
