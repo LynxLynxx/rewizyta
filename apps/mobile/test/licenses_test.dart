@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the bundled notices name SQLCipher, OpenSSL and IBM Plex', () async {
+  test('the bundled notices name SQLCipher, OpenSSL, IBM Plex and the Android libraries', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final data = await rootBundle.load('NOTICES.Z');
     final notices = utf8.decode(gzip.decode(Uint8List.sublistView(data)));
@@ -23,6 +23,12 @@ void main() {
     expect(namesOf('Copyright (c) 2025, ZETETIC LLC'), ['SQLCipher']);
     expect(namesOf('Copyright © 2017 IBM Corp.'), ['IBM Plex Sans', 'IBM Plex Mono']);
     expect(entries.expand((entry) => entry.names), contains('OpenSSL'));
+    String textOf(String name) => entries.singleWhere((entry) => entry.names.contains(name)).text;
+    expect(
+      textOf('androidx.core:core'),
+      allOf(contains('Apache License'), contains('Version 2.0, January 2004')),
+    );
+    expect(textOf('com.posthog:posthog-android'), contains('Copyright (c) [2023] [PostHog]'));
 
     // `OFL.txt` is CRLF under an LF name header: the licence page's own
     // paragraph parser has to cope with both.

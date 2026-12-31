@@ -10,6 +10,9 @@ abstract interface class AuthApi() {
   /// an offline start with an expired token still has its session.
   UserSession? get currentSession;
 
+  /// The address of the signed-in account, or null. Known without the network.
+  String? get email;
+
   /// Every session change. A refresh that fails offline or on a server error
   /// keeps the session; only a definitive sign-out from the server (a revoked
   /// refresh token, a deleted user) emits null.
@@ -35,6 +38,11 @@ abstract interface class AuthApi() {
     required String code,
     required String newPassword,
   });
+
+  /// Saves a new password for the signed-in account. The server wants a
+  /// session from the last 24 hours. Throws [AuthFailure.passwordUnconfirmed]
+  /// when no usable answer comes.
+  Future<void> updatePassword(String newPassword);
 
   /// Ends the session on this phone, offline too: the local session goes
   /// before the server hears of it. Never throws.
