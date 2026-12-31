@@ -43,7 +43,8 @@ List<PlannedReminder> plannedReminders({
     for (final client in clients)
       if (!_isBlank(client.phone)) client.id,
   };
-  // A cancelled one holds its place too.
+  // A cancelled one holds its place too. A soft-deleted one does on the server only:
+  // [reminders] are the live rows.
   final existing = {
     for (final reminder in reminders)
       if (reminder.kind == ReminderKind.due)
