@@ -85,11 +85,15 @@ final class FakeSyncStateRepository({final FakeTransactionRunner? transaction})
   final values = <SyncStateKey, String>{};
   final inTransaction = <SyncStateKey, bool>{};
 
+  /// A write of this key throws, as a locked database does.
+  SyncStateKey? failingWrite;
+
   @override
   Future<String?> read(SyncStateKey key) async => values[key];
 
   @override
   Future<void> write(SyncStateKey key, String? value) async {
+    if (key == failingWrite) throw StateError('database is locked');
     inTransaction[key] = transaction?.isRunning ?? false;
     if (value == null) {
       values.remove(key);
