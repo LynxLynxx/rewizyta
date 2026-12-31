@@ -74,6 +74,8 @@ name: Clients - add, edit, delete, undo, search
 - extendedWaitUntil:
     notVisible: "Zapisano."
     timeout: 10000
+- scrollUntilVisible:
+    element: "Usuń klienta"
 - tapOn: "Usuń klienta"
 - assertVisible: "Usunięto klienta."
 - assertVisible: "(?s)Nie masz jeszcze klientów\\..*"

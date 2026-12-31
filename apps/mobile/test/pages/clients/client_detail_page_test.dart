@@ -20,6 +20,7 @@ import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../helpers/fake_url_launcher.dart';
+import '../../helpers/idle_account_cubit.dart';
 import '../../helpers/pump_app.dart';
 
 class MockClientDetailCubit() extends MockCubit<ClientDetailState> implements ClientDetailCubit;
@@ -57,8 +58,13 @@ void main() {
     when(() => cubit.signalStream).thenAnswer((_) => const Stream.empty());
   });
 
-  Widget subject() =>
-      BlocProvider<ClientDetailCubit>.value(value: cubit, child: const ClientDetailView());
+  Widget subject() => MultiBlocProvider(
+    providers: [
+      BlocProvider<ClientDetailCubit>.value(value: cubit),
+      BlocProvider<AccountCubit>.value(value: idleAccountCubit()),
+    ],
+    child: const ClientDetailView(),
+  );
 
   testWidgets('the deleted signal closes the card with true', (tester) async {
     final signals = StreamController<ClientDetailSignal>.broadcast();
@@ -388,6 +394,7 @@ void main() {
     when(cubit.deleteClient).thenAnswer((_) async {});
 
     await tester.pumpApp(subject());
+    await tester.ensureVisible(find.text('Usuń klienta'));
     await tester.tap(find.text('Usuń klienta'));
 
     verify(cubit.deleteClient).called(1);

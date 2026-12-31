@@ -99,6 +99,14 @@
   "@clientEdit": {
     "description": "Opens the edit form from the client card."
   },
+  "clientExport": "Eksportuj dane klienta",
+  "@clientExport": {
+    "description": "Client card: the button that exports this client's data; also the screen reader label of its progress."
+  },
+  "clientExportLead": "Dostaniesz plik ZIP z danymi tego klienta: urządzeniami, wizytami i SMS-ami.",
+  "@clientExportLead": {
+    "description": "Client card: what the exported file holds, under the export button."
+  },
   "clientDelete": "Usuń klienta",
   "@clientDelete": {
     "description": "Soft-deletes the client from the client card."
