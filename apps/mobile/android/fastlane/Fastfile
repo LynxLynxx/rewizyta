@@ -19,9 +19,13 @@ def required_env(name)
   value
 end
 
-# For the server addresses of a release. Names the variable, never its value.
-def require_https(name, value)
-  UI.user_error!("#{name} must start with https://") unless value.start_with?("https://")
+# A release reaches its servers over https only. Names the variable, never its value.
+def check_server_addresses
+  ["SUPABASE_URL", "POSTHOG_HOST"].each do |name|
+    # Optional: not set, the app's default is built in.
+    next if name == "POSTHOG_HOST" && !ENV.key?(name)
+    UI.user_error!("#{name} must start with https://") unless ENV[name].to_s.start_with?("https://")
+  end
 end
 
 # java.util.Properties reads a backslash as an escape and skips leading blanks.
@@ -79,12 +83,8 @@ platform :android do
     defines = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "POSTHOG_API_KEY"].map do |name|
       "--dart-define=#{name}=#{required_env(name)}"
     end
-    require_https("SUPABASE_URL", ENV["SUPABASE_URL"])
-    # Optional: not set, the app's default is built in.
-    if (posthog_host = ENV["POSTHOG_HOST"])
-      require_https("POSTHOG_HOST", posthog_host)
-      defines << "--dart-define=POSTHOG_HOST=#{posthog_host}"
-    end
+    check_server_addresses
+    defines << "--dart-define=POSTHOG_HOST=#{ENV["POSTHOG_HOST"]}" if ENV.key?("POSTHOG_HOST")
     # flutter and the Gradle daemon must not inherit the secrets.
     [
       "ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS",
