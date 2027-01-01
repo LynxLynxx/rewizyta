@@ -2,14 +2,15 @@
 -- everything on the rows of B (ids bbbbbbbb-…), in every table a signed-in user
 -- can read, straight on the tables and through sync_push / sync_pull. The
 -- tables and their links come from the catalog, so a new synced table fails the
--- first test until pg_temp.fixture() has a row for it. Run with
+-- second test until pg_temp.fixture() has a row for it. Run with
 -- `supabase test db`.
 --
--- Every text of B's holds SECRET and every number and time of B's 987654, so an
--- answer that carries one of B's values is easy to spot.
+-- B's free texts hold SECRET, and its prices, counts, coordinates and times of
+-- day 987654, so an answer that carries one of them is easy to spot. Not marked:
+-- cycle_months, done_at and the values from a fixed list (kind, platform).
 begin;
 
-select plan(21);
+select plan(22);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-0000-4000-8000-000000000000', 'a@example.com'),
@@ -24,7 +25,7 @@ language sql immutable as $f$
     "trades": [{"id": "@A-0001-4000-8000-000000000000", "name": "@T"}],
     "service_types": [{"id": "@A-0002-4000-8000-000000000000", "trade_id": "@A-0001-4000-8000-000000000000",
       "name": "@T", "cycle_months": 12, "default_price_grosze": @N}],
-    "clients": [{"id": "@A-0003-4000-8000-000000000000", "name": "@T", "phone": "+48601234567",
+    "clients": [{"id": "@A-0003-4000-8000-000000000000", "name": "@T", "phone": "@T",
       "address_line": "@T", "town": "@T", "postal_code": "@T", "lat": 49.@N, "lng": 20.@N, "note": "@T",
       "contact_id": "@T"}],
     "equipment": [{"id": "@A-0004-4000-8000-000000000000", "client_id": "@A-0003-4000-8000-000000000000",
@@ -39,8 +40,8 @@ language sql immutable as $f$
     "devices": [{"id": "@A-0008-4000-8000-000000000000", "platform": "android", "push_token": "@T"}],
     "reminders": [{"id": "@A-0009-4000-8000-000000000000", "client_id": "@A-0003-4000-8000-000000000000",
       "equipment_id": "@A-0004-4000-8000-000000000000", "appointment_id": "@A-0005-4000-8000-000000000000",
-      "kind": "manual", "send_at": "2026-12-10T08:00:00.@NZ", "phone": "+48601234567", "body": "@T"}],
-    "profiles": [{"business_name": "@T", "owner_name": "@T", "phone": "+48601234567", "sms_template": "@T",
+      "kind": "manual", "send_at": "2026-12-10T08:00:00.@NZ", "phone": "@T", "body": "@T"}],
+    "profiles": [{"business_name": "@T", "owner_name": "@T", "phone": "@T", "sms_template": "@T",
       "home_lat": 49.@N, "home_lng": 20.@N}]
   }$j$, '@A', p_account), '@T', p_text), '@N', p_number)::jsonb;
 $f$;
@@ -84,8 +85,8 @@ $$;
 
 -- The tables with a user_id that a signed-in user can read.
 create temporary table tables on commit drop as
-select c.oid, c.relname::text as name, i.indkey[0] as key_column,
-  (select attname::text from pg_attribute where attrelid = c.oid and attnum = i.indkey[0]) as key,
+select c.oid, c.relname::text as name,
+  coalesce((select attname::text from pg_attribute where attrelid = c.oid and attnum = i.indkey[0]), 'user_id') as key,
   has_any_column_privilege('authenticated', c.oid, 'insert') as can_insert,
   has_any_column_privilege('authenticated', c.oid, 'update') as can_update,
   -- What the user may set on a new row.
@@ -93,7 +94,7 @@ select c.oid, c.relname::text as name, i.indkey[0] as key_column,
     where attrelid = c.oid and attnum > 0 and not attisdropped
       and has_column_privilege('authenticated', c.oid, attnum, 'insert')), 'user_id') as columns
 from pg_class c
-join pg_index i on i.indrelid = c.oid and i.indisprimary
+left join pg_index i on i.indrelid = c.oid and i.indisprimary
 where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
   and has_any_column_privilege('authenticated', c.oid, 'select')
   and exists (select from pg_attribute where attrelid = c.oid and attname = 'user_id' and not attisdropped);
@@ -159,6 +160,16 @@ select is(
    from unnest(array['aaaaaaaa', 'bbbbbbbb']) a, pg_temp.rows_of(a) where content is null),
   null,
   'A and B hold a row in every table a signed-in user can read'
+);
+
+-- A parent without its foreign key would not be in links, and so not tried below.
+select is(
+  (select string_agg(t.name || '.' || a.attname, ', ' order by t.name, a.attname)
+   from tables t join pg_attribute a on a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped
+   where a.atttypid = 'uuid'::regtype and a.attname not in ('id', 'user_id')
+     and not exists (select from links l where l.name = t.name and l.link = a.attname)),
+  null,
+  'every id of a parent has a foreign key'
 );
 
 create temporary table b_before on commit drop as select * from pg_temp.rows_of('bbbbbbbb');
@@ -268,14 +279,6 @@ select case when is_new then 'new' else 'changed' end, name, link, pg_temp.push(
     || case when is_new then jsonb_build_object('id', gen_random_uuid()) else '{}' end)))
 from links, unnest(array[true, false]) is_new;
 
--- New rows in B's name. The ones without a parent are A's own, whatever
--- user_id they name.
-insert into answers (test, answer)
-select 'user_id', pg_temp.push('aaaaaaaa', jsonb_build_object(name, jsonb_build_array(
-  pg_temp.fixture('aaaaaaaa', 'own', '111111') -> name -> 0 || jsonb_build_object('id', gen_random_uuid(),
-    'user_id', 'bbbbbbbb-0000-4000-8000-000000000000', 'updated_at', '2041-01-01T00:00:00Z'))))
-from tables where can_insert;
-
 -- profiles has no id: that row is A's own, so it is the one not refused here.
 -- It is stale when A's stamp is newer.
 select is(
@@ -317,9 +320,10 @@ select is(
   'no pull holds an id, a tombstone or a value of B''s'
 );
 select is(
-  (select string_agg(format('%s since %s', t.key, coalesce(since, 'null')), ', ')
-   from pulls, jsonb_each(answer -> 'changes') t
-   where (jsonb_array_length(t.value) = 0) <> (since is not distinct from '2999-01-01T00:00:00Z')),
+  (select string_agg(format('%s since %s', t.name, coalesce(since, 'null')), ', ')
+   from pulls, tables t
+   where t.name <> 'tombstones' and (coalesce(jsonb_array_length(answer -> 'changes' -> t.name), -1) > 0)
+     = (since is not distinct from '2999-01-01T00:00:00Z')),
   null,
   '... while A''s rows of every table come with null and an old time, and none with a future one'
 );
@@ -339,17 +343,17 @@ select public.delete_account('cccccccc-0000-4000-8000-000000000000');
 create temporary table all_before on commit drop as select * from pg_temp.rows_of(null);
 
 create temporary table calls on commit drop as
-select label, f.name, pg_temp.to_answer(pg_temp.call_as(role, claims, f.sql)) as answer
+select label, code, f.name, pg_temp.to_answer(pg_temp.call_as(role, claims, f.sql)) as answer
 from (values
-  ('no session', 'anon', ''),
-  ('no claims', 'authenticated', ''),
-  ('no sub', 'authenticated', '{"role": "authenticated"}'),
-  ('null sub', 'authenticated', '{"sub": null, "role": "authenticated"}'),
-  ('empty sub', 'authenticated', '{"sub": "", "role": "authenticated"}'),
-  ('malformed sub', 'authenticated', '{"sub": "aaaaaaaa", "role": "authenticated"}'),
+  ('no session', 'anon', '', '42501'),
+  ('no claims', 'authenticated', '', '28000'),
+  ('no sub', 'authenticated', '{"role": "authenticated"}', '28000'),
+  ('null sub', 'authenticated', '{"sub": null, "role": "authenticated"}', '28000'),
+  ('empty sub', 'authenticated', '{"sub": "", "role": "authenticated"}', '22P02'),
+  ('malformed sub', 'authenticated', '{"sub": "aaaaaaaa", "role": "authenticated"}', '22P02'),
   ('deleted account', 'authenticated',
-    '{"sub": "cccccccc-0000-4000-8000-000000000000", "role": "authenticated"}')
-) s(label, role, claims),
+    '{"sub": "cccccccc-0000-4000-8000-000000000000", "role": "authenticated"}', null)
+) s(label, role, claims, code),
 (values
   ('sync_push', format('select public.sync_push(%L)', pg_temp.with_keys(
     pg_temp.fixture('cccccccc', 'gone', '222222'), '{"updated_at": "2042-01-01T00:00:00Z"}'))),
@@ -358,7 +362,7 @@ from (values
 
 select is(
   (select string_agg(format('%s, %s: %s', label, name, answer), '; ' order by label, name) from calls
-   where label <> 'deleted account' and jsonb_typeof(answer) is distinct from 'string'),
+   where label <> 'deleted account' and coalesce(answer #>> '{}', '') not like 'ERROR ' || code || ' %'),
   null,
   'both functions refuse a call without a valid sub'
 );

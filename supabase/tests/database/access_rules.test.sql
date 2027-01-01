@@ -32,9 +32,8 @@ select is(
   'every table has row-level security enabled and forced'
 );
 
--- Tables with a user_id that a signed-in user can read or write, and what is
--- wrong with their policies. A table they can only read may have a policy for
--- select, which takes no with check.
+-- Tables with a user_id that a signed-in user can read or write. One they can
+-- only read may have a policy for select, which takes no with check.
 select is(
   (select string_agg(t.relname, ', ' order by t.relname)
    from (

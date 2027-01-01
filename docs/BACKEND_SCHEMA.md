@@ -702,8 +702,8 @@ on purpose. CI's backend job and `melos run db:test` run it (`supabase db
 query --local -f tool/check_rls.sql`).
 
 Two pgTAP files in `supabase/tests/database/` test the same rules in more
-detail. Both read the tables and functions from the database catalog, so a new
-one is covered without a change to the test, and a failure names it:
+detail. They read the tables, grants and functions from the database catalog, so
+a new one fails, by name, until it is listed or has a fixture row:
 
 - `access_rules.test.sql`: every table has RLS enabled and forced; a table with
   a `user_id` that `authenticated` can read or write has the one policy above
