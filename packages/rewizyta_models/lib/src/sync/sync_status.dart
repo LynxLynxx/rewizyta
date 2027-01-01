@@ -14,6 +14,9 @@ import 'package:rewizyta_shared/rewizyta_shared.dart';
 /// phone, so whose data the local database holds; null on a new phone,
 /// during an unfinished restore and after a wipe.
 ///
+/// [hasRefusedChanges] is true while the server has refused a pending change in
+/// two answers in a row. Read from the outbox, so a restart keeps it.
+///
 /// [needsOnboarding] is true while the account in [restoredUserId] has never
 /// had a catalogue.
 final class const SyncStatus({
@@ -23,6 +26,7 @@ final class const SyncStatus({
   final SyncFailure? lastError,
   final String? restoredUserId,
   final bool needsOnboarding = false,
+  final bool hasRefusedChanges = false,
 }) with Equatable {
   SyncStatus copyWith({
     int? pendingCount,
@@ -31,6 +35,7 @@ final class const SyncStatus({
     Optional<SyncFailure>? lastError,
     Optional<String>? restoredUserId,
     bool? needsOnboarding,
+    bool? hasRefusedChanges,
   }) {
     return SyncStatus(
       pendingCount: pendingCount ?? this.pendingCount,
@@ -39,6 +44,7 @@ final class const SyncStatus({
       lastError: lastError.dataOr(this.lastError),
       restoredUserId: restoredUserId.dataOr(this.restoredUserId),
       needsOnboarding: needsOnboarding ?? this.needsOnboarding,
+      hasRefusedChanges: hasRefusedChanges ?? this.hasRefusedChanges,
     );
   }
 
@@ -50,5 +56,6 @@ final class const SyncStatus({
     lastError,
     restoredUserId,
     needsOnboarding,
+    hasRefusedChanges,
   ];
 }

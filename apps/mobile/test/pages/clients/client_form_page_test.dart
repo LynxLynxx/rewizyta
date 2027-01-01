@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/clients/client_form_page.dart';
+import 'package:rewizyta/pages/clients/widgets/client_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/expect_field_wiring.dart';
@@ -68,7 +70,11 @@ void main() {
       await tester.pumpWidget(
         App(
           router: router,
-          connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+          connection: connectionCubit(
+            AppConnectionState(
+              banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none,
+            ),
+          ),
         ),
       );
       final popped = router.push<String>('/form');
@@ -116,6 +122,39 @@ void main() {
     expect(await popped, isNull);
     expect(find.text(tester.element(find.text('under')).l10n.clientAdded), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S450: the note, the address and the name take their limits', (tester) async {
+    when(() => cubit.state).thenReturn(const ClientFormState());
+    await tester.pumpApp(subject());
+
+    for (final (field, limit) in [
+      (ClientFormNameField, TextLimits.name),
+      (ClientFormAddressField, TextLimits.address),
+      (ClientFormNoteField, TextLimits.note),
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byType(field),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final limited = find.descendant(of: find.byType(field), matching: find.byType(LimitedField));
+      expect(tester.widget<LimitedField>(limited).limit, limit);
+    }
+  });
+
+  testWidgets('S452: a longer stored note opens whole and loses only what is deleted', (
+    tester,
+  ) async {
+    final note = 'a' * (TextLimits.note + 100);
+    when(() => cubit.state).thenReturn(ClientFormState(isEditing: true, note: note));
+
+    await tester.pumpApp(subject());
+    final field = find.widgetWithText(TextFormField, note);
+    await tester.scrollUntilVisible(field, 200, scrollable: find.byType(Scrollable).first);
+    await tester.enterText(field, note.substring(1));
+
+    verify(() => cubit.update(note: note.substring(1))).called(1);
   });
 
   testWidgets('an edit shows the loaded fields and saves through the cubit', (tester) async {
@@ -175,6 +214,23 @@ void main() {
       '14.10.2025': (value) => cubit.updateEquipment(7, lastVisit: value),
       'Pies': (value) => cubit.update(note: value),
     });
+  });
+
+  testWidgets('S450: the equipment label takes the limit of a name', (tester) async {
+    useTallScreen(tester);
+    when(() => cubit.state).thenReturn(
+      const ClientFormState(
+        equipment: [ClientFormEquipmentRow(rowKey: 7, serviceTypeId: 's1')],
+      ),
+    );
+
+    await tester.pumpApp(subject());
+
+    final label = tester.element(find.byType(ClientFormView)).l10n.clientFormEquipmentLabel;
+    final limited = find.byWidgetPredicate(
+      (widget) => widget is LimitedField && widget.label == label,
+    );
+    expect(tester.widget<LimitedField>(limited).limit, TextLimits.name);
   });
 
   testWidgets('a name and a phone enable the save', (tester) async {

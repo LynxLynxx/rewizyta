@@ -127,9 +127,11 @@ class SettingsCubit(final ProfileService _profileService)
   void addPlaceholder(String placeholder) {
     final template = state.template;
     final separator = template.isEmpty || template.endsWith(' ') ? '' : ' ';
+    final grown = '$template$separator{$placeholder}';
+    if (grown.runes.length > Profile.maxTemplateLength) return;
     emit(
       state.copyWith(
-        template: '$template$separator{$placeholder}',
+        template: grown,
         error: const Optional.empty(),
         fieldsVersion: state.fieldsVersion + 1,
       ),

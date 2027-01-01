@@ -5,9 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/pages/catalog/service_type_sheet.dart';
+import 'package:rewizyta/pages/catalog/widgets/service_type_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/expect_field_wiring.dart';
@@ -83,6 +85,18 @@ void main() {
       '24': (value) => cubit.update(cycle: value),
       '250': (value) => cubit.update(price: value),
     });
+  });
+
+  testWidgets('S450: the name takes its limit', (tester) async {
+    when(() => cubit.state).thenReturn(newType);
+
+    await tester.pumpApp(subject());
+
+    final limited = find.descendant(
+      of: find.byType(ServiceTypeNameField),
+      matching: find.byType(LimitedField),
+    );
+    expect(tester.widget<LimitedField>(limited).limit, TextLimits.name);
   });
 
   testWidgets('a name enables Zapisz', (tester) async {
@@ -168,7 +182,9 @@ void main() {
             ),
           ),
         ),
-        connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+        connection: connectionCubit(
+          AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none),
+        ),
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();

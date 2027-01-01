@@ -137,8 +137,11 @@ void main() {
   });
 
   testWidgets('S366: offline submit is off and says why; online it works again', (tester) async {
-    final connection = connectionCubit(const AppConnectionState(isOffline: true));
-    final states = emitStates(connection, const AppConnectionState(isOffline: true));
+    final connection = connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline));
+    final states = emitStates(
+      connection,
+      const AppConnectionState(banner: ConnectionBanner.offline),
+    );
 
     await open(tester, connection: connection);
 

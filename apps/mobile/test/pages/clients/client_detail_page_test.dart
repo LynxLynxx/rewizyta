@@ -659,7 +659,11 @@ void main() {
 
           await tester.pumpApp(
             subject(),
-            connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+            connection: connectionCubit(
+              AppConnectionState(
+                banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none,
+              ),
+            ),
           );
           await tester.tap(find.text('02.10.2026'));
           await tester.pumpAndSettle();

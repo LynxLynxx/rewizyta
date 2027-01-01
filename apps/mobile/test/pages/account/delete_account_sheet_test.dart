@@ -141,8 +141,11 @@ void main() {
   testWidgets('S327: offline submit and export are off and say why; online they work again', (
     tester,
   ) async {
-    final connection = connectionCubit(const AppConnectionState(isOffline: true));
-    final states = emitStates(connection, const AppConnectionState(isOffline: true));
+    final connection = connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline));
+    final states = emitStates(
+      connection,
+      const AppConnectionState(banner: ConnectionBanner.offline),
+    );
 
     await open(tester, connection: connection);
 

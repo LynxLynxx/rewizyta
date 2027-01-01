@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:rewizyta_models/src/common/text_limits.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 
 /// How the day planner orders the stops (docs/TRD.md, "Day planning").
@@ -40,7 +41,7 @@ final class const Profile({
   final DateTime? deletedAt,
   final bool remindersEnabled = true,
 }) with Equatable {
-  static const maxTemplateLength = 1000;
+  static const maxTemplateLength = TextLimits.smsTemplate;
   static const maxOffsetDays = 365;
   static const maxSlotsPerDay = 24;
   static const maxSlotMinutes = 480;

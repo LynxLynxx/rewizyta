@@ -130,7 +130,7 @@ void main() {
 
     await tester.pumpApp(
       subject(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
     signals.add(CatalogSignal.defaultsRestored);
     await tester.pumpAndSettle();

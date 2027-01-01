@@ -117,7 +117,7 @@ class ClientFormCubit(
         emitError(const LocalizedContactsPermissionDeniedException());
         return;
       }
-      final contact = await _contactsService.pickContact();
+      final contact = (await _contactsService.pickContact())?.withinLimits();
       if (isClosed || contact == null) return;
       emit(
         state.copyWith(

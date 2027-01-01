@@ -14,6 +14,7 @@ class const OnboardingPhoneField({super.key}) extends StatelessWidget {
     );
     return OnboardingProfileField(
       label: context.l10n.settingsPhone,
+      limit: TextLimits.phone,
       hint: context.l10n.clientFormPhoneHint,
       valueOf: (state) => state.phone,
       onChanged: (cubit, value) => cubit.update(phone: value),

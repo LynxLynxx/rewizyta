@@ -40,7 +40,7 @@ final class AccountServiceImpl(
   Future<Uint8List> fetchExport({String? clientId, bool ignoreUnsent = false}) async {
     await _sync.sync();
     // The outbox itself: SyncStatus.pendingCount follows a stream and can lag.
-    final (:count, lastId: _) = await _outbox.watchOutbox().first;
+    final (:count, lastId: _, hasRefused: _) = await _outbox.watchOutbox().first;
     if (count > 0 && !ignoreUnsent) throw UnsentChangesException(count);
     return await _api.export(clientId: clientId);
   }

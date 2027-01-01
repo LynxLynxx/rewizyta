@@ -416,7 +416,9 @@ visit items, devices, reminders; then by outbox id), sends each batch to the
 entry sent, so rows the server keeps rejecting never hold up the rest. A
 returned call acknowledges every row sent: in one transaction the phone
 deletes the acknowledged outbox entries by their local `id`, keeps each
-`rejected` row with `attempts` and `last_error` (`"<sqlstate>: <message>"`),
+`rejected` row with `last_error` (`"<sqlstate>: <message>"`) and in `attempts`
+the number of answers in a row that rejected it (zero for 23503: such a row
+only waits for its parent),
 and stores the `stale` rows. A write during the push replaces the row's
 pending entry with a new one (`upsertSynced`); deleting by `(entity,
 entity_id)` would drop that newer change unsent. A stale row is the server's
@@ -425,7 +427,8 @@ reminder already sent); the phone stores it as it comes, even when its
 `updated_at` is older than the phone's copy, unless the phone wrote the row
 again during the push, whose pending entry the next push sends. A failed
 call (`SyncFailedException`: offline, unauthorized, server) acknowledges
-nothing and counts an attempt on every row sent; the pull still runs, so a
+nothing and writes nothing on the rows, so it neither counts nor clears a
+refusal; the pull still runs, so a
 batch the server fails as a whole never keeps the phone from receiving. A
 row the server has purged comes back under `purged`: the phone deletes its
 copy and the outbox entry. The wire contract is in `BACKEND_SCHEMA.md`, "Sync
@@ -559,7 +562,8 @@ going, the connection (`isOnline`, true until the phone reports otherwise and
 always true without a backend), the last error, the restored account and
 `needsOnboarding`. The
 restore gate reads it, and the app-wide `ConnectionCubit` maps it for the
-offline banner and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
+offline banner, the notice of a refused change (`hasRefusedChanges`, read from
+the outbox: an entry with `attempts` of 2 or more) and the offline confirmations (`APP_FLOW.md`, "Cross-cutting
 behaviour").
 Before a deletion of the account is sent (`SyncService.sendDeletion`),
 `sync_state.deletion_sent_for` takes its user id, because the answer can be

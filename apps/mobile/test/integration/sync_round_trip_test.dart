@@ -1016,7 +1016,8 @@ void main() {
       expect(b.sync.status.lastError, SyncFailure.offline);
       final pending = await b.outbox();
       log('B outbox while offline: $pending');
-      expect(pending.single['last_error'], 'offline');
+      // A push with no answer records nothing on the row.
+      expect(pending.single['last_error'], isNull);
       b.http.offline = false;
       expect(await b.settle(), isEmpty);
       expect(b.sync.status.lastError, isNull);

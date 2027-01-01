@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
-import 'package:rewizyta_widgets/src/forms/labeled_field.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_widgets/src/forms/limited_field.dart';
 import 'package:rewizyta_widgets/src/theme/app_colors.dart';
 import 'package:rewizyta_widgets/src/theme/app_theme.dart';
 
@@ -16,10 +17,13 @@ class const PriceField({
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: label,
-      child: TextFormField(
-        initialValue: initialValue,
+      limit: TextLimits.shortValue,
+      initialValue: initialValue,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: onChanged,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textInputAction: textInputAction,

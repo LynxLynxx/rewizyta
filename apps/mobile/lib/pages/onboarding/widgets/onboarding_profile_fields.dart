@@ -3,6 +3,7 @@ import 'package:rewizyta/pages/onboarding/widgets/onboarding_phone_field.dart';
 import 'package:rewizyta/pages/onboarding/widgets/onboarding_profile_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// Between the heading and the trades: who the reminders come from. Without a
@@ -33,6 +34,7 @@ class const _ProfileFields() extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         OnboardingProfileField(
           label: l10n.settingsBusinessName,
+          limit: TextLimits.name,
           hint: l10n.settingsBusinessNameHint,
           valueOf: (state) => state.businessName,
           onChanged: (cubit, value) => cubit.update(businessName: value),
@@ -40,6 +42,7 @@ class const _ProfileFields() extends StatelessWidget {
         ),
         OnboardingProfileField(
           label: l10n.settingsOwnerName,
+          limit: TextLimits.name,
           valueOf: (state) => state.ownerName,
           onChanged: (cubit, value) => cubit.update(ownerName: value),
           textCapitalization: TextCapitalization.words,

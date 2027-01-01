@@ -15,12 +15,15 @@ class const SignInEmailField({super.key, required final bool isLast}) extends St
       (cubit) => cubit.state.emailError,
     );
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.signInEmail,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<SignInCubit>().state.email,
+      limit: TextLimits.email,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<SignInCubit>().state.email,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<SignInCubit>().update(email: value),
         keyboardType: TextInputType.emailAddress,
         autocorrect: false,
@@ -40,12 +43,15 @@ class const SignInCodeField({super.key, required final bool isLast}) extends Sta
       (cubit) => cubit.state.codeError,
     );
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.signInCode,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<SignInCubit>().state.code,
+      limit: TextLimits.shortValue,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<SignInCubit>().state.code,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<SignInCubit>().update(code: value),
         keyboardType: TextInputType.number,
         textInputAction: isLast ? TextInputAction.done : TextInputAction.next,

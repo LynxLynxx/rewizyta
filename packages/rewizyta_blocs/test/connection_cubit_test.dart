@@ -31,7 +31,10 @@ void main() {
     final cubit = build();
     addTearDown(cubit.close);
 
-    expect(cubit.state, const AppConnectionState(isOffline: true, pendingCount: 2));
+    expect(
+      cubit.state,
+      const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2),
+    );
   });
 
   blocTest<ConnectionCubit, AppConnectionState>(
@@ -47,9 +50,28 @@ void main() {
         ..add(const SyncStatus());
     },
     expect: () => const [
-      AppConnectionState(isOffline: true),
-      AppConnectionState(isOffline: true, pendingCount: 1),
+      AppConnectionState(banner: ConnectionBanner.offline),
+      AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 1),
       AppConnectionState(pendingCount: 1),
+      AppConnectionState(),
+    ],
+  );
+
+  blocTest<ConnectionCubit, AppConnectionState>(
+    'S453: a refused change shows only with a connection',
+    build: build,
+    act: (cubit) {
+      cubit.init();
+      statuses
+        ..add(const SyncStatus(hasRefusedChanges: true))
+        ..add(const SyncStatus(isOnline: false, hasRefusedChanges: true))
+        ..add(const SyncStatus(hasRefusedChanges: true))
+        ..add(const SyncStatus());
+    },
+    expect: () => const [
+      AppConnectionState(banner: ConnectionBanner.refused),
+      AppConnectionState(banner: ConnectionBanner.offline),
+      AppConnectionState(banner: ConnectionBanner.refused),
       AppConnectionState(),
     ],
   );

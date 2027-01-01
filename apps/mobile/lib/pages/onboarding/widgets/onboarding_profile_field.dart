@@ -5,6 +5,7 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 /// One labelled field of the first-run screen, writing into [OnboardingCubit].
 class const OnboardingProfileField({
   required final String label,
+  required final int limit,
   required final String Function(OnboardingState state) valueOf,
   required final void Function(OnboardingCubit cubit, String value) onChanged,
   final String? hint,
@@ -20,12 +21,15 @@ class const OnboardingProfileField({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: label,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: valueOf(context.read<OnboardingCubit>().state),
+      limit: limit,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: valueOf(context.read<OnboardingCubit>().state),
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => onChanged(context.read<OnboardingCubit>(), value),
         readOnly: readOnly,
         autocorrect: !isVerbatim,

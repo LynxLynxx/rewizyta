@@ -297,9 +297,12 @@ final class SyncServiceImpl(
 
   /// Every write adds an outbox entry with a new id, even one replacing a
   /// pending entry, so a rising id is a local write. The bookkeeping of a
-  /// failed push changes no id and never triggers a run.
-  void _onOutbox(({int count, int? lastId}) outbox) {
-    _status.status = _status.status.copyWith(pendingCount: outbox.count);
+  /// rejected row changes no id and never triggers a run.
+  void _onOutbox(({int count, int? lastId, bool hasRefused}) outbox) {
+    _status.status = _status.status.copyWith(
+      pendingCount: outbox.count,
+      hasRefusedChanges: outbox.hasRefused,
+    );
     final id = outbox.lastId ?? 0;
     final newest = _newestId;
     _newestId = math.max(id, newest ?? 0);
@@ -396,17 +399,11 @@ final class SyncServiceImpl(
       for (final entry in batch) {
         (changes[entry.entity] ??= []).add(entry.payload);
       }
-      final SyncPushResponse response;
-      try {
-        // Narrows the window for a session switch; the HTTP client still
-        // awaits the token at send time, so the real gate is the server,
-        // which writes every row under the caller's `auth.uid()`.
-        _ensureSignedIn(userId);
-        response = await _api.push(changes);
-      } on SyncFailedException catch (error) {
-        await _repository.recordFailures({for (final entry in batch) entry.id: error.failure.name});
-        rethrow;
-      }
+      // Narrows the window for a session switch; the HTTP client still awaits
+      // the token at send time, so the real gate is the server, which writes
+      // every row under the caller's `auth.uid()`.
+      _ensureSignedIn(userId);
+      final response = await _api.push(changes);
       _ensureSignedIn(userId);
       final rejected = {
         for (final MapEntry(key: table, value: rows) in response.rejected.entries)

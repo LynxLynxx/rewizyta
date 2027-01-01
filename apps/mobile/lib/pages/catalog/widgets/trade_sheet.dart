@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 /// "Nowa branża": pops with the trimmed name. Its one rule (a name) lives here
@@ -28,10 +29,13 @@ class _TradeSheetState() extends State<TradeSheet> {
         children: [
           Text(l10n.catalogNewTrade, style: context.textTheme.headlineSmall),
           const SizedBox(height: AppSpacing.md),
-          LabeledField(
+          LimitedField(
             label: l10n.catalogName,
-            child: TextField(
-              controller: _name,
+            limit: TextLimits.name,
+            controller: _name,
+            builder: (controller, formatters) => TextField(
+              controller: controller,
+              inputFormatters: formatters,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(hintText: l10n.catalogNewTradeHint),

@@ -28,6 +28,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
             Expanded(
               child: SettingsTextField(
                 label: l10n.settingsWorkStart,
+                limit: TextLimits.shortValue,
                 hint: l10n.settingsTimeHint,
                 valueOf: (state) => state.workStart,
                 onChanged: (cubit, value) => cubit.update(workStart: value),
@@ -38,6 +39,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
             Expanded(
               child: SettingsTextField(
                 label: l10n.settingsWorkEnd,
+                limit: TextLimits.shortValue,
                 hint: l10n.settingsTimeHint,
                 valueOf: (state) => state.workEnd,
                 onChanged: (cubit, value) => cubit.update(workEnd: value),
@@ -50,6 +52,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
         const _HoursError(),
         SettingsTextField(
           label: l10n.settingsSlotsPerDay,
+          limit: TextLimits.shortValue,
           valueOf: (state) => state.slotsPerDay,
           onChanged: (cubit, value) => cubit.update(slotsPerDay: value),
           error: ProfileValidationError.slotsPerDayInvalid,
@@ -58,6 +61,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
         ),
         SettingsTextField(
           label: l10n.settingsSlotMinutes,
+          limit: TextLimits.shortValue,
           valueOf: (state) => state.slotMinutes,
           onChanged: (cubit, value) => cubit.update(slotMinutes: value),
           error: ProfileValidationError.slotMinutesInvalid,
@@ -66,6 +70,7 @@ class const SettingsPlannerSection({super.key}) extends StatelessWidget {
         ),
         SettingsTextField(
           label: l10n.settingsTravelSpeed,
+          limit: TextLimits.shortValue,
           valueOf: (state) => state.travelSpeed,
           onChanged: (cubit, value) => cubit.update(travelSpeed: value),
           error: ProfileValidationError.travelSpeedInvalid,

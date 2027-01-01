@@ -23,12 +23,15 @@ class const ServiceTypeNameField({super.key}) extends StatelessWidget {
     final template = context.select<ServiceTypeFormCubit, ServiceTypeTemplate?>(
       (cubit) => cubit.state.template,
     );
-    return LabeledField(
+    return LimitedField(
       label: l10n.catalogName,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ServiceTypeFormCubit>().state.name,
+      limit: TextLimits.name,
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ServiceTypeFormCubit>().state.name,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ServiceTypeFormCubit>().update(name: value),
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
@@ -47,12 +50,15 @@ class const ServiceTypeCycleField({super.key}) extends StatelessWidget {
     final isInvalid = context.select<ServiceTypeFormCubit, bool>(
       (cubit) => cubit.state.isCycleInvalid,
     );
-    return LabeledField(
+    return LimitedField(
       label: l10n.catalogCycleLabel,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ServiceTypeFormCubit>().state.cycle,
+      limit: TextLimits.shortValue,
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ServiceTypeFormCubit>().state.cycle,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ServiceTypeFormCubit>().update(cycle: value),
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/clients/widgets/client_form_next_due_box.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -81,20 +82,26 @@ class const _Card({
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            LabeledField(
+            LimitedField(
               label: l10n.clientFormEquipmentLabel,
-              child: TextFormField(
-                initialValue: row.label,
+              limit: TextLimits.name,
+              initialValue: row.label,
+              builder: (controller, formatters) => TextFormField(
+                controller: controller,
+                inputFormatters: formatters,
                 onChanged: onLabel,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(hintText: l10n.clientFormEquipmentLabelHint),
               ),
             ),
-            LabeledField(
+            LimitedField(
               label: l10n.clientFormLastVisit,
-              child: TextFormField(
-                initialValue: row.lastVisit,
+              limit: TextLimits.shortValue,
+              initialValue: row.lastVisit,
+              builder: (controller, formatters) => TextFormField(
+                controller: controller,
+                inputFormatters: formatters,
                 readOnly: row.isLastVisitLocked,
                 onChanged: onLastVisit,
                 keyboardType: TextInputType.datetime,

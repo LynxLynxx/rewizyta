@@ -80,7 +80,7 @@ final class HookedSyncRepository(final SyncRepository _inner) implements SyncRep
   Future<void> recordFailures(Map<int, String> errors) => _inner.recordFailures(errors);
 
   @override
-  Stream<({int count, int? lastId})> watchOutbox() => _inner.watchOutbox();
+  Stream<({int count, int? lastId, bool hasRefused})> watchOutbox() => _inner.watchOutbox();
 
   @override
   Future<AppliedRows> applyPulled(SyncChanges changes) => _inner.applyPulled(changes);
@@ -899,5 +899,39 @@ void main() {
 
     expect(await ids('devices'), [rowA]);
     expect(pushedDevices(), [rowA, rowB, rowA]);
+  });
+
+  test('S453, S454: two refusals in a row show, a push with no answer aside, until the row '
+      'is written again', () async {
+    final clients = ClientsRepositoryImpl(db);
+    Client client(String name) => Client(id: typeId, name: name, createdAt: t0, updatedAt: t0);
+    session.session = userA;
+    await sync.init();
+    await sync.sync();
+
+    Future<bool> run(String code) async {
+      api.pushResponse = SyncPushResponse(
+        rejected: {
+          'clients': [RejectedRow(id: typeId, code: code, message: 'no')],
+        },
+      );
+      await sync.sync();
+      await pumpEventQueue();
+      return status.status.hasRefusedChanges;
+    }
+
+    await clients.upsert(client('Jan'));
+    expect(await run('23514'), isFalse);
+    api.onPush = () async => throw const SyncFailedException(SyncFailure.offline);
+    expect(await run('23514'), isFalse);
+    api.onPush = null;
+    expect(await run('23514'), isTrue);
+
+    await clients.upsert(client('Jan Nowak'));
+    await pumpEventQueue();
+    expect(status.status.hasRefusedChanges, isFalse);
+
+    expect(await run('23503'), isFalse);
+    expect(await run('23503'), isFalse);
   });
 }

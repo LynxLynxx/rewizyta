@@ -6,10 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/pages/visits/visit_sheet.dart';
+import 'package:rewizyta/pages/visits/widgets/visit_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/expect_field_wiring.dart';
@@ -96,6 +99,18 @@ void main() {
     });
   });
 
+  testWidgets('S450: the note takes its limit', (tester) async {
+    when(() => cubit.state).thenReturn(loaded);
+
+    await tester.pumpApp(subject());
+
+    final limited = find.descendant(
+      of: find.byType(VisitNoteField),
+      matching: find.byType(LimitedField),
+    );
+    expect(tester.widget<LimitedField>(limited).limit, TextLimits.note);
+  });
+
   testWidgets('the spinner, the chips and Zapisz follow the next state', (tester) async {
     final states = emitStates(cubit, const VisitFormState());
     await tester.pumpApp(subject());
@@ -159,7 +174,9 @@ void main() {
             ),
           ),
         ),
-        connection: connectionCubit(AppConnectionState(isOffline: isOffline)),
+        connection: connectionCubit(
+          AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none),
+        ),
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();

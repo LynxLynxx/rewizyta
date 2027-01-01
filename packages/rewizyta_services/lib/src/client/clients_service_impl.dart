@@ -159,7 +159,7 @@ final class ClientsServiceImpl(
     final count = await _transaction.run(() async {
       final taken = {for (final client in await _repository.watchAll().first) ?client.phone};
       var added = 0;
-      for (final contact in contacts) {
+      for (final contact in contacts.map((contact) => contact.withinLimits())) {
         final phone = normalizePhone(contact.phone);
         if (phone != null && !taken.add(phone)) continue;
         await saveClient(

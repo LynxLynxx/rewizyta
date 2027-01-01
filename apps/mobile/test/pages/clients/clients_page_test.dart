@@ -150,7 +150,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jan Kowalski'));
     await tester.pumpAndSettle();
-    when(() => connection.state).thenReturn(const AppConnectionState(isOffline: true));
+    when(() => connection.state)
+        .thenReturn(const AppConnectionState(banner: ConnectionBanner.offline));
     await tester.tap(find.text('delete'));
     await tester.pumpAndSettle();
 

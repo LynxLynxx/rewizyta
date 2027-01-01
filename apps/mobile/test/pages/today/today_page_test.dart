@@ -376,7 +376,7 @@ void main() {
 
       await tester.pumpApp(
         subject(),
-        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+        connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
       );
       signals.add(const NoShowMarked('a1'));
       await tester.pumpAndSettle();
@@ -688,7 +688,7 @@ void main() {
 
       await tester.pumpApp(
         subject(),
-        connection: connectionCubit(const AppConnectionState(isOffline: true)),
+        connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
       );
       signals.add(const RouteOptimised());
       await tester.pumpAndSettle();
