@@ -1782,8 +1782,10 @@ that the portal shows a card on the technician's instruction.
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").
   On Android 12+ some vendors still run a device-to-device transfer, so
   `res/xml/data_extraction_rules.xml` also excludes every domain from cloud
-  backup and device transfer: the database and the keystore plugin's
-  preferences must not arrive on a phone that lacks the Keystore key.
+  backup, device transfer and the transfer to an iPhone (Android 16 QPR2 and
+  later; a kind of transfer with no section takes everything): the database and
+  the keystore plugin's preferences must not arrive on a phone that lacks the
+  Keystore key.
   The auth session (access and refresh tokens, PKCE verifier) lives in the
   platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
   supabase_flutter's plain SharedPreferences; on iOS its keychain items are
