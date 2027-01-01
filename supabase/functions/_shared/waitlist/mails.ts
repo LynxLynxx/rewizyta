@@ -46,7 +46,7 @@ export function confirmationMail(promoCode: string, links: MailLinks): RenderedM
   const subject = 'Potwierdź zapis na listę Rewizyty';
   const intro = 'dziękujemy za zapis na listę oczekujących Rewizyty – aplikacji dla kominiarzy ' +
     'i serwisantów, która pilnuje terminów przeglądów i sama przypomina klientom SMS-em.';
-  const code = `Zachowaj go. ${codeReward}`;
+  const code = `Zachowaj go. Zadziała, gdy potwierdzisz adres. ${codeReward}`;
   const ignore = 'Jeśli ten zapis to pomyłka, zignoruj tę wiadomość. Bez potwierdzenia nie napiszemy więcej.';
 
   return {
