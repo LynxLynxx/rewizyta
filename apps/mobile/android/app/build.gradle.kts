@@ -70,6 +70,8 @@ kotlin {
 }
 
 dependencies {
+    // Raise it when raising posthog_flutter, to the version tried with that release.
+    implementation("com.posthog:posthog-android") { version { strictly("4.7.1") } }
     testImplementation("junit:junit:4.13.2")
 }
 

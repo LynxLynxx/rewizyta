@@ -101,8 +101,6 @@ jobs:
             echo "::error::The bundle is not signed with the given key"; exit 1
           fi
 
-      # Limit: posthog_flutter accepts a range of versions of the PostHog Android SDK, so a
-      # new library can appear without a change in the repo. The next run here finds it.
       - name: Check the licences of the native libraries
         working-directory: apps/mobile/android
         run: |

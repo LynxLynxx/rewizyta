@@ -1362,11 +1362,31 @@ project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
 | `ANDROID_KEYSTORE_PASSWORD` | its password |
 | `ANDROID_KEY_ALIAS` | the upload key's alias |
 | `ANDROID_KEY_PASSWORD` | the key's password; the same as the keystore's for PKCS12 |
-| `SUPABASE_URL` | production |
+| `SUPABASE_URL` | production; must start with `https://` |
 | `SUPABASE_PUBLISHABLE_KEY` | production |
 | `POSTHOG_API_KEY` | required: a release is not built without error reports |
+| `POSTHOG_HOST` | optional, unset the app uses `https://eu.i.posthog.com`; when set it must start with `https://` |
 | `SUPPLY_JSON_KEY_DATA` | Play service account key (JSON); only the upload needs it |
 | `SUPPLY_RELEASE_STATUS` | optional, see above |
+
+**Server addresses.** The lane stops before the build when `SUPABASE_URL` or a
+set `POSTHOG_HOST` does not start with `https://`, and names the variable, not
+its value. Only the lane checks: a build of your own takes any address, so a
+self-hosted server on a home network works.
+
+**Raising the build tools.** They are pinned and raised by hand:
+
+- Gradle: `distributionUrl` and `distributionSha256Sum` in
+  `android/gradle/wrapper/gradle-wrapper.properties`, the sum from
+  `https://services.gradle.org/distributions/gradle-<version>-all.zip.sha256`.
+- The PostHog Android SDK: the exact version in `android/app/build.gradle.kts`,
+  raised together with `posthog_flutter`.
+- `sqlite3`, which brings SQLCipher: the constraint in `pubspec.yaml`, then
+  `flutter pub upgrade sqlite3`. The encrypted database tests must pass, and
+  `licenses/sqlcipher.txt` must match the new SQLCipher.
+
+After a library change, regenerate the licence list (above). A release build and
+`python3 tool/check_release_manifest.py` must both pass.
 
 **On a laptop.** The same lane, after `flutter pub get`, `melos run gen` and
 `melos run l10n`:
@@ -1462,7 +1482,7 @@ banner.
 
   | Variable | Effect |
   |---|---|
-  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the price and promo code ones; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
+  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the ones about the price, the app and the promo code; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
   | `PLAY_APP_ID` | The app's Google Play application id (an address cannot be passed: `jaspr build` refuses a value with `=`). Set: the hero has a button to the Play page. Empty, while the app has no public page: it says the app is coming to Google Play, with no link |
 
 - **From launch – the app's information and support site.** Not a web version
@@ -1762,8 +1782,10 @@ that the portal shows a card on the technician's instruction.
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").
   On Android 12+ some vendors still run a device-to-device transfer, so
   `res/xml/data_extraction_rules.xml` also excludes every domain from cloud
-  backup and device transfer: the database and the keystore plugin's
-  preferences must not arrive on a phone that lacks the Keystore key.
+  backup, device transfer and the transfer to an iPhone (Android 16 QPR2 and
+  later; a kind of transfer with no section takes everything): the database and
+  the keystore plugin's preferences must not arrive on a phone that lacks the
+  Keystore key.
   The auth session (access and refresh tokens, PKCE verifier) lives in the
   platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
   supabase_flutter's plain SharedPreferences; on iOS its keychain items are
