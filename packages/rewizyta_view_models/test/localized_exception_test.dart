@@ -84,12 +84,12 @@ void main() {
     // S311
     expect(
       const LocalizedAuthFailedException(AuthFailure.passwordUnconfirmed).message(context),
-      'Nie wiemy, czy hasło się zmieniło. Spróbuj ponownie. '
-      'Jeśli obecne hasło nie pasuje, działa już nowe.',
+      'Nie udało się dokończyć zmiany hasła. Spróbuj ponownie. '
+      'Jeśli obecne hasło nie pasuje, użyj nowego.',
     );
   });
 
-  testWidgets('S321 an unconfirmed deletion says that we do not know', (tester) async {
+  testWidgets('S321 an unconfirmed deletion says what failed and what to do', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
       Localizations(
@@ -109,7 +109,7 @@ void main() {
     expect(exception, const LocalizedDeletionUnconfirmedException());
     expect(
       exception.message(context),
-      'Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.',
+      'Nie udało się dokończyć usuwania konta. Sprawdź internet i spróbuj ponownie.',
     );
   });
 }
