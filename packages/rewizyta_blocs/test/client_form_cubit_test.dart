@@ -302,6 +302,19 @@ void main() {
       await cubit.close();
     });
 
+    test('S464: an edit switches it off and saves that', () async {
+      stubSave(() async => jan);
+      final cubit = build();
+      await cubit.init('c1');
+      expect(cubit.state.remindersEnabled, isTrue);
+
+      cubit.update(remindersEnabled: false);
+      await cubit.save();
+
+      expect(sentFlag(), isFalse);
+      await cubit.close();
+    });
+
     test('S464: picking a contact leaves it as it was', () async {
       when(contacts.requestPermission).thenAnswer((_) async => true);
       when(contacts.pickContact).thenAnswer((_) async => const PickedContact(name: 'Anna'));
