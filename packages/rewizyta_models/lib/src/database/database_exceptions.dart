@@ -9,6 +9,10 @@ final class const DatabaseEncryptionException(
   String toString() => 'DatabaseEncryptionException($error, $resultCode)';
 }
 
+/// The database was deleted because its key is lost, and a new one started.
+/// Only ever reported, never thrown.
+final class const DatabaseResetException() implements Exception;
+
 enum DatabaseEncryptionError() {
   /// The SQLite in this build is not SQLCipher: it would ignore the key.
   cipherMissing,

@@ -15,6 +15,10 @@ import 'package:sqlite3/sqlite3.dart';
 /// 256 random bits, used as SQLCipher's raw key.
 const databaseKeyName = 'database.key';
 
+/// Set in the keystore when a database whose key is lost is deleted, until
+/// `DatabaseResetNotice` has told the technician.
+const databaseResetKey = 'database.reset';
+
 /// SQLite's "file is not a database": what a wrong key reads as.
 const _notADatabase = 26;
 
@@ -96,6 +100,8 @@ Future<String> _prepare(File file, FlutterSecureStorage storage) async {
   }
   if (stored != null && _isReadable(file, stored)) return stored;
 
+  // Before the delete: a kill in between must not lose the notice.
+  await storage.write(key: databaseResetKey, value: 'due');
   _delete(file);
   return stored ?? await _createKey(storage);
 }

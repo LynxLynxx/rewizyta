@@ -6,6 +6,7 @@ import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/background_sync.dart';
+import 'package:rewizyta/app/integrations/database_reset_notice.dart';
 import 'package:rewizyta/app/integrations/open_client_requests.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
 import 'package:rewizyta/common/share_export.dart';
@@ -87,6 +88,14 @@ Future<void> bootstrap(AppConfig config) async {
     final session = config.hasSupabase ? Dependencies.instance.get<SessionCubit>() : null;
     final router = AppRouterFactory.create(session: session);
     runApp(App(router: router, connection: Dependencies.instance.get<ConnectionCubit>()));
+    // After SyncService.init, which has opened the database.
+    unawaited(
+      DatabaseResetNotice(
+        router: router,
+        reporting: reporting!,
+        hasServer: config.hasSupabase,
+      ).start(),
+    );
     if (defaultTargetPlatform == TargetPlatform.android) {
       unawaited(
         OpenClientRequests(
