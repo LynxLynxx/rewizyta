@@ -300,8 +300,7 @@ privacy policy). They go out without asking the user; analytics wait for consent
 so without it the app sends errors and nothing else. A report is an
 `$exception` event holding the types and stack traces of the error and of its
 causes, `reason`, `fatal`, the app's own log lines (for a skipped sync row: its
-table, id and error type; a profile row
-without the id, which is the account's), custom keys the app sets, the app's name, id, version
+table and error type, never its id), custom keys the app sets, the app's name, id, version
 and build, the system's name and version, the device's manufacturer, model and
 type, the SDK's name and version, a random installation id, the event's id and
 time, and the SDK's own `$sdk_debug_*` session and queue counters. It never
@@ -986,10 +985,13 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
 - Measured locally, 13,500 rows (2.9 MB) zip in about 110 to 160 ms. The ZIP
   is fflate's, pinned in `supabase/deno.lock`.
 - The app saves the ZIP through the system share sheet. It writes it to
-  `<temporary directory>/export/rewizyta-YYYY-MM-DD.zip` (the phone's date);
+  `<temporary directory>/export/rewizyta-YYYY-MM-DD.zip` for the whole account
+  and `rewizyta-klient-YYYY-MM-DD.zip` for one client (the phone's date; no
+  client's name);
   on Android `share_plus` copies it to `<temporary directory>/share_plus`. Both
-  stay until the next export or app start, whichever comes first, because the
-  receiving app may still be reading; then `clearExports` deletes them.
+  stay until the next export, app start, sign-out or account deletion,
+  whichever comes first, because the receiving app may still be reading; then
+  `clearExports` deletes them. A failed clean-up stops none of those.
   An export that ends while the app is not resumed keeps the ZIP in memory and
   opens the sheet after the return (Android may block a sheet opened from the
   background); a screen left by then drops it.
@@ -1771,6 +1773,16 @@ that the portal shows a card on the technician's instruction.
   The database key (`database.key`) lives in the keystore next to the session,
   with the same options. On Android `resetOnError` is off, so a keystore
   failure never wipes the stored values.
+- **A lost database key.** When the stored key is missing or does not open the
+  file, the app deletes the file and starts an empty database. Before the delete
+  it writes `database.reset` to the keystore, from whichever engine opens the
+  database (the app or the background sync). The app's own engine reads it at
+  start and on each return: it reports a `DatabaseResetException` (the type
+  only) and, in a build with a server, shows the `databaseResetNotice` dialog,
+  removing the mark when the technician closes it. Without a server there is
+  nothing to load again, so only the report is sent. A first install, a sign-out
+  and an account switch keep or create the file without deleting one, so they
+  set no mark.
 - **The database file can have more than one connection**, and each waits up to
   five seconds for another's lock before it fails. On Linux and in debug builds
   on Android the wait can end much sooner (likely because the Dart profiler's
