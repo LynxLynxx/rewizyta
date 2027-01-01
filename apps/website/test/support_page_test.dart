@@ -52,7 +52,7 @@ void main() {
     'Gdzie wpisać kod z listy oczekujących?',
   ];
   const phonesAnswer =
-      'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
+      'Na telefonach z Androidem 7.0 lub nowszym. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
   const exportAnswer =
       'Tak: Więcej → Konto → Eksportuj dane. Dostaniesz plik ZIP z danymi konta. Potrzebny jest internet.';
 
@@ -96,6 +96,18 @@ void main() {
     }
     for (final line in launchedQuestions) {
       expect(find.text(line), findsNothing, reason: line);
+    }
+  });
+
+  testComponents('S471 names what needs the internet, the oldest Android and when SMS go out', (tester) async {
+    tester.pumpComponent(const SupportPage());
+
+    for (final line in [
+      'np. do logowania, wpisania kodu, eksportu danych i usunięcia konta.',
+      'Androidem 7.0 lub nowszym.',
+      'Wychodzą codziennie od 8:00, także w weekendy.',
+    ]) {
+      expect(find.textContaining(line), findsOneComponent, reason: line);
     }
   });
 

@@ -50,6 +50,17 @@ void main() {
     expect(find.tag('button'), findsNothing);
   });
 
+  testComponents('S468 says what the sign-up data is used for', (tester) async {
+    tester.pumpComponent(const _FilledForm());
+
+    expect(
+      find.textContaining(
+        'żeby wysłać kod i wiadomość o starcie, zaplanować aplikację i zadzwonić, jeśli podasz numer.',
+      ),
+      findsOneComponent,
+    );
+  });
+
   testComponents('starts with the first question and its options', (tester) async {
     tester.pumpComponent(const SignupForm());
 

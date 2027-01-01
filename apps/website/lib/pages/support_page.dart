@@ -94,8 +94,8 @@ class SupportPage extends StatelessComponent {
           p([
             .text(
               'Tak, także w kotłowni i w piwnicy. Wszystko zapisuje się w telefonie, a gdy wróci zasięg, '
-              'aplikacja sama wyśle zmiany. Internetu potrzeba tylko do kilku rzeczy, np. do eksportu '
-              'danych i usunięcia konta.',
+              'aplikacja sama wyśle zmiany. Internetu potrzeba tylko do kilku rzeczy, np. do logowania, '
+              'wpisania kodu, eksportu danych i usunięcia konta.',
             ),
           ]),
         ]),
@@ -105,14 +105,14 @@ class SupportPage extends StatelessComponent {
               'Domyślnie 30 i 7 dni przed terminem przeglądu (możesz to zmienić), z Twoim numerem '
               'w treści, więc klient dzwoni prosto '
               'do Ciebie. SMS-y wysyła nasz serwer, więc wychodzą też wtedy, gdy Twój telefon jest '
-              'wyłączony.',
+              'wyłączony. Wychodzą codziennie od 8:00, także w weekendy.',
             ),
           ]),
         ]),
         textSection('Na jakich telefonach działa?', [
           p([
             .text(
-              'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na '
+              'Na telefonach z Androidem 7.0 lub nowszym. Karta klienta przy połączeniu działa od Androida 11. Wersję na '
               'iPhone’a planujemy później.',
             ),
           ]),

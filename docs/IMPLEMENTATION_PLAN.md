@@ -131,7 +131,7 @@ interest before the app is built.
 - [x] Waitlist home page in `apps/website` from the claude.ai/design mock-up: hero, how it works, audience, comparison, seven-question survey + contact step (`@client` `SignupForm`) → `waitlist-signup`, promo code on screen, sticky call to action on phones; self-hosted IBM Plex (2026-09-29).
 - [x] `waitlist-signup` takes the survey `answers`, an optional `phone` (E.164) and `consent`; expand-only migration `*_waitlist_survey.sql` with pgTAP tests (2026-09-29).
 - [x] `/potwierdz/` and `/wypisz/` pages (`noindex`), one `@client` button each that posts the `#t=` token to `waitlist-confirm` / `waitlist-unsubscribe`; `/prywatnosc/` notice (GDPR art. 13) (2026-09-30).
-- [x] Controller and contact on the site: USŁUGI IT Ryszard Schossler, NIP and `r.schossler@rsapps.org` in `apps/website/lib/constants/site.dart` (2026-09-30).
+- [x] Controller and contact on the site: USŁUGI IT Ryszard Schossler, NIP and `contact@rsapps.org` in `apps/website/lib/constants/site.dart` (2026-09-30; the address changed 2027-01-01).
 - [x] Before the site goes live: a legal read of `/prywatnosc/` (Supabase's transfer wording in particular).
 - [x] Waitlist retention job, because `/wypisz/` and `/prywatnosc/` promise it: `waitlist_purge()` daily from `pg_cron` deletes a row 30 days after `unsubscribed_at`, keeping only an HMAC of the address in `waitlist_opt_outs`, which `waitlist_signup` checks so the opt-out holds; it also drops day-old `rate_limits` windows (`*_waitlist_retention.sql`, pgTAP) (2026-10-19).
 - [x] `promo_reward` defaults to `trial_90d`, earlier rows backfilled (`*_waitlist_promo_reward.sql`, pgTAP): the page promises "3 miesiące za darmo" (2026-09-30).
