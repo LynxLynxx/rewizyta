@@ -16,9 +16,9 @@ from pathlib import Path
 
 APP = "org.rsapps.rewizyta"
 
-# S430: each permission the app asks for or declares, and why.
+# S430: each permission the app asks for, and why.
 PERMISSIONS = {
-    "android.permission.INTERNET": "sync, and the platform geocoder",
+    "android.permission.INTERNET": "sync, error reports, analytics and the platform geocoder",
     "android.permission.READ_CONTACTS": "picking and importing contacts; the caller card for a saved number",
     "android.permission.SYSTEM_ALERT_WINDOW": "the caller card is an overlay window",
     "android.permission.ACCESS_NETWORK_STATE": "connectivity_plus: sync when the network is back",
@@ -26,6 +26,9 @@ PERMISSIONS = {
     "android.permission.RECEIVE_BOOT_COMPLETED": "WorkManager: keep the background sync after a restart",
     f"{APP}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": "androidx.core: keeps other apps out of receivers registered in code",
 }
+
+# Each permission the app declares, and who can hold it.
+DECLARED = {f"{APP}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION": "signature"}  # only apps signed with our key
 
 # S431: each component another app can reach, and the permission it needs for that.
 EXPORTED = {
@@ -65,7 +68,11 @@ def main():
     permissions = {
         element.get(ANDROID + "name")
         for element in root
-        if element.tag.startswith("uses-permission") or element.tag == "permission"
+        if element.tag.startswith("uses-permission")
+    }
+    declared = {
+        f"{element.get(ANDROID + 'name')}, {element.get(ANDROID + 'protectionLevel', 'normal')}"
+        for element in root.iter("permission")
     }
 
     exported = set()
@@ -75,11 +82,14 @@ def main():
         # Without the attribute a component with an intent filter is exported.
         default = "false" if element.find("intent-filter") is None else "true"
         if element.get(ANDROID + "exported", default) != "false":
-            guards = [element.get(ANDROID + name) for name in ("permission", "readPermission", "writePermission")]
-            guard = ", ".join(guard for guard in guards if guard) or None
+            guard = element.get(ANDROID + "permission")
+            for name in ("readPermission", "writePermission"):
+                if element.get(ANDROID + name):
+                    guard = f"{guard}, {name} {element.get(ANDROID + name)}"
             exported.add(f"{element.tag} {element.get(ANDROID + 'name')}, guarded by {guard}")
 
     problems = compare("permission", permissions, set(PERMISSIONS))
+    problems += compare("declared permission", declared, {f"{name}, {level}" for name, level in DECLARED.items()})
     problems += compare(
         "exported component", exported, {f"{name}, guarded by {guard}" for name, guard in EXPORTED.items()}
     )
@@ -88,6 +98,9 @@ def main():
         problems.append("android:allowBackup is not false")
     if application.get(ANDROID + "dataExtractionRules") != "@xml/data_extraction_rules":
         problems.append("android:dataExtractionRules is not @xml/data_extraction_rules")
+    # A copy in another source set or for some Android versions would replace this one.
+    if list(MOBILE.glob("android/app/src/**/data_extraction_rules.xml")) != [BACKUP_RULES]:
+        problems.append(f"{BACKUP_RULES.name}: expected one copy, in src/main/res/xml")
     rules = ET.parse(BACKUP_RULES).getroot()
     for section in ("cloud-backup", "device-transfer"):
         entries = rules.findall(f"{section}/*")

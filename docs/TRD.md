@@ -1755,9 +1755,8 @@ that the portal shows a card on the technician's instruction.
     the maker's battery saver on;
   - the caller card: whether the phone offers the call-screening role, whether the
     role also grants the overlay there, and whether the card shows over the maker's
-    own call screen, locked and unlocked, with the app closed for a day;
-  - the caller card with two SIM cards and during a second call;
-  - that a transfer to a new phone with the maker's own tool carries no app data.
+    own call screen, with the app closed for a day;
+  - the caller card with two SIM cards and during a second call.
 - **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
   would copy the local database (clients' personal data) to the user's Google
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").

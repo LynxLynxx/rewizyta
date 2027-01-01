@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 const _publicValues = {
   'SUPABASE_URL': 'the address every request goes to',
   'SUPABASE_PUBLISHABLE_KEY': 'made to ship in apps; row level security decides what it opens',
-  'POSTHOG_API_KEY': 'a project key that can only send events',
+  'POSTHOG_API_KEY': 'a project key, made to ship in apps',
   'POSTHOG_HOST': 'the address events are sent to',
 };
 
@@ -22,7 +22,7 @@ void main() {
       for (final package in Directory('../../packages').listSync().whereType<Directory>())
         Directory('${package.path}/lib'),
     ];
-    for (final lib in libs) {
+    for (final lib in libs.where((lib) => lib.existsSync())) {
       for (final file in lib.listSync(recursive: true).whereType<File>()) {
         if (!file.path.endsWith('.dart')) continue;
         final source = file.readAsStringSync();
