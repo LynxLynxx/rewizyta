@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/pages/clients/widgets/client_form_equipment.dart';
 import 'package:rewizyta/pages/clients/widgets/client_form_fields.dart';
+import 'package:rewizyta/pages/clients/widgets/client_form_reminders_switch.dart';
 import 'package:rewizyta/pages/clients/widgets/client_form_save_button.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -52,6 +53,7 @@ class const _Form({
         ],
         const ClientFormNameField(),
         const ClientFormPhoneField(),
+        const ClientFormRemindersSwitch(),
         const ClientFormAddressField(),
         const Row(
           crossAxisAlignment: CrossAxisAlignment.start,

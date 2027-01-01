@@ -72,6 +72,7 @@ class ClientFormCubit(
           postalCode: client.postalCode ?? '',
           town: client.town ?? '',
           note: client.note ?? '',
+          remindersEnabled: client.remindersEnabled,
           equipment: equipment.map(_savedRow).toList(),
         ),
       );
@@ -89,6 +90,7 @@ class ClientFormCubit(
     String? postalCode,
     String? town,
     String? note,
+    bool? remindersEnabled,
   }) {
     emit(
       state.copyWith(
@@ -98,6 +100,7 @@ class ClientFormCubit(
         postalCode: postalCode,
         town: town,
         note: note,
+        remindersEnabled: remindersEnabled,
         error: const Optional.empty(),
       ),
     );
@@ -196,6 +199,7 @@ class ClientFormCubit(
         postalCode: state.postalCode,
         town: state.town,
         note: state.note,
+        remindersEnabled: state.remindersEnabled,
         equipment: [
           for (final row in state.equipment)
             EquipmentDraft(

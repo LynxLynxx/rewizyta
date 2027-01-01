@@ -67,6 +67,7 @@ void main() {
         postalCode: any(named: 'postalCode'),
         town: any(named: 'town'),
         note: any(named: 'note'),
+        remindersEnabled: any(named: 'remindersEnabled'),
         equipment: any(named: 'equipment'),
       ),
     ).thenAnswer((_) => answer());
@@ -82,6 +83,7 @@ void main() {
               postalCode: any(named: 'postalCode'),
               town: any(named: 'town'),
               note: any(named: 'note'),
+              remindersEnabled: any(named: 'remindersEnabled'),
               equipment: captureAny(named: 'equipment'),
             ),
           ).captured.single
@@ -253,6 +255,65 @@ void main() {
     act: (cubit) => cubit.update(phone: '6'),
     expect: () => [const ClientFormState(phone: '6')],
   );
+
+  group("the client's reminders switch", () {
+    bool? sentFlag() =>
+        verify(
+              () => clients.saveClientWithEquipment(
+                id: any(named: 'id'),
+                name: any(named: 'name'),
+                phone: any(named: 'phone'),
+                addressLine: any(named: 'addressLine'),
+                postalCode: any(named: 'postalCode'),
+                town: any(named: 'town'),
+                note: any(named: 'note'),
+                remindersEnabled: captureAny(named: 'remindersEnabled'),
+                equipment: any(named: 'equipment'),
+              ),
+            ).captured.single
+            as bool?;
+
+    test('S464: a new form has it on and sends it', () async {
+      stubSave(() async => jan);
+      final cubit = build();
+      await cubit.init(null);
+      expect(cubit.state.remindersEnabled, isTrue);
+
+      cubit.update(name: 'Jan', phone: '601 234 567');
+      await cubit.save();
+
+      expect(sentFlag(), isTrue);
+      await cubit.close();
+    });
+
+    test('S464: an edit loads it and saves what the user sets', () async {
+      when(
+        () => clients.getClient('c1'),
+      ).thenAnswer((_) async => jan.copyWith(remindersEnabled: false));
+      stubSave(() async => jan);
+      final cubit = build();
+      await cubit.init('c1');
+      expect(cubit.state.remindersEnabled, isFalse);
+
+      cubit.update(remindersEnabled: true);
+      await cubit.save();
+
+      expect(sentFlag(), isTrue);
+      await cubit.close();
+    });
+
+    test('S464: picking a contact leaves it as it was', () async {
+      when(contacts.requestPermission).thenAnswer((_) async => true);
+      when(contacts.pickContact).thenAnswer((_) async => const PickedContact(name: 'Anna'));
+      final cubit = build()..update(remindersEnabled: false);
+
+      await cubit.pickContact();
+
+      expect(cubit.state.name, 'Anna');
+      expect(cubit.state.remindersEnabled, isFalse);
+      await cubit.close();
+    });
+  });
 
   group('pickContact', () {
     const typed = ClientFormState(

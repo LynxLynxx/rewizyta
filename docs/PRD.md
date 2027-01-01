@@ -60,7 +60,7 @@ Everything else is measured against that sentence.
 | Due list | Who is due: overdue and the next 60 days (later dates show on the client list). Each row shows whether a visit is already booked. |
 | Visit log | What was done at a client and for how much. Saving a visit updates the next due date automatically. |
 | Appointments | Book a day and hour. Day plan and week view. |
-| SMS reminders | Sent automatically 30 and 7 days before the due date (offsets configurable), from a template with placeholders such as `{imie}`, `{usluga}`, `{termin}`, `{firma}`, `{telefon}`. |
+| SMS reminders | Sent automatically 30 and 7 days before the due date (offsets configurable), from a template with placeholders such as `{imie}`, `{usluga}`, `{termin}`, `{firma}`, `{telefon}`. Can be turned off for one client. |
 | Offline-first | Everything works with no signal and syncs later. The phone is the source of truth. |
 | Caller card | Android: a call from a number in the book shows the client's card over the call (name, due status, equipment, last visit, address). In the MVP since 2026-11-24. |
 | Onboarding | First run: profile and sender name, the trades to start from, where the clients come from (import from contacts), the waitlist promo code, notification permission, and on Android the call-screening role and contacts for the caller card. In the MVP since 2026-12-02. |
