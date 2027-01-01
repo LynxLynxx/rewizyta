@@ -59,7 +59,7 @@ void main() {
       'Krótkie odpowiedzi na pytania o aplikację.',
       ...launchedQuestions,
       'Aplikacja jest darmowa. Automatyczne SMS-y są darmowe przez 30 dni od założenia konta. Szczegóły: ',
-      'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. Nie możesz go znaleźć? Napisz na ',
+      'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, potwierdzony kod zadziała jeszcze tylko przez 30 dni. Nie możesz go znaleźć? Napisz na ',
       ' z adresu podanego przy zapisie.',
       phonesAnswer,
       exportAnswer,
@@ -80,7 +80,13 @@ void main() {
   testComponents('S395 not launched: the waitlist intro and questions, not the launched ones', (tester) async {
     tester.pumpComponent(const Launch(isLaunched: false, child: SupportPage()));
 
-    for (final line in [waitlistIntro, ...waitlistQuestions, phonesAnswer, exportAnswer]) {
+    for (final line in [
+      waitlistIntro,
+      ...waitlistQuestions,
+      'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie, ale zadziała dopiero po potwierdzeniu adresu. Jeśli nic nie przyszło, napisz do nas z adresu podanego przy zapisie.',
+      phonesAnswer,
+      exportAnswer,
+    ]) {
       expect(find.text(line), findsOneComponent, reason: line);
     }
     for (final line in launchedQuestions) {
