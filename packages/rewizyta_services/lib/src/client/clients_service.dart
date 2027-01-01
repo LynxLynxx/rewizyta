@@ -22,6 +22,10 @@ abstract interface class ClientsService() {
   /// is not a number. An update keeps the contact link, and the coordinates
   /// while the address stays the same (a new address has to be geocoded
   /// again).
+  ///
+  /// A null [remindersEnabled] keeps the stored value, and is true for a new
+  /// client. A client saved with it off has its pending reminders cancelled in
+  /// the same transaction; turning it on creates nothing.
   Future<Client> saveClient({
     String? id,
     required String name,
@@ -30,6 +34,7 @@ abstract interface class ClientsService() {
     String? town,
     String? postalCode,
     String? note,
+    bool? remindersEnabled,
   });
 
   /// [saveClient] and the client's equipment in one transaction, as the form
@@ -45,6 +50,7 @@ abstract interface class ClientsService() {
     String? town,
     String? postalCode,
     String? note,
+    bool? remindersEnabled,
     required List<EquipmentDraft> equipment,
   });
 

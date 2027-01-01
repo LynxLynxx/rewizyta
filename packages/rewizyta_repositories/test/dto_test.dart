@@ -96,6 +96,15 @@ void main() {
   });
 
   group('Postgres shapes', () {
+    test('S463: a client row keeps reminders off, and one without the key has them on', () {
+      final off = client().copyWith(remindersEnabled: false);
+      final json = wire(ClientDto.fromDomain(off).toJson());
+
+      expect(json['reminders_enabled'], isFalse);
+      expect(ClientDto.fromJson(json).toDomain(), off);
+      expect(ClientDto.fromJson(json..remove('reminders_enabled')).toDomain(), client());
+    });
+
     test('a profile row without reminders_enabled has reminders on', () {
       final json = profileJson()..remove('reminders_enabled');
 

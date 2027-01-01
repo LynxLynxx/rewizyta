@@ -58,8 +58,6 @@ final class ClientsServiceImpl(
     return _byName(await _repository.findByPhone(e164));
   }
 
-  /// Records no event: [saveClientWithEquipment] and [importContacts] call it
-  /// and record their own, after their transaction.
   @override
   Future<Client> saveClient({
     String? id,
@@ -69,6 +67,31 @@ final class ClientsServiceImpl(
     String? town,
     String? postalCode,
     String? note,
+    bool? remindersEnabled,
+  }) => _transaction.run(
+    () => _save(
+      id: id,
+      name: name,
+      phone: phone,
+      addressLine: addressLine,
+      town: town,
+      postalCode: postalCode,
+      note: note,
+      remindersEnabled: remindersEnabled,
+    ),
+  );
+
+  /// [saveClient] inside the caller's transaction. Records no event:
+  /// [saveClientWithEquipment] and [importContacts] record their own, after it.
+  Future<Client> _save({
+    String? id,
+    required String name,
+    String? phone,
+    String? addressLine,
+    String? town,
+    String? postalCode,
+    String? note,
+    bool? remindersEnabled,
   }) async {
     final trimmedName = name.trim();
     if (trimmedName.isEmpty) {
@@ -100,10 +123,12 @@ final class ClientsServiceImpl(
       lng: keepsCoordinates ? existing.lng : null,
       note: cleanText(note),
       contactId: existing?.contactId,
+      remindersEnabled: remindersEnabled ?? existing?.remindersEnabled ?? true,
       createdAt: existing?.createdAt ?? now,
       updatedAt: existing == null ? now : stampAfter(existing.updatedAt, now),
     );
     await _repository.upsert(client);
+    if (!client.remindersEnabled) await _reminders.cancelPending(client.id);
     return client;
   }
 
@@ -116,10 +141,11 @@ final class ClientsServiceImpl(
     String? town,
     String? postalCode,
     String? note,
+    bool? remindersEnabled,
     required List<EquipmentDraft> equipment,
   }) async {
     final saved = await _transaction.run(() async {
-      final client = await saveClient(
+      final client = await _save(
         id: id,
         name: name,
         phone: phone,
@@ -127,6 +153,7 @@ final class ClientsServiceImpl(
         town: town,
         postalCode: postalCode,
         note: note,
+        remindersEnabled: remindersEnabled,
       );
       final current = {for (final e in await _equipment.findByClient(client.id)) e.id: e};
       final keptIds = {for (final draft in equipment) draft.id};
@@ -162,7 +189,7 @@ final class ClientsServiceImpl(
       for (final contact in contacts.map((contact) => contact.withinLimits())) {
         final phone = normalizePhone(contact.phone);
         if (phone != null && !taken.add(phone)) continue;
-        await saveClient(
+        await _save(
           name: contact.name,
           phone: phone,
           addressLine: contact.addressLine,

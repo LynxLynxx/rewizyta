@@ -21,6 +21,7 @@ final class const ClientDto({
   final double? lng,
   final String? note,
   final String? contactId,
+  final bool remindersEnabled = true,
   final String? deletedAt,
 }) {
   factory fromJson(Map<String, dynamic> json) => _$ClientDtoFromJson(json);
@@ -37,6 +38,7 @@ final class const ClientDto({
     lng: client.lng,
     note: client.note,
     contactId: client.contactId,
+    remindersEnabled: client.remindersEnabled,
     createdAt: formatTimestamp(client.createdAt),
     updatedAt: formatTimestamp(client.updatedAt),
     deletedAt: client.deletedAt == null ? null : formatTimestamp(client.deletedAt!),
@@ -55,6 +57,7 @@ final class const ClientDto({
     lng: lng,
     note: note,
     contactId: contactId,
+    remindersEnabled: remindersEnabled,
     createdAt: parseTimestamp(createdAt),
     updatedAt: parseTimestamp(updatedAt),
     deletedAt: deletedAt == null ? null : parseTimestamp(deletedAt!),
