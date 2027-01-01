@@ -827,7 +827,7 @@ We keep the mailing list ourselves so no vendor owns it:
    `_shared/waitlist/survey.ts`; the phone number is optional, normalised to
    E.164 and taken only with the consent tick; the older `{email, trade,
    source}` shape still works). The function checks the origin, the
-   input and two rate limits, then calls `waitlist_signup()` in SQL, which
+   input and three rate limits, then calls `waitlist_signup()` in SQL, which
    inserts the row with a `confirm_token`, an `unsubscribe_token` and a
    `promo_code`, and sends the double-opt-in mail. The page shows the promo
    code right away so the visitor has a reason to keep it. An address that is
@@ -836,7 +836,7 @@ We keep the mailing list ourselves so no vendor owns it:
    known. From the launch day on (the date in `waitlist_launch`, in
    Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
    writes nothing, and the function answers 410 `{"error": "signup_closed"}`
-   with no mail; the decoy field, the input checks and both rate limits still
+   with no mail; the decoy field, the input checks and the rate limits still
    answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
