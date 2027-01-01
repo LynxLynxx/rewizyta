@@ -222,6 +222,8 @@ format → analyze matters; `melos run check` does it right.
   and never import a cubit, a service or a repository. Widget tests pump
   `XView` with a `MockCubit` through `test/helpers/pump_app.dart`; they are
   the contract a refactor keeps.
+- **Dialogs:** a dialog uses `AppDialog` from `rewizyta_widgets`, never a bare
+  `AlertDialog`.
 - **Wrapped behaviour is a widget:** behaviour put around a screen or the whole
   app (a gesture, a listener, a focus rule) is a small named widget in its own
   file, not an inline tree in a `builder`.

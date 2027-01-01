@@ -141,6 +141,17 @@ abstract final class AppTheme() {
           side: BorderSide(color: _Palette.line),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _Palette.white,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(AppSpacing.lg),
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(AppRadius.card)),
+        ),
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyLarge?.copyWith(color: _Palette.text2),
+      ),
       dividerTheme: const DividerThemeData(color: _Palette.line, thickness: 1, space: 1),
       listTileTheme: ListTileThemeData(
         minTileHeight: 64,

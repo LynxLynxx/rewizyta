@@ -92,7 +92,11 @@ void main() {
       final serviceTypes = ServiceTypesRepositoryImpl(db);
       final equipment = EquipmentRepositoryImpl(db);
       final visits = VisitsRepositoryImpl(db);
-      final auth = AuthServiceImpl(SupabaseAuthApi(supabase.auth), session);
+      final auth = AuthServiceImpl(
+        SupabaseAuthApi(supabase.auth),
+        session,
+        clearExports: () async {},
+      );
       final devices = DevicesServiceImpl(
         const NoopPushNotificationsService(),
         DevicesRepositoryImpl(db),

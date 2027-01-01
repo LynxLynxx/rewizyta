@@ -36,7 +36,10 @@ class const _AccountEmailCard({required final String email}) extends StatelessWi
                 l10n.accountEmailHint,
                 style: context.textTheme.bodySmall?.copyWith(color: muted),
               ),
-              const ChangePasswordButton(),
+              const Padding(
+                padding: EdgeInsets.only(top: AppSpacing.sm),
+                child: ChangePasswordButton(),
+              ),
             ],
           ),
         ),

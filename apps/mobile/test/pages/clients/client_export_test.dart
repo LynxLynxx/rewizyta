@@ -13,6 +13,7 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
 import '../../helpers/fake_share.dart';
@@ -161,7 +162,7 @@ void main() {
       await tester.pumpApp(subject());
       await tapExport(tester);
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AppDialog), findsOneWidget);
       verifyNever(() => fetch(ignoreUnsent: true));
 
       await tester.tap(find.text(answer));
@@ -170,7 +171,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await settleIo(tester, () => share.shared.length == exports && isEnabled(tester));
 
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
       expect(share.shared, hasLength(exports));
       // The first try, and with "anyway" one more for the same client.
       verify(fetch).called(1);

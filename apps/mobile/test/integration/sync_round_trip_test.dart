@@ -199,7 +199,11 @@ final class _Phone(
   late final syncState = SyncStateRepositoryImpl(db);
   late final remindersRepo = RemindersRepositoryImpl(db);
 
-  late final auth = AuthServiceImpl(SupabaseAuthApi(supabase.auth), session);
+  late final auth = AuthServiceImpl(
+    SupabaseAuthApi(supabase.auth),
+    session,
+    clearExports: () async {},
+  );
   late final devices = DevicesServiceImpl(
     push,
     devicesRepo,

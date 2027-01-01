@@ -45,6 +45,18 @@ void main() {
     expect(File(file.path).existsSync(), isTrue);
   });
 
+  test("S435: one client's export is named for what it holds", () async {
+    final before = today();
+
+    await shareExport(Uint8List(1), isClient: true);
+
+    final path = '${temporary.path}/export/rewizyta-klient-';
+    expect(
+      share.shared.single.files!.single.path,
+      anyOf('$path$before.zip', '$path${today()}.zip'),
+    );
+  });
+
   test('removes an earlier export before writing the next one', () async {
     final old = left('export/rewizyta-2020-01-01.zip');
     final copy = left('share_plus/rewizyta-2020-01-01.zip');

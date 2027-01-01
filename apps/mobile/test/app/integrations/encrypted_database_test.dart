@@ -1,13 +1,14 @@
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/integrations/encrypted_database.dart';
+import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -161,6 +162,7 @@ void main() {
     expect(await onDatabase(hasNotesTable), isFalse);
 
     expect(keystore[databaseKeyName], isNot(lost));
+    expect(keystore[databaseResetKey], isNotNull);
     await onDatabase(write);
     expect(await onDatabase(notes), [secret]);
   });
@@ -173,8 +175,60 @@ void main() {
     expect(await onDatabase(hasNotesTable), isFalse);
 
     expect(keystore[databaseKeyName], other);
+    expect(keystore[databaseResetKey], isNotNull);
     await onDatabase(write);
     expect(await onDatabase(notes), [secret]);
+  });
+
+  test('S437 the notice is marked before the file is deleted', () async {
+    await onDatabase(write);
+    final storage = MockFlutterSecureStorage();
+    when(() => storage.read(key: databaseKeyName)).thenAnswer((_) async => 'ab' * 32);
+    bool? wasThere;
+    when(
+      () => storage.write(
+        key: databaseResetKey,
+        value: any(named: 'value'),
+      ),
+    ).thenAnswer((
+      _,
+    ) {
+      wasThere = file.existsSync();
+      throw PlatformException(code: 'x');
+    });
+    final bytes = file.readAsBytesSync();
+
+    await expectLater(onDatabase(notes, storage: storage), throwsA(isA<PlatformException>()));
+
+    expect(wasThere, isTrue);
+    expect(file.readAsBytesSync(), bytes);
+  });
+
+  test('S437 a first install marks no notice', () async {
+    await onDatabase(write);
+
+    expect(keystore, isNot(contains(databaseResetKey)));
+  });
+
+  test('S437 a sign-out marks no notice', () async {
+    await onDatabase(write);
+    keystore[SecureAuthStorage.sessionKey] = 'session';
+
+    // All a sign-out removes: the database and its key stay.
+    await const SecureAuthStorage().removePersistedSession();
+
+    expect(await onDatabase(notes), [secret]);
+    expect(keystore, isNot(contains(databaseResetKey)));
+  });
+
+  test('S437 an account switch marks no notice', () async {
+    await onDatabase(write);
+
+    // The rows go, the file and its key stay.
+    await onDatabase((db) => SyncRepositoryImpl(db).wipe());
+
+    await onDatabase(notes);
+    expect(keystore, isNot(contains(databaseResetKey)));
   });
 
   test('S34 a keystore that throws leaves the file alone', () async {

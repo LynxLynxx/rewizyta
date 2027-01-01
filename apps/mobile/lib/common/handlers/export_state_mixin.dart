@@ -103,7 +103,7 @@ mixin ExportStateMixin<T extends StatefulWidget> on State<T> {
     // shareExport clears the folder first, which would take the ZIP that
     // another screen's export has just shared.
     if (_isExportDropped) return;
-    await shareExport(zip, isDropped: () => _isExportDropped);
+    await shareExport(zip, isClient: _clientId != null, isDropped: () => _isExportDropped);
   }
 
   /// The route is also asked directly: a result can arrive after a pop or a

@@ -481,15 +481,13 @@ void main() {
 
       await service.sync();
 
-      // The error's type only: its text quotes the value ('heat_pump').
-      verify(
-        () => reporting.log('sync skipped service_types s9: UnknownEnumValueException'),
-      ).called(1);
-      verify(
-        () => reporting.log('sync skipped equipment e9: UnknownEnumValueException'),
-      ).called(1);
-      // A profile's id is the account's: the table only.
-      verify(() => reporting.log('sync skipped profiles: UnknownEnumValueException')).called(1);
+      // The table and the error's type only: no row id, and not the error's
+      // text, which quotes the value ('heat_pump').
+      expect(verify(() => reporting.log(captureAny())).captured, [
+        'sync skipped service_types: UnknownEnumValueException',
+        'sync skipped equipment: UnknownEnumValueException',
+        'sync skipped profiles: UnknownEnumValueException',
+      ]);
       verify(
         () => reporting.recordError(error, any(), reason: 'sync skipped 3 rows'),
       ).called(1);

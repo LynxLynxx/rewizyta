@@ -12,6 +12,8 @@ void main() {
   const email = 'jan@example.com';
   const password = 'długie hasło';
   late MockAuthApi api;
+  late Future<void> Function() clearExports;
+  late int cleared;
   late StreamController<UserSession?> sessions;
   late UserSessionObserverImpl observer;
   late AuthServiceImpl service;
@@ -25,7 +27,9 @@ void main() {
     observer = UserSessionObserverImpl();
     when(() => api.currentSession).thenReturn(null);
     when(api.watchSession).thenAnswer((_) => sessions.stream);
-    service = AuthServiceImpl(api, observer);
+    cleared = 0;
+    clearExports = () async => cleared++;
+    service = AuthServiceImpl(api, observer, clearExports: () => clearExports());
   });
 
   tearDown(() async {
@@ -266,6 +270,26 @@ void main() {
     await service.signOut();
 
     verify(api.signOut).called(1);
+    expect(service.session, isNull);
+  });
+
+  test('S436: signOut removes the exported files', () async {
+    when(api.signOut).thenAnswer((_) async {});
+
+    await service.signOut();
+
+    expect(cleared, 1);
+  });
+
+  test('S436: a clean-up that fails does not stop the sign-out', () async {
+    UserSession? current = user;
+    when(() => api.currentSession).thenAnswer((_) => current);
+    when(api.signOut).thenAnswer((_) async => current = null);
+    clearExports = () async => throw StateError('disk');
+    service.init();
+
+    await service.signOut();
+
     expect(service.session, isNull);
   });
 

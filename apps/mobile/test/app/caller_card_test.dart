@@ -12,6 +12,7 @@ import 'package:rewizyta/app/caller_card.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta/main.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -137,6 +138,26 @@ void main() {
     expect(temp.listSync(), isEmpty);
     expect(keystore, isEmpty);
     expect(log, ['Caller card lookup failed: DatabaseEncryptionException']);
+  });
+
+  test('S440: its engine prints the type only of an unhandled error', () async {
+    final log = <String?>[];
+    final print = debugPrint;
+    final onError = FlutterError.onError;
+    final onPlatformError = PlatformDispatcher.instance.onError;
+    debugPrint = (message, {wrapWidth}) => log.add(message);
+    addTearDown(() {
+      debugPrint = print;
+      FlutterError.onError = onError;
+      PlatformDispatcher.instance.onError = onPlatformError;
+    });
+
+    await callerCard([]);
+    log.clear();
+    PlatformDispatcher.instance.onError!(StateError('+48601234567'), StackTrace.empty);
+    FlutterError.onError!(FlutterErrorDetails(exception: Exception('Jan Kowalski')));
+
+    expect(log, ['Caller card failed: StateError', 'Caller card failed: _Exception']);
   });
 
   test('a send that fails is not repeated, and logs the type only', () async {

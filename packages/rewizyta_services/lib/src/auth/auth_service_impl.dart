@@ -5,8 +5,13 @@ import 'package:rewizyta_services/src/auth/auth_api.dart';
 import 'package:rewizyta_services/src/auth/auth_service.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
 
-final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _observer)
-    implements AuthService {
+final class AuthServiceImpl(
+  final AuthApi _api,
+  final UserSessionObserver _observer, {
+  required Future<void> Function() clearExports,
+}) implements AuthService {
+  final Future<void> Function() _clearExports = clearExports;
+
   StreamSubscription<UserSession?>? _subscription;
 
   /// True while a reset runs: the recovery session that checking the code
@@ -156,6 +161,11 @@ final class AuthServiceImpl(final AuthApi _api, final UserSessionObserver _obser
     await _api.signOut();
     // Not null: a sign-in while the server call waited has a session.
     _observer.session = _api.currentSession;
+    try {
+      await _clearExports();
+    } on Object {
+      // Signed out all the same; the next app start clears them.
+    }
   }
 
   @override
