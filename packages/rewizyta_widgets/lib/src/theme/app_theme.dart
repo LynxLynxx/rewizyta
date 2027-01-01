@@ -186,7 +186,10 @@ abstract final class AppTheme() {
       ),
       // Text tabs: no pill indicator; the shell draws the accent bar as the icon.
       navigationBarTheme: NavigationBarThemeData(
-        height: 56,
+        height: 64,
+        // The destination icon is a 3 px bar in the middle of the 32 px
+        // indicator, so the space under the label evens out the space above it.
+        labelPadding: const EdgeInsets.only(bottom: 14),
         backgroundColor: _Palette.white,
         elevation: 0,
         indicatorColor: const Color(0x00000000),

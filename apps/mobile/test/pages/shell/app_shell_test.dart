@@ -273,6 +273,41 @@ void main() {
     });
   });
 
+  group('the tab bar at 360 px', () {
+    // With the test font every glyph is a square and the labels wrap.
+    setUpAll(() async {
+      final sans = FontLoader(AppFonts.sans);
+      for (final weight in ['Regular', 'SemiBold']) {
+        sans.addFont(rootBundle.load('assets/fonts/IBMPlexSans-$weight.ttf'));
+      }
+      await sans.load();
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('keeps every label clear of its lower edge at $scale', (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(360, 800);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpApp(
+          AppShell(current: AppTab.today, onSelect: (_) {}, child: const Scaffold()),
+        );
+
+        final bar = tester.getRect(find.byType(NavigationBar));
+        final l10n = tester.element(find.byType(AppShell)).l10n;
+        for (final tab in AppTab.values) {
+          final label = tester.getRect(find.text(tab.label(l10n)));
+          expect(label.top, greaterThanOrEqualTo(bar.top));
+          expect(label.left, greaterThanOrEqualTo(bar.left));
+          expect(label.right, lessThanOrEqualTo(bar.right));
+          expect(label.bottom, lessThanOrEqualTo(bar.bottom - 4), reason: tab.name);
+        }
+      });
+    }
+  });
+
   group('a refused change', () {
     const refused = AppConnectionState(banner: ConnectionBanner.refused, pendingCount: 1);
     late FakeUrlLauncher launcher;
@@ -355,7 +390,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        find.text(tester.element(find.byType(AppShell)).l10n.clientLaunchFailed),
+        find.text(tester.element(find.byType(AppShell)).l10n.mailLaunchFailed(contactEmail)),
         findsOneWidget,
       );
     });

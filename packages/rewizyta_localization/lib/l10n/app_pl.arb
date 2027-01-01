@@ -122,6 +122,11 @@
   "@clientLaunchFailed": {
     "description": "Snackbar when no app on the phone takes a call, a text message or a maps address (a tablet without telephony, for one)."
   },
+  "mailLaunchFailed": "Nie udało się otworzyć poczty. Napisz do nas z innego urządzenia: {email}",
+  "@mailLaunchFailed": {
+    "description": "Snackbar of the refused-change notice when no app on the phone takes the mail link.",
+    "placeholders": { "email": { "type": "String" } }
+  },
   "clientEdit": "Edytuj",
   "@clientEdit": {
     "description": "Opens the edit form from the client card."
