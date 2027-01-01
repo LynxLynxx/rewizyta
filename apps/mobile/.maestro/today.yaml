@@ -30,8 +30,10 @@ name: Today - a booking for tomorrow on the strip, the day and the week
 - inputText: "Jan Kowalski"
 - tapOn: "(?s)Telefon.*"
 - inputText: "601234567"
+- hideKeyboard
 - tapOn: "Ulica i numer"
 - inputText: "ul. Polna 3"
+- hideKeyboard
 - tapOn: "Miejscowość"
 - inputText: "Lancut"
 - hideKeyboard
