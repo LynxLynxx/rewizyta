@@ -228,7 +228,7 @@ for every function:
 | Listed (S409) | The functions are exactly the rows, and each `verify_jwt` is the one in `config.toml`. |
 | Method (S410) | Any other method gets 405, before the store or a gateway is called. |
 | Caller (S411) | Without the right credential the answer is 401 or 403, before the body is read and before any such call. The website's functions answer 403 to a request from another origin. A function with a secret does not start while the secret is unset or blank. |
-| Body (S412) | A body that is not JSON, not an object, or has one of the row's fields in another type gets a 4xx, before any such call. |
+| Body (S412) | A body that is not JSON, not an object, or has one of the row's refused field values (another type, a key or a character it does not take) gets a 4xx, before any such call. |
 | Answers and logs (S413) | The answer to a refusal or a 500, and the lines the function writes, hold no secret, token, code, address or phone number of the caller. |
 
 | Function | Methods | Caller | `verify_jwt` |
@@ -246,10 +246,19 @@ When you add a function:
    and `readJsonObject` (`http.ts`).
 2. Set its `verify_jwt` in `config.toml`, also when it is `true`.
 3. Add its row to `function_rules_test.ts` and to the table above. The row's body
-   lists its fields, each with values of other types that are refused. When the
+   lists its fields, each with values that are refused, other types among them. When the
    function's own `handler_test.ts` already proves the caller rule, set
    `callerProvedInOwnTest` and name that test in a comment.
 4. Run `melos run functions:check`.
+
+## Raising supabase-js
+
+The functions import `npm:@supabase/supabase-js` with an exact version, the one
+in `deno.lock`. To raise it, write the new version in every such import under
+`functions/`, run `deno check functions/` in this folder, delete the entries of
+the old version from `deno.lock` if they stay there, run `deno task check` and
+commit the imports with the lock file. Other `npm:` imports are raised the same
+way.
 
 ## Sending the launch mail
 
@@ -270,7 +279,7 @@ the mail (1 to 100, 50 without a body) and answers
 limit (300 on Brevo's free plan) is shared with the sign-up mails and, once Auth
 uses the same account, with its mails. Before the first call, check that the
 project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
-address as mailed.
+address as mailed (on a hosted project the function does not start with it).
 
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail

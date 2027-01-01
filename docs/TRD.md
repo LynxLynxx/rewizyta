@@ -669,7 +669,10 @@ has no valid period, or has used up its month, leaves the check green on purpose
      the gateway's text; a retryable error puts it back to `pending` after the
      loop; any other error leaves it `sent` and ends the run with a 500.
    - A run sends up to 200 messages, claims nothing after 100 seconds and stops
-     after three retryable errors in a row.
+     after three retryable errors in a row. A retryable refusal about one number
+     only (SMSAPI code 52, too many attempts to it) releases that reminder and
+     does not count towards the three.
+   - A rendered SMS is at most 1,000 characters (`renderDueSms`).
    - Every status change by the server gives a later `updated_at`, so the phone
      pulls it.
 3. **Delivery.** With `smsapi`, every send carries `notify_url`
@@ -713,7 +716,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
 
 The gateway adapter is a TypeScript interface (`send({to, body, from?,
 reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
-implementation and a `console` stub used locally and in tests. `reference` is the
+implementation and a `console` stub used locally and in tests (it does not start
+on a hosted project, and neither does the mail one). `reference` is the
 reminder's id: the vendor refuses a second message with it (`alreadySent`; SMSAPI
 `idx` + `check_idx`, for 24 hours) and returns it in its delivery report. A failure
 says whether a retry may
@@ -877,8 +881,8 @@ We keep the mailing list ourselves so no vendor owns it:
    address would be claimed again at once. A database error answers 500, and so
    does an error that is not the provider's; that address stays marked, since
    its mail may have gone out. `done` means no address was left and none was
-   released. Logs hold row ids, counts and database errors. Later sends need
-   their own mark.
+   released. Logs hold row ids, counts, database errors and the provider's HTTP
+   status or error code. Later sends need their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding (the step after the trades, shown only with a profile on the phone).
    The app calls it through
@@ -912,10 +916,12 @@ We keep the mailing list ourselves so no vendor owns it:
 
 Abuse controls on the public functions, all without a CAPTCHA or a third-party
 script: the decoy field (a filled one gets a fake success and nothing is
-stored), an origin check, 5 sign-ups per caller per 10 minutes and 120 for
-everyone per hour (`rate_limits`, keyed by an HMAC of the IP), and at most one
-mail per address per 15 minutes. The overall cap is what keeps a flood with
-forged `x-forwarded-for` headers from burning Brevo's 300 mails a day.
+stored), an origin check, 5 sign-ups per caller per 10 minutes, 120 for
+everyone per hour and 200 for everyone per 24 hours (`rate_limits`; the
+per-caller key is an HMAC of the IP), and at most one mail per address per 15
+minutes. The windows are fixed, so the daily one is the UTC day. The overall
+caps are what keep a flood with forged `x-forwarded-for` headers from burning
+Brevo's 300 mails a day.
 
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
