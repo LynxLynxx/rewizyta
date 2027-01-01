@@ -701,6 +701,33 @@ and signature: `keepalive()` for both; `reminder_jobs_status` for `anon`; `sync_
 on purpose. CI's backend job and `melos run db:test` run it (`supabase db
 query --local -f tool/check_rls.sql`).
 
+Two pgTAP files in `supabase/tests/database/` test the same rules in more
+detail. They read the tables, grants and functions from the database catalog, so
+a new one fails, by name, until it is listed or has a fixture row:
+
+- `access_rules.test.sql`: every table has RLS enabled and forced; a table with
+  a `user_id` that `authenticated` can read or write has the one policy above
+  (`for select` without a `with check` when it is read-only, like `tombstones`);
+  the grants of `anon`, `authenticated` and `public` on tables, views, sequences
+  and columns equal a list; so do the functions that `anon`, `authenticated` and
+  `service_role` may execute; every `security definer` function has an empty
+  `search_path`, and the ones a user or an anonymous caller may run equal a list
+  with a reason for each.
+- `account_isolation.test.sql`: two accounts with a row in every table a user can
+  read. One reads, inserts, updates, pushes and pulls with the other's ids,
+  `user_id` and parents, and nothing of the other is returned, changed or linked.
+  Calls without a valid session, or with the session of a deleted account, are
+  refused or return nothing.
+
+When you add something:
+
+| New | Where it goes |
+|---|---|
+| A table, a view, a sequence or a column grant the API roles may use | `expected_grants` in `access_rules.test.sql` |
+| A synced table | also a row in `pg_temp.fixture()` in `account_isolation.test.sql` |
+| A function one of the three roles may execute, trigger functions included | `expected_callers` in `access_rules.test.sql`, and the allowlist in `tool/check_rls.sql` when it is `anon` or `authenticated` |
+| A `security definer` function for a user or an anonymous caller | also `expected_definers`, with the reason |
+
 ### `tombstones` – ids that were purged
 
 | Column | Type | Notes |
