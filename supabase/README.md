@@ -227,9 +227,9 @@ for every function:
 |---|---|
 | Listed (S409) | The functions are exactly the rows, and each `verify_jwt` is the one in `config.toml`. |
 | Method (S410) | Any other method gets 405, before the store or a gateway is called. |
-| Caller (S411) | Without the right credential the answer is 401 or 403, before the body is read and before any such call. For the website's functions the credential is the browser's `Origin`. A function with a secret does not start while the secret is unset or blank. |
+| Caller (S411) | Without the right credential the answer is 401 or 403, before the body is read and before any such call. The website's functions answer 403 to a request from another origin. A function with a secret does not start while the secret is unset or blank. |
 | Body (S412) | A body that is not JSON, not an object, or has one of the row's fields in another type gets a 4xx, before any such call. |
-| Answers and logs (S413) | No answer quotes the input, a credential or a database error; no log line of a refusal or a 500 holds the input or a credential. |
+| Answers and logs (S413) | The answer to a refusal or a 500, and the lines the function writes, hold no secret, token, code, address or phone number of the caller. |
 
 | Function | Methods | Caller | `verify_jwt` |
 |---|---|---|---|

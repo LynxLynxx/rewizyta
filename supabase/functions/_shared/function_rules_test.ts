@@ -91,7 +91,6 @@ const functions: Record<string, Rule> = {
     verifyJwt: false,
     handler: ({ outside, log }) => createSendDueRemindersHandler({ store: outside, secret, log }),
     secretName: 'REMINDER_JOBS_SECRET',
-    callerProvedInOwnTest: true, // S79 in send-due-reminders/handler_test.ts
   },
   'send-pending-sms': {
     methods: ['POST'],
@@ -139,7 +138,7 @@ const functions: Record<string, Rule> = {
         log,
       }),
     body: {
-      valid: { email, source: 'canary-input', phone, consent: true },
+      valid: { email, phone, consent: true },
       otherTypes: {
         email: [7, true, null, [email], {}],
         trade: [7, true, ['chimney'], {}],
@@ -170,13 +169,20 @@ function setUp(name: string) {
   });
   const handler = functions[name].handler({ outside, log: (line) => logs.push(line) });
   const run = async (request: Request) => {
-    const { log, warn, error } = console;
-    console.log = console.warn = console.error = (...args: unknown[]) => void logs.push(args.join(' '));
+    const { log, info, debug, warn, error } = console;
+    console.log =
+      console.info =
+      console.debug =
+      console.warn =
+      console.error =
+        (...args: unknown[]) =>
+          void logs.push(args.map((arg) => typeof arg === 'string' ? arg : Deno.inspect(arg)).join(' '));
     try {
       const response = await handler(request);
-      return { status: response.status, text: await response.text() };
+      const headers = [...response.headers].map((header) => header.join(': '));
+      return { status: response.status, text: [...headers, await response.text()].join('\n') };
     } finally {
-      Object.assign(console, { log, warn, error });
+      Object.assign(console, { log, info, debug, warn, error });
     }
   };
   return { calls, logs, run };
@@ -223,11 +229,12 @@ function request(name: string, parts: Parts = {}): Request {
   const url = `https://api.example.com/functions/v1/${name}${credential.path ?? ''}${
     caller === 'path secret' ? `?${query}` : ''
   }`;
-  const hasBody = body !== undefined && method !== 'GET' && method !== 'HEAD';
+  // Also for a function that reads none, so a row without `body` shows when that changes.
+  const hasBody = method !== 'GET' && method !== 'HEAD';
   return new Request(url, {
     method,
     headers: { ...(hasBody ? { 'content-type': 'application/json' } : {}), ...credential.headers },
-    body: hasBody ? parts.body ?? JSON.stringify(body.valid) : undefined,
+    body: hasBody ? parts.body ?? JSON.stringify(body?.valid ?? {}) : undefined,
   });
 }
 
@@ -323,8 +330,9 @@ Deno.test('S412: a body that is not the JSON the function reads is refused, and 
   }
 });
 
+// An error the database answers with, and a bad client id: redeem-promo/ and export-account/handler_test.ts.
 // What the gateway says: S91 in send-pending-sms/handler_test.ts, and the last test of waitlist-launch-mail/handler_test.ts.
-Deno.test('S413: no answer quotes the input, a credential or the database, and no log line the input or a credential', async () => {
+Deno.test('S413: answers and logs do not quote the caller', async () => {
   for (const [name, { methods, caller, body }] of Object.entries(functions)) {
     const refused = [
       request(name, { method: methods.includes('PUT') ? 'PATCH' : 'PUT' }),
@@ -341,6 +349,7 @@ Deno.test('S413: no answer quotes the input, a credential or the database, and n
       } else {
         assertEquals(status, 500, name);
         assert(calls.length > 0, name);
+        if (body === undefined) assertEquals(sent.bodyUsed, false, `${name} reads a body: add it to the row`);
       }
       assert(!text.includes(databaseText), `${name} answers ${text}`);
       for (const input of inputs) {
