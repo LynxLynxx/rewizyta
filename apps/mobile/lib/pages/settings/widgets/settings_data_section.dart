@@ -19,6 +19,7 @@ class const SettingsDataSection({super.key}) extends StatelessWidget {
         ),
         SettingsTextField(
           label: l10n.settingsBusinessName,
+          limit: TextLimits.name,
           hint: l10n.settingsBusinessNameHint,
           valueOf: (state) => state.businessName,
           onChanged: (cubit, value) => cubit.update(businessName: value),
@@ -26,12 +27,14 @@ class const SettingsDataSection({super.key}) extends StatelessWidget {
         ),
         SettingsTextField(
           label: l10n.settingsOwnerName,
+          limit: TextLimits.name,
           valueOf: (state) => state.ownerName,
           onChanged: (cubit, value) => cubit.update(ownerName: value),
           textCapitalization: TextCapitalization.words,
         ),
         SettingsTextField(
           label: l10n.settingsPhone,
+          limit: TextLimits.phone,
           hint: l10n.clientFormPhoneHint,
           valueOf: (state) => state.phone,
           onChanged: (cubit, value) => cubit.update(phone: value),

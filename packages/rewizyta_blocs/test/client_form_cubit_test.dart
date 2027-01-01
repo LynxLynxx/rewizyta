@@ -289,6 +289,19 @@ void main() {
     );
 
     blocTest<ClientFormCubit, ClientFormState>(
+      'S452: a picked contact is cut to the limits',
+      setUp: () => when(
+        contacts.pickContact,
+      ).thenAnswer((_) async => PickedContact(name: 'n' * 250, addressLine: 'a' * 350)),
+      build: build,
+      act: (cubit) => cubit.pickContact(),
+      verify: (cubit) {
+        expect(cubit.state.name, 'n' * TextLimits.name);
+        expect(cubit.state.addressLine, 'a' * TextLimits.address);
+      },
+    );
+
+    blocTest<ClientFormCubit, ClientFormState>(
       'backing out keeps what was typed',
       setUp: () => when(contacts.pickContact).thenAnswer((_) async => null),
       build: build,

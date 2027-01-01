@@ -209,7 +209,10 @@ void main() {
       await pumpTab(tester, initial: offline);
       expect(find.textContaining('do wysłania'), findsNothing);
 
-      await emit(tester, const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2));
+      await emit(
+        tester,
+        const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2),
+      );
       expect(find.text('2 do wysłania'), findsOneWidget);
 
       await emit(tester, const AppConnectionState(pendingCount: 2));
@@ -238,7 +241,10 @@ void main() {
     });
 
     testWidgets('screen readers announce the sentence, not every new count', (tester) async {
-      await pumpTab(tester, initial: const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2));
+      await pumpTab(
+        tester,
+        initial: const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2),
+      );
 
       expect(
         tester.getSemantics(find.text(banner)),
@@ -335,7 +341,10 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text(tester.element(find.byType(AppShell)).l10n.clientLaunchFailed), findsOneWidget);
+      expect(
+        find.text(tester.element(find.byType(AppShell)).l10n.clientLaunchFailed),
+        findsOneWidget,
+      );
     });
 
     testWidgets('large text wraps and the target stays big enough', (tester) async {

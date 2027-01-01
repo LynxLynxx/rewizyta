@@ -21,6 +21,7 @@ class const OnboardingPromoField({super.key}) extends StatelessWidget {
     );
     return OnboardingProfileField(
       label: context.l10n.onboardingPromoCode,
+      limit: TextLimits.promoCode,
       hint: context.l10n.onboardingPromoCodeHint,
       valueOf: (state) => state.promoCode,
       onChanged: (cubit, value) => cubit.update(promoCode: value),

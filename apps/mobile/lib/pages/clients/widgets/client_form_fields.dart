@@ -15,12 +15,15 @@ class const ClientFormNameField({super.key}) extends StatelessWidget {
       (cubit) => cubit.state.error == ClientValidationError.nameEmpty,
     );
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.clientFormName,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.name,
+      limit: TextLimits.name,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.name,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(name: value),
         textCapitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
@@ -40,12 +43,15 @@ class const ClientFormPhoneField({super.key}) extends StatelessWidget {
       (cubit) => cubit.state.error == ClientValidationError.phoneInvalid,
     );
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.clientFormPhone,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.phone,
+      limit: TextLimits.phone,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.phone,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(phone: value),
         keyboardType: TextInputType.phone,
         textInputAction: TextInputAction.next,
@@ -62,12 +68,15 @@ class const ClientFormPhoneField({super.key}) extends StatelessWidget {
 class const ClientFormAddressField({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: context.l10n.clientFormAddress,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.addressLine,
+      limit: TextLimits.address,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.addressLine,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(addressLine: value),
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.next,
@@ -79,12 +88,15 @@ class const ClientFormAddressField({super.key}) extends StatelessWidget {
 class const ClientFormPostalCodeField({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: context.l10n.clientFormPostalCode,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.postalCode,
+      limit: TextLimits.shortValue,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.postalCode,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(postalCode: value),
         keyboardType: TextInputType.datetime,
         textInputAction: TextInputAction.next,
@@ -96,12 +108,15 @@ class const ClientFormPostalCodeField({super.key}) extends StatelessWidget {
 class const ClientFormTownField({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: context.l10n.clientFormTown,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.town,
+      limit: TextLimits.name,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.town,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(town: value),
         textCapitalization: TextCapitalization.words,
         textInputAction: TextInputAction.next,
@@ -113,12 +128,15 @@ class const ClientFormTownField({super.key}) extends StatelessWidget {
 class const ClientFormNoteField({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: context.l10n.clientNote,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<ClientFormCubit>().state.note,
+      limit: TextLimits.note,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<ClientFormCubit>().state.note,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<ClientFormCubit>().update(note: value),
         textCapitalization: TextCapitalization.sentences,
         minLines: 2,

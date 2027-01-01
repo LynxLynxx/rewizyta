@@ -142,7 +142,10 @@ void main() {
     tester,
   ) async {
     final connection = connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline));
-    final states = emitStates(connection, const AppConnectionState(banner: ConnectionBanner.offline));
+    final states = emitStates(
+      connection,
+      const AppConnectionState(banner: ConnectionBanner.offline),
+    );
 
     await open(tester, connection: connection);
 

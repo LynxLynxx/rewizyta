@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rewizyta_widgets/src/forms/labeled_field.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
+import 'package:rewizyta_widgets/src/forms/limited_field.dart';
 
 /// A labelled, hidden password input. [initialValue] is read once, as a
 /// TextFormField does. [isNewPassword] tells a password manager to offer one
@@ -18,10 +19,13 @@ class const PasswordField({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: label,
-      child: TextFormField(
-        initialValue: initialValue,
+      limit: TextLimits.password,
+      initialValue: initialValue,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: onChanged,
         onFieldSubmitted: onSubmitted,
         enabled: enabled,

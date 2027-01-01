@@ -50,7 +50,10 @@ final class ProfileServiceImpl(
       throw const ProfileValidationException(ProfileValidationError.phoneInvalid);
     }
     final template = smsTemplate.trim();
-    if (template.isEmpty || template.length > Profile.maxTemplateLength) {
+    // A stored template that is already longer may stay or shrink.
+    final length = template.runes.length;
+    if (template.isEmpty ||
+        (length > Profile.maxTemplateLength && length > profile.smsTemplate.runes.length)) {
       throw const ProfileValidationException(ProfileValidationError.templateInvalid);
     }
     final offsets = {...reminderOffsetsDays}.toList()..sort((a, b) => b.compareTo(a));

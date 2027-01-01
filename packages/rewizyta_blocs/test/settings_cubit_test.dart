@@ -154,6 +154,17 @@ void main() {
       expect(cubit.state.template, 'Cześć {firma}');
     });
 
+    test('S450: addPlaceholder does nothing when the template has no room', () async {
+      final cubit = await loaded();
+      final full = 'a' * Profile.maxTemplateLength;
+
+      cubit
+        ..update(template: full)
+        ..addPlaceholder('imie');
+
+      expect(cubit.state.template, full);
+    });
+
     test('toggleOffset adds an offset in order and removes one', () async {
       final cubit = await loaded();
 

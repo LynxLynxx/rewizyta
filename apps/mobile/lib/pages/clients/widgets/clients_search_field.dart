@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 // The read in build is the field's one-time initialValue.
@@ -14,11 +15,16 @@ class const ClientsSearchField({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.md),
-      child: TextFormField(
+      child: LimitedField(
+        limit: TextLimits.name,
         initialValue: context.read<ClientsCubit>().state.query,
-        onChanged: (query) => context.read<ClientsCubit>().search(query),
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(hintText: context.l10n.clientsSearchHint),
+        builder: (controller, formatters) => TextFormField(
+          controller: controller,
+          inputFormatters: formatters,
+          onChanged: (query) => context.read<ClientsCubit>().search(query),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(hintText: context.l10n.clientsSearchHint),
+        ),
       ),
     );
   }

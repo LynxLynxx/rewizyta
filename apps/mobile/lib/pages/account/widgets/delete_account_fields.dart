@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 class const DeleteAccountPasswordField({super.key}) extends StatelessWidget {
@@ -31,12 +32,15 @@ class const DeleteAccountWordField({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final isEditing = context.select<DeleteAccountCubit, bool>((cubit) => cubit.state.isEditing);
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.accountDeleteWordLabel(l10n.accountDeleteWord),
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<DeleteAccountCubit>().state.word,
+      limit: TextLimits.shortValue,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<DeleteAccountCubit>().state.word,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<DeleteAccountCubit>().update(word: value),
         enabled: isEditing,
         autocorrect: false,

@@ -70,7 +70,7 @@ abstract interface class SyncRepository() {
   /// replaced its entry with a new id, which stays.
   Future<void> acknowledge(Iterable<int> ids);
 
-  /// Keeps, per entry id, why the server rejected it ('<sqlstate>: <message>')
+  /// Keeps, per entry id, why the server rejected it (`<sqlstate>: <message>`)
   /// and counts in `attempts` the answers in a row that did. A 23503 (the row
   /// only waits for its parent) is kept but sets the count back to zero. A
   /// push that got no answer records nothing, so it neither counts nor clears.

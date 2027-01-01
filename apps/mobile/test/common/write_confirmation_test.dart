@@ -14,7 +14,9 @@ void main() {
   }) async {
     await tester.pumpApp(
       const Scaffold(),
-      connection: connectionCubit(AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none)),
+      connection: connectionCubit(
+        AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none),
+      ),
     );
     tester
         .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))

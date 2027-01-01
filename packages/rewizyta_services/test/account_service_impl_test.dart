@@ -22,9 +22,12 @@ void main() {
   late AccountServiceImpl service;
   final zip = Uint8List.fromList([80, 75, 3, 4]);
 
-  void leaveUnsent(int count) => when(
-    outbox.watchOutbox,
-  ).thenAnswer((_) => Stream.value((count: count, lastId: count == 0 ? null : count, hasRefused: false)));
+  void leaveUnsent(int count) =>
+      when(
+        outbox.watchOutbox,
+      ).thenAnswer(
+        (_) => Stream.value((count: count, lastId: count == 0 ? null : count, hasRefused: false)),
+      );
 
   setUp(() {
     api = MockAccountApi();

@@ -20,6 +20,20 @@
   "@databaseResetNotice": {
     "description": "Dialog shown once after the local database could not be opened and a new one was started."
   },
+  "fieldCounter": "{length}/{limit}",
+  "@fieldCounter": {
+    "description": "Under a text field near its limit: characters used and the limit.",
+    "placeholders": {"length": {"type": "int"}, "limit": {"type": "int"}}
+  },
+  "fieldCounterSemantics": "{length} z {limit} znaków",
+  "@fieldCounterSemantics": {
+    "description": "What a screen reader says for the counter under a text field.",
+    "placeholders": {"length": {"type": "int"}, "limit": {"type": "int"}}
+  },
+  "fieldLimitNear": "Zbliżasz się do limitu znaków.",
+  "@fieldLimitNear": {
+    "description": "Read aloud once by a screen reader when the counter of a text field appears."
+  },
   "offlineBanner": "Bez zasięgu. Wszystko działa.",
   "@offlineBanner": {
     "description": "Dark banner above every tab while the phone is offline: reassures, never blocks."

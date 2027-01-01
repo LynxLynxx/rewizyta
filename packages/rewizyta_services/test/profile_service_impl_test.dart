@@ -253,6 +253,20 @@ void main() {
         );
       });
 
+      test('S452: a longer stored template may stay or shrink, not grow', () async {
+        final long = 'a' * (Profile.maxTemplateLength + 10);
+        when(
+          repository.watch,
+        ).thenAnswer((_) => Stream.value(profile.copyWith(smsTemplate: long)));
+
+        expect((await save(smsTemplate: long)).smsTemplate, long);
+        expect((await save(smsTemplate: long.substring(1))).smsTemplate, long.substring(1));
+        await expectLater(
+          save(smsTemplate: '${long}a'),
+          invalid(ProfileValidationError.templateInvalid),
+        );
+      });
+
       test('no offsets, or one out of range', () async {
         await expectLater(save(offsets: []), invalid(ProfileValidationError.offsetsInvalid));
         await expectLater(save(offsets: [0]), invalid(ProfileValidationError.offsetsInvalid));

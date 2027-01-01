@@ -388,7 +388,11 @@ void main() {
       await tester.pumpWidget(
         App(
           router: router,
-          connection: connectionCubit(AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none)),
+          connection: connectionCubit(
+            AppConnectionState(
+              banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none,
+            ),
+          ),
         ),
       );
       unawaited(router.push('/settings'));

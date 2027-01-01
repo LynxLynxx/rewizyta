@@ -207,6 +207,24 @@ each path is a budget: a change that adds a step needs a reason.
   sends nothing. Actions that need the server (buy, export, delete account,
   promo code) say "Wymaga internetu" and stay disabled until online
   (`NeedsInternet`; built for the export, the account deletion and the promo code, buying uses it when it arrives).
+- **A refused change.** When the server rejected the same change in two
+  answers in a row, the notice `syncRejectedBanner` takes the banner's place on
+  the tabs; without a connection the offline banner comes first. A tap on it
+  opens the mail app to the contact address (a snackbar says so when there is
+  none), and a screen reader hears it once. A change that only waits for its
+  parent (23503) and a run with no answer do not count. The notice goes by
+  itself once no change is refused: it was edited, deleted or taken by the
+  server. It is read from the outbox, so it survives a restart.
+- **Length of texts.** Every text field has a limit (`TextLimits` in
+  `rewizyta_models`): notes 2,000 characters, addresses 300, names and titles
+  200, the SMS template and text 1,000, e-mail 254, password 256, phone and
+  promo code 32, short values (codes, dates, hours, numbers, prices, postal
+  code, the deletion word) 16. A field takes no more, typed or pasted; of a
+  paste, what fits comes in. Under a field with less than a tenth left a counter
+  appears, announced once to a screen reader. A stored text that is already
+  longer opens whole, can be shortened and saved, and is never cut. Contacts
+  taken from the phone are cut to the limits, apart from the number, which is
+  checked as a number.
 - **Data loaded again.** When the local database could not be opened and a new
   one was started, the next time the app is on screen a dialog says
   `databaseResetNotice`, once, on whatever screen is up; only its OK button

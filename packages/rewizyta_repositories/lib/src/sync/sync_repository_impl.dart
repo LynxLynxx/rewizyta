@@ -82,7 +82,8 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
     );
     final query = _db.selectOnly(_db.outbox)..addColumns([count, lastId, refused]);
     return query.watchSingle().map(
-      (row) => (count: row.read(count)!, lastId: row.read(lastId), hasRefused: row.read(refused)! > 0),
+      (row) =>
+          (count: row.read(count)!, lastId: row.read(lastId), hasRefused: row.read(refused)! > 0),
     );
   }
 
@@ -119,8 +120,7 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
   /// The kept message is the server's refusal of the row, not a 23503 and not
   /// the failure name an older build kept for a push with no answer.
   Expression<bool> get _isRefusal =>
-      _db.outbox.lastError.like('_____: %') &
-      _db.outbox.lastError.like('$_waitsForParent%').not();
+      _db.outbox.lastError.like('_____: %') & _db.outbox.lastError.like('$_waitsForParent%').not();
 
   static const _waitsForParent = '23503:';
 

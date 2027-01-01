@@ -604,6 +604,17 @@ void main() {
       expect(rows.rows, hasLength(2));
     });
 
+    test('S452: cuts a contact to the limits', () async {
+      await importing.importContacts([
+        PickedContact(name: 'n' * 250, addressLine: 'a' * 350, town: 't' * 250),
+      ]);
+
+      final client = rows.rows.values.single;
+      expect(client.name, 'n' * TextLimits.name);
+      expect(client.addressLine, 'a' * TextLimits.address);
+      expect(client.town, 't' * TextLimits.name);
+    });
+
     test('skips a number already in the book in another spelling', () async {
       store();
 

@@ -44,10 +44,13 @@ class const _AddressField({
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return LabeledField(
+    return LimitedField(
       label: l10n.settingsHome,
-      child: TextFormField(
-        initialValue: initialAddress,
+      limit: TextLimits.address,
+      initialValue: initialAddress,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: onChanged,
         onFieldSubmitted: (_) => onSubmitted(),
         autofillHints: const [AutofillHints.fullStreetAddress],

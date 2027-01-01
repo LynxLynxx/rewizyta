@@ -10,6 +10,7 @@ import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 class const SettingsTextField({
   super.key,
   required final String label,
+  required final int limit,
   required final String Function(SettingsState state) valueOf,
   required final void Function(SettingsCubit cubit, String value) onChanged,
   final ProfileValidationError? error,
@@ -24,12 +25,15 @@ class const SettingsTextField({
     final hasError = context.select<SettingsCubit, bool>(
       (cubit) => error != null && cubit.state.error == error,
     );
-    return LabeledField(
+    return LimitedField(
       label: label,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: valueOf(context.read<SettingsCubit>().state),
+      limit: limit,
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: valueOf(context.read<SettingsCubit>().state),
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => onChanged(context.read<SettingsCubit>(), value),
         keyboardType: keyboardType,
         textCapitalization: textCapitalization,

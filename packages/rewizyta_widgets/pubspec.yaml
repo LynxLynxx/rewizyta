@@ -14,6 +14,8 @@ dependencies:
   material_ui: ^1.11.1
   rewizyta_localization:
     path: ../rewizyta_localization
+  rewizyta_models:
+    path: ../rewizyta_models
   rewizyta_view_models:
     path: ../rewizyta_view_models
 

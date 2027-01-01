@@ -57,10 +57,13 @@ class _SmsSheetState() extends State<SmsSheet> {
       children: [
         Text(l10n.clientSms, style: context.textTheme.headlineSmall),
         const SizedBox(height: AppSpacing.md),
-        LabeledField(
+        LimitedField(
           label: l10n.smsText,
-          child: TextField(
-            controller: _controller,
+          limit: TextLimits.smsText,
+          controller: _controller,
+          builder: (controller, formatters) => TextField(
+            controller: controller,
+            inputFormatters: formatters,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
             minLines: 3,

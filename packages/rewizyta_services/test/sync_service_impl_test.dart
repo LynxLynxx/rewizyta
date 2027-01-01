@@ -1236,7 +1236,11 @@ void main() {
         verifyNever(() => api.pull(any()));
         expect(service.status.pendingCount, 2);
 
-        outbox.add((count: 1, lastId: 7, hasRefused: false)); // an acknowledgement or a failure record
+        outbox.add((
+          count: 1,
+          lastId: 7,
+          hasRefused: false,
+        )); // an acknowledgement or a failure record
         async.elapse(debounce * 2);
         verifyNever(() => api.pull(any()));
 

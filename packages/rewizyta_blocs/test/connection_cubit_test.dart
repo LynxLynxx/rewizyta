@@ -31,7 +31,10 @@ void main() {
     final cubit = build();
     addTearDown(cubit.close);
 
-    expect(cubit.state, const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2));
+    expect(
+      cubit.state,
+      const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2),
+    );
   });
 
   blocTest<ConnectionCubit, AppConnectionState>(

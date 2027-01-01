@@ -68,7 +68,11 @@ void main() {
       await tester.pumpWidget(
         App(
           router: router,
-          connection: connectionCubit(AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none)),
+          connection: connectionCubit(
+            AppConnectionState(
+              banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none,
+            ),
+          ),
         ),
       );
       final popped = router.push<String>('/form');
@@ -116,6 +120,20 @@ void main() {
     expect(await popped, isNull);
     expect(find.text(tester.element(find.text('under')).l10n.clientAdded), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S452: a longer stored note opens whole and loses only what is deleted', (
+    tester,
+  ) async {
+    final note = 'a' * (TextLimits.note + 100);
+    when(() => cubit.state).thenReturn(ClientFormState(isEditing: true, note: note));
+
+    await tester.pumpApp(subject());
+    final field = find.widgetWithText(TextFormField, note);
+    await tester.scrollUntilVisible(field, 200, scrollable: find.byType(Scrollable).first);
+    await tester.enterText(field, note.substring(1));
+
+    verify(() => cubit.update(note: note.substring(1))).called(1);
   });
 
   testWidgets('an edit shows the loaded fields and saves through the cubit', (tester) async {

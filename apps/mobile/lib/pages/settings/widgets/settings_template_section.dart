@@ -17,6 +17,7 @@ class const SettingsTemplateSection({super.key}) extends StatelessWidget {
       children: [
         SettingsTextField(
           label: l10n.settingsTemplate,
+          limit: TextLimits.smsTemplate,
           valueOf: (state) => state.template,
           onChanged: (cubit, value) => cubit.update(template: value),
           error: ProfileValidationError.templateInvalid,

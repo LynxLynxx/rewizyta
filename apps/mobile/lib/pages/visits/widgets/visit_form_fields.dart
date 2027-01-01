@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
+import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
@@ -9,12 +10,15 @@ class const VisitDateField({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final error = context.select<VisitFormCubit, LastVisitError?>((cubit) => cubit.state.dateError);
-    return LabeledField(
+    return LimitedField(
       label: l10n.visitDate,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<VisitFormCubit>().state.date,
+      limit: TextLimits.shortValue,
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<VisitFormCubit>().state.date,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<VisitFormCubit>().update(date: value),
         keyboardType: TextInputType.datetime,
         textInputAction: TextInputAction.next,
@@ -48,12 +52,15 @@ class const VisitPriceField({super.key}) extends StatelessWidget {
 class const VisitNoteField({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return LimitedField(
       label: context.l10n.clientNote,
-      child: TextFormField(
-        // Taken once by the field (CLAUDE.md, "Rebuild scope").
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<VisitFormCubit>().state.note,
+      limit: TextLimits.note,
+      // Taken once by the field (CLAUDE.md, "Rebuild scope").
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<VisitFormCubit>().state.note,
+      builder: (controller, formatters) => TextFormField(
+        controller: controller,
+        inputFormatters: formatters,
         onChanged: (value) => context.read<VisitFormCubit>().update(note: value),
         textCapitalization: TextCapitalization.sentences,
         maxLines: null,

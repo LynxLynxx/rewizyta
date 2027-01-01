@@ -168,7 +168,9 @@ void main() {
             ),
           ),
         ),
-        connection: connectionCubit(AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none)),
+        connection: connectionCubit(
+          AppConnectionState(banner: isOffline ? ConnectionBanner.offline : ConnectionBanner.none),
+        ),
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();

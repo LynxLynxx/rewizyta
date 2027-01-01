@@ -487,8 +487,8 @@ a second policy to a synced table: the own-rows rule below stays the only one.
 | `op` | `TEXT` | `upsert` or `delete`. |
 | `payload` | `TEXT` | Full row as JSON. |
 | `created_at` | `TEXT` | |
-| `attempts` | `INTEGER` default 0 | |
-| `last_error` | `TEXT` | |
+| `attempts` | `INTEGER` default 0 | Server answers in a row that rejected the entry; 0 after a 23503. |
+| `last_error` | `TEXT` | `<sqlstate>: <message>` of the last rejection. |
 
 Written with the row in one transaction (`OutboxWriter.upsertSynced`). A newer
 write to the same row replaces its pending entry: the payload is the whole
@@ -1021,7 +1021,7 @@ Response:
 - Every key is always present; only the tables with entries appear inside it, so `{}` means none.
 - Acknowledgement: a 2xx return acknowledges every row the phone sent. Applied, stale and purged
   rows are done. Rejected rows stay in the outbox with `attempts`/`last_error` and do not block
-  the rest. A non-2xx response or a thrown error acknowledges nothing.
+  the rest. A non-2xx response or a thrown error acknowledges nothing and records nothing.
 - A new row whose parent was purged (created offline under it) is `rejected` 23503 until the
   phone applies the parent's purge, which deletes the row locally with its parent.
 
