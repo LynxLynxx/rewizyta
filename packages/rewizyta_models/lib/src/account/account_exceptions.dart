@@ -52,6 +52,9 @@ enum PromoRefusal() {
   /// Another account has used it.
   codeUsed,
 
+  /// The code's address has not been confirmed.
+  unconfirmed,
+
   /// The account has already used another code.
   accountRedeemed,
 
