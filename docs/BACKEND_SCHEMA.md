@@ -819,7 +819,7 @@ needs; they keep the daily job and the database fast for everyone.
 |---|---|---|
 | `user_id` | `uuid` → `auth.users` on delete cascade | PK with `entity`. |
 | `entity` | `text` | The counted table. |
-| `n` | `integer` not null | The rows stored at the last count plus every insert since: an upper bound. |
+| `n` | `integer` not null | Every row inserted less the purged rows taken off so far: an upper bound of the rows stored. |
 | `counted_at` | `timestamptz` not null default `now()` | The newest purge (`tombstones.purged_at`) that `n` takes into account. |
 
 RLS enabled and forced with no policy, and no grant to `anon`, `authenticated`
@@ -836,9 +836,9 @@ jobs are not limited. An upsert that updates a stored row and an insert that
 does nothing are not counted, so stored rows can always be changed and deleted.
 
 The purge does not write `row_counts`, so it never waits for a push. An insert
-that takes a counter over its limit looks for a purge of that account and table
-newer than `counted_at`, and then counts the stored rows again. So after a purge
-removes rows, as many new ones fit. Deleting the account removes its counters
+that takes a counter over its limit subtracts the tombstones of that account and
+table newer than `counted_at`, one per purged row. So after a purge removes rows,
+as many new ones fit. Deleting the account removes its counters
 through the cascade.
 
 The trigger keeps the place of the counter it updated in a transaction setting

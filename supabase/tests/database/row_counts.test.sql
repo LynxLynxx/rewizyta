@@ -4,7 +4,7 @@
 -- Run with `supabase test db`.
 begin;
 
-select plan(48);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('f2000000-0000-4000-8000-00000000000a', 'rows-a@example.com'),
@@ -323,15 +323,21 @@ reset role;
 select pg_temp.age_deleted('trades');
 select public.purge_deleted();
 set local role authenticated;
--- Three are deleted: the one above and two more.
-select lives_ok(pg_temp.trades(3), 'S448: after the purge removes 3 rows, 3 new ones fit');
+-- Three are deleted: the one above and two more. Fewer than that go in first,
+-- then the rest as a later call would: transaction settings are gone.
+select lives_ok(pg_temp.trades(2), 'S448: after the purge removes 3 rows, 2 new ones fit');
+reset role;
+select is(pg_temp.counts('b', 'trades'), '49 of 49', 'S448: and are counted once each');
+select set_config('rewizyta.row_count', '', true);
+set local role authenticated;
+select lives_ok(pg_temp.trades(1), 'S448: the third fits in a later call');
 select throws_ok(
   pg_temp.trades(1), '23514', 'trades: an account stores at most 50 rows', 'S448: and no more'
 );
 reset role;
 select is(pg_temp.counts('b', 'trades'), '50 of 50', 'S448: the counter holds the stored rows');
 
--- Rows a purge removes by cascade: the equipment of account A's client.
+-- Rows a purge removes by cascade: the four equipment of account A's client.
 select pg_temp.set_counter('a', 'equipment', 20000);
 update public.clients set deleted_at = now() where id = '10000000-0000-4000-8000-00000000f209';
 select pg_temp.age_deleted('clients');
@@ -345,7 +351,9 @@ select lives_ok(
   'S448: rows removed by cascade make room too'
 );
 reset role;
-select is(pg_temp.counts('a', 'equipment'), '1 of 1', 'S448: and the equipment is counted again');
+select is(
+  pg_temp.counts('a', 'equipment'), '19997 of 1', 'S448: the counter drops by the four removed'
+);
 
 set local role service_role;
 select public.delete_account('f2000000-0000-4000-8000-00000000000a');

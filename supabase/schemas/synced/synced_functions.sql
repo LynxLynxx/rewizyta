@@ -87,8 +87,8 @@ $$;
 -- refuses only the phone's insert over the limit. After insert, so an upsert
 -- that updates and an insert that does nothing are not counted. The purge does
 -- not lower a counter (so it never waits for one and cannot deadlock with a
--- push): a counter over its limit is counted again here when a newer purge
--- removed rows of that account and table. Security definer: row_counts has no
+-- push): a counter over its limit is lowered here by the rows of that account
+-- and table a newer purge removed. Security definer: row_counts has no
 -- grants. The message holds nothing of the row, because sync_push hands it back.
 --
 -- Lock order with delete_account: the foreign key from the row to auth.users is
@@ -105,6 +105,7 @@ declare
   v_n integer;
   v_counted_at timestamptz;
   v_at tid;
+  v_purged integer;
   v_purged_at timestamptz;
 begin
   -- rewizyta.row_count is where this transaction left the counter: a hint, so a
@@ -133,21 +134,16 @@ begin
     return null;
   end if;
 
-  -- rewizyta.recounted: a count made in a statement of several rows already has
-  -- the rows after this one, which add themselves again. So a counter counted in
-  -- this transaction is counted again, not refused.
-  select max(t.purged_at) into v_purged_at from public.tombstones t
-  where t.user_id = new.user_id and t.entity = tg_table_name
-    and (t.purged_at > v_counted_at
-      or pg_catalog.current_setting('rewizyta.recounted', true) = tg_table_name || new.user_id);
-  if v_purged_at is not null then
-    -- A later statement, so its snapshot has that purge's deletes.
-    execute pg_catalog.format('select count(*) from public.%I where user_id = $1', tg_table_name)
-    into v_n using new.user_id;
-    update public.row_counts set n = v_n, counted_at = v_purged_at
-    where user_id = new.user_id and entity = tg_table_name;
+  -- The purge removed one row per tombstone since the last count. Subtracted,
+  -- not counted in the table: in a statement of several rows, the table already
+  -- holds the ones that have yet to add themselves.
+  select count(*)::integer, max(t.purged_at) into v_purged, v_purged_at from public.tombstones t
+  where t.user_id = new.user_id and t.entity = tg_table_name and t.purged_at > v_counted_at;
+  if v_purged > 0 then
+    update public.row_counts set n = n - v_purged, counted_at = v_purged_at
+    where user_id = new.user_id and entity = tg_table_name
+    returning n into v_n;
     if v_n <= v_limit then
-      perform pg_catalog.set_config('rewizyta.recounted', tg_table_name || new.user_id, true);
       return null;
     end if;
   end if;

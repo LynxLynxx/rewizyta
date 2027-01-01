@@ -304,9 +304,9 @@ create table public.tombstones (
 
 -- ---------------------------------------------------------------------------
 -- row_counts: how many rows of each synced table one account stores, for the
--- limits of count_rows() (docs/BACKEND_SCHEMA.md, "row_counts"). n is the rows
--- stored at the last count plus every insert since: an upper bound, because the
--- purge does not lower it.
+-- limits of count_rows() (docs/BACKEND_SCHEMA.md, "row_counts"). n is every row
+-- inserted less the purged ones taken off so far: an upper bound, because the
+-- purge itself does not lower it.
 -- ---------------------------------------------------------------------------
 
 create table public.row_counts (
