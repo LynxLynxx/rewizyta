@@ -796,6 +796,22 @@
   "@accountLead": {
     "description": "Konto: what signing out keeps."
   },
+  "accountEmailHint": "Służy tylko do logowania. Numer, który widzą klienci, zmienisz w ustawieniach.",
+  "@accountEmailHint": {
+    "description": "Account screen: under the account's e-mail address."
+  },
+  "accountChangePassword": "Zmień hasło",
+  "@accountChangePassword": {
+    "description": "Account screen: the button that opens the password change sheet, and the sheet's title."
+  },
+  "accountCurrentPassword": "Obecne hasło",
+  "@accountCurrentPassword": {
+    "description": "Password change sheet: label of the current password field."
+  },
+  "accountPasswordChanged": "Zmieniono hasło.",
+  "@accountPasswordChanged": {
+    "description": "Snackbar after the password was changed."
+  },
   "accountAnalytics": "Statystyki użycia",
   "@accountAnalytics": {
     "description": "Account screen: the switch that allows usage statistics."

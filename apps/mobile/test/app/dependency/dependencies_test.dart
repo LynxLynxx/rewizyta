@@ -124,6 +124,7 @@ void main() {
       expect(resolved.whereType<ConnectionCubit>(), hasLength(1));
       expect(resolved.whereType<SignInCubit>(), hasLength(1));
       expect(resolved.whereType<DeleteAccountCubit>(), hasLength(1));
+      expect(resolved.whereType<ChangePasswordCubit>(), hasLength(1));
       expect(resolved.whereType<RestoreCubit>(), hasLength(1));
       expect(resolved.whereType<SyncService>(), hasLength(1));
       expect(resolved.whereType<DevicesService>(), hasLength(1));

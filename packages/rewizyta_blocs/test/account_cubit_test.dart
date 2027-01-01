@@ -56,6 +56,22 @@ void main() {
     expect(cubit.state.hasUnsent, isTrue);
   });
 
+  test(
+    'S365: holds the address of the session, keeps it on updates, hides it in toString',
+    () async {
+      when(() => authService.email).thenReturn('dev@example.com');
+      final cubit = build()..init();
+      addTearDown(cubit.close);
+
+      statuses.add(const SyncStatus());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.state.email, 'dev@example.com');
+      expect(cubit.state.pendingCount, 0);
+      expect(cubit.state.toString(), isNot(contains('dev@example.com')));
+    },
+  );
+
   test('follows the outbox while the screen is open', () async {
     final cubit = build()..init();
     addTearDown(cubit.close);

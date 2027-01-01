@@ -12,6 +12,8 @@ export 'src/booking/booking_cubit.dart';
 export 'src/booking/booking_state.dart';
 export 'src/catalog/catalog_cubit.dart';
 export 'src/catalog/catalog_state.dart';
+export 'src/change_password/change_password_cubit.dart';
+export 'src/change_password/change_password_state.dart';
 export 'src/client_detail/client_detail_cubit.dart';
 export 'src/client_detail/client_detail_state.dart';
 export 'src/client_form/client_form_cubit.dart';
