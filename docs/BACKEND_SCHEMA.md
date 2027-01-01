@@ -30,6 +30,7 @@
   - [`rate_limits` – counters for public endpoints](#rate_limits--counters-for-public-endpoints)
 - [Row Level Security](#row-level-security)
   - [`tombstones` – ids that were purged](#tombstones--ids-that-were-purged)
+  - [`row_counts` – how many rows an account stores](#row_counts--how-many-rows-an-account-stores)
   - [`account_deletions` – audit trail without personal data](#account_deletions--audit-trail-without-personal-data)
 - [Personal data, encryption and retention](#personal-data-encryption-and-retention)
 - [Sync support in Postgres](#sync-support-in-postgres)
@@ -112,7 +113,7 @@ it rather than storing it.
      └── * devices  (push tokens)
 
  local only:  outbox, sync_state, app_settings
- remote only: tombstones, waitlist_signups, promo_redemptions, waitlist_launch, waitlist_opt_outs, rate_limits, account_deletions
+ remote only: tombstones, row_counts, waitlist_signups, promo_redemptions, waitlist_launch, waitlist_opt_outs, rate_limits, account_deletions
 ```
 
 ## Synced tables
@@ -683,7 +684,7 @@ soft and the physical ones (purge, account deletion) run as the server.
 full set, which hosted projects stopped doing by default for new tables on
 2026-10-30.
 
-`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions`, `waitlist_launch` and `rate_limits` get RLS with no policy.
+`profiles` uses `user_id` as well. `waitlist_signups`, `promo_redemptions`, `waitlist_launch`, `rate_limits` and `row_counts` get RLS with no policy.
 A portal user (client portal, after MVP) matches no policy anywhere and reads
 only through the `portal_*` functions described under `client_links`.
 `anon` may run two functions, `public.keepalive()` and
@@ -793,6 +794,56 @@ type between the check and the commit) rolls back the whole night, and the next
 night retries. Measured locally (2026-12-03): 15,000 soft-deleted clients with
 an appointment, a visit, a visit item, an equipment row and a reminder each,
 90,000 rows and tombstones, took 4.8 s; `postgres` has no statement timeout.
+
+### `row_counts` – how many rows an account stores
+
+One account stores at most this many rows in each table, soft-deleted rows
+waiting for the purge included. The numbers are far above what one technician
+needs; they keep the daily job and the database fast for everyone.
+
+| Table | Rows per account |
+|---|---|
+| `clients` | 5,000 |
+| `equipment` | 20,000 |
+| `visits` | 50,000 |
+| `appointments` | 50,000 |
+| `visit_items` | 100,000 |
+| `service_types` | 500 |
+| `trades` | 50 |
+| `devices` | 100 |
+| `reminders` | 100,000 (automatic and manual) |
+
+`profiles` has no limit: one row per account, made at sign-up.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | `uuid` → `auth.users` on delete cascade | PK with `entity`. |
+| `entity` | `text` | The counted table. |
+| `n` | `integer` not null | The rows stored at the last count plus every insert since: an upper bound. |
+| `counted_at` | `timestamptz` not null default `now()` | The newest purge (`tombstones.purged_at`) that `n` takes into account. |
+
+RLS enabled and forced with no policy, and no grant to `anon`, `authenticated`
+or `service_role`: only the trigger and the migrations write it.
+
+The trigger `count_rows`, `after insert … for each row`, is on every synced
+table but `profiles`, and its argument is the limit
+(`synced_triggers.sql`, the one place of the numbers). A new synced table without
+it fails `row_counts.test.sql`. It counts every insert, whoever writes, and
+refuses only one by `authenticated`: SQLSTATE 23514, `<table>: an account stores
+at most <limit> rows`. So the limit holds for `sync_push`, where the row is one
+`rejected` row, and for the Data API, where the statement fails; the server's
+jobs are not limited. An upsert that updates a stored row and an insert that
+does nothing are not counted, so stored rows can always be changed and deleted.
+
+The purge does not write `row_counts`, so it never waits for a push. An insert
+that takes a counter over its limit looks for a purge of that account and table
+newer than `counted_at`, and then counts the stored rows again. So after a purge
+removes rows, as many new ones fit. Deleting the account removes its counters
+through the cascade.
+
+The trigger keeps the place of the counter it updated in a transaction setting
+(`rewizyta.row_count`): an update by key walks every earlier version of the row
+in the transaction, which made a large push measurably slower.
 
 ### `account_deletions` – audit trail without personal data
 
@@ -1103,7 +1154,9 @@ grants are in `synced_security.sql`, the tests in
 **`sync_push`** walks a fixed list of tables, parents first (trades,
 service_types, clients, equipment, appointments, visits, visit_items,
 reminders, devices, profiles); a table name is never taken from the request,
-and an unknown key is ignored. It starts with `set constraints all immediate`,
+and an unknown key is ignored. It first takes an advisory lock on the account
+(`pg_advisory_xact_lock`), so the pushes of one account run one after the other
+and two cannot wait for each other's rows and `row_counts` counters. Then it runs `set constraints all immediate`,
 so a foreign key is checked at the end of each row's statement rather than at
 commit: a row whose parent is neither on the server nor earlier in the call is
 a `rejected` 23503 on its own, instead of a commit that fails the whole call on

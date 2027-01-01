@@ -225,8 +225,8 @@ select is(
 ) from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;
 select is(
   pg_temp.user_id_tables(),
-  'appointments, clients, devices, equipment, profiles, promo_redemptions, reminders, service_types, tombstones, trades, visit_items, visits',
-  'those are the ten synced tables, tombstones and promo_redemptions'
+  'appointments, clients, devices, equipment, profiles, promo_redemptions, reminders, row_counts, service_types, tombstones, trades, visit_items, visits',
+  'those are the ten synced tables, tombstones, row_counts and promo_redemptions'
 );
 select is(pg_temp.key_count(u), 1, 'before the deletion the account has its data key')
 from unnest(array['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']) u;

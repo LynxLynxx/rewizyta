@@ -82,6 +82,80 @@ begin
 end;
 $$;
 
+-- The limit on how many rows of one table an account stores (synced_triggers.sql
+-- holds the numbers). Counts every insert into row_counts, whoever writes, and
+-- refuses only the phone's insert over the limit. After insert, so an upsert
+-- that updates and an insert that does nothing are not counted. The purge does
+-- not lower a counter (so it never waits for one and cannot deadlock with a
+-- push): a counter over its limit is counted again here when a newer purge
+-- removed rows of that account and table. Security definer: row_counts has no
+-- grants. The message holds nothing of the row, because sync_push hands it back.
+--
+-- Lock order with delete_account: the foreign key from the row to auth.users is
+-- checked first (RI_ConstraintTrigger_* sorts before count_rows), so whoever
+-- holds a counter already holds that account's row.
+create function public.count_rows()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_limit constant integer := tg_argv[0]::integer;
+  v_n integer;
+  v_counted_at timestamptz;
+  v_at tid;
+  v_purged_at timestamptz;
+begin
+  -- rewizyta.row_count is where this transaction left the counter: a hint, so a
+  -- wrong one finds nothing. Without it every update by key walks all earlier
+  -- versions of the row, and a push of 500 rows took 22-35 % longer, not 11-16 %.
+  update public.row_counts c set n = c.n + 1
+  where c.ctid = nullif(pg_catalog.current_setting('rewizyta.row_count', true), '')::tid
+    and c.user_id = new.user_id and c.entity = tg_table_name
+  returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
+  if not found then
+    update public.row_counts c set n = c.n + 1
+    where c.user_id = new.user_id and c.entity = tg_table_name
+    returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
+    if not found then
+      -- The account's first row here; the conflict is a second session's.
+      insert into public.row_counts as c (user_id, entity, n) values (new.user_id, tg_table_name, 1)
+      on conflict (user_id, entity) do update set n = c.n + 1
+      returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
+    end if;
+  end if;
+  perform pg_catalog.set_config('rewizyta.row_count', v_at::text, true);
+
+  -- The role setting, not current_user: that is the owner in here, and
+  -- security definer does not change the setting.
+  if v_n <= v_limit or pg_catalog.current_setting('role') <> 'authenticated' then
+    return null;
+  end if;
+
+  -- rewizyta.recounted: a count made in a statement of several rows already has
+  -- the rows after this one, which add themselves again. So a counter counted in
+  -- this transaction is counted again, not refused.
+  select max(t.purged_at) into v_purged_at from public.tombstones t
+  where t.user_id = new.user_id and t.entity = tg_table_name
+    and (t.purged_at > v_counted_at
+      or pg_catalog.current_setting('rewizyta.recounted', true) = tg_table_name || new.user_id);
+  if v_purged_at is not null then
+    -- A later statement, so its snapshot has that purge's deletes.
+    execute pg_catalog.format('select count(*) from public.%I where user_id = $1', tg_table_name)
+    into v_n using new.user_id;
+    update public.row_counts set n = v_n, counted_at = v_purged_at
+    where user_id = new.user_id and entity = tg_table_name;
+    if v_n <= v_limit then
+      perform pg_catalog.set_config('rewizyta.recounted', tg_table_name || new.user_id, true);
+      return null;
+    end if;
+  end if;
+
+  raise exception '%: an account stores at most % rows', tg_table_name, v_limit using errcode = '23514';
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- sync_push / sync_pull: how the phone syncs (docs/BACKEND_SCHEMA.md, "Sync
 -- support in Postgres", which holds the wire contract). Both run as the caller,
@@ -230,6 +304,10 @@ begin
   if v_uid is null then
     raise exception 'sync_push: no session' using errcode = '28000';
   end if;
+
+  -- The pushes of one account run one after the other: each holds row_counts
+  -- counters and stored rows until it ends, so two could wait for each other.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_uid::text, 0));
 
   -- Foreign keys are checked at the end of each row's statement instead of at
   -- commit, so a row whose parent is missing is rejected on its own rather than
