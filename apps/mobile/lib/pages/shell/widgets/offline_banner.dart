@@ -134,9 +134,13 @@ class const _RefusedText() extends StatelessWidget {
               TextSpan(
                 children: [
                   TextSpan(text: text.substring(0, start)),
-                  const TextSpan(
+                  TextSpan(
                     text: contactEmail,
-                    style: TextStyle(decoration: TextDecoration.underline),
+                    // The theme's decoration colour is ink, invisible here.
+                    style: TextStyle(
+                      decoration: TextDecoration.underline,
+                      decorationColor: style?.color,
+                    ),
                   ),
                   TextSpan(text: text.substring(end)),
                 ],

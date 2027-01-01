@@ -324,6 +324,18 @@ void main() {
       expect(notice(tester), findsNothing);
     });
 
+    testWidgets('the address is underlined in the colour of the text', (tester) async {
+      await pump(tester);
+
+      final style = tester.widget<Text>(notice(tester)).style!;
+      final spans = <TextStyle?>[];
+      tester.widget<Text>(notice(tester)).textSpan!.visitChildren((span) {
+        if (span is TextSpan && span.text == contactEmail) spans.add(span.style);
+        return true;
+      });
+      expect(spans.single?.decorationColor, style.color);
+    });
+
     testWidgets('a tap opens the mail app', (tester) async {
       await pump(tester);
 
