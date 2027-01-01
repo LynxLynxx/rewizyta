@@ -33,10 +33,7 @@ export type SignupResponse =
 /** Per caller: enough for a typo and a retry, too few to spray addresses. */
 export const perClientLimit = { max: 5, windowSeconds: 10 * 60 };
 
-/**
- * Everyone together. The caller key rests on a forgeable header, so this cap
- * is what keeps a flood from burning the mail vendor's free daily quota.
- */
+/** Everyone together, over an hour. */
 export const overallLimit = { max: 120, windowSeconds: 60 * 60 };
 
 /** Everyone together, over a day (the database's windows are fixed, so this is the UTC day). */

@@ -279,7 +279,7 @@ the mail (1 to 100, 50 without a body) and answers
 limit (300 on Brevo's free plan) is shared with the sign-up mails and, once Auth
 uses the same account, with its mails. Before the first call, check that the
 project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
-address as mailed (on a hosted project the function does not start with it).
+address as mailed. On a hosted project the function does not start with it.
 
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail
