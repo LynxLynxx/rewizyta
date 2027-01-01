@@ -1694,6 +1694,10 @@
   "@promoCodeUsed": {
     "description": "Under the promo code field: another account has used the code."
   },
+  "promoUnconfirmed": "Najpierw potwierdź swój adres: kliknij link w mailu z kodem.",
+  "@promoUnconfirmed": {
+    "description": "Under the promo code field: the code's e-mail address is not confirmed yet."
+  },
   "promoAccountRedeemed": "Na tym koncie użyto już kodu. Drugi nie zadziała.",
   "@promoAccountRedeemed": {
     "description": "Under the promo code field: the account has already used a code."

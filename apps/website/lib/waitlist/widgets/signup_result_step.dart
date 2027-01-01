@@ -42,7 +42,7 @@ Component signupResultStep({
             .text(
               mail == MailDelivery.sent
                   ? 'Wysłaliśmy na $email link potwierdzający i ten sam kod. '
-                        'Bez potwierdzenia nie napiszemy więcej.'
+                        'Kliknij link: kod zadziała dopiero po potwierdzeniu adresu.'
                   : 'E-mail z potwierdzeniem nie wyszedł. Zapisz kod i spróbuj ponownie za kwadrans.',
             ),
           ]),

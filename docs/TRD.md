@@ -904,7 +904,10 @@ We keep the mailing list ourselves so no vendor owns it:
    and `L` read as `0` and `1`. `redeem_promo()` (service role,
    `BACKEND_SCHEMA.md`) sets `redeemed_at` / `redeemed_by` and moves
    `profiles.paid_until` to the later of its value and today + 90 days, today
-   being the date in `Europe/Warsaw`. One code, one account; one account, one
+   being the date in `Europe/Warsaw`. A code pays out once its address is
+   confirmed (`confirmed_at`, step 2): before that the answer is `unconfirmed`,
+   nothing is written, the try counts in the hourly limit, and the same code
+   works after the confirmation. One code, one account; one account, one
    code (`promo_redemptions`). A repeat by the same account
    succeeds while the code's row exists, so a lost answer is retried.
 
@@ -913,6 +916,7 @@ We keep the mailing list ourselves so no vendor owns it:
    | redeemed, or repeated by the same account | 200 | `{"status": "redeemed", "paid_until": "YYYY-MM-DD"}` |
    | no such code, or not the shape of a code | 404 | `{"error": "unknown_code"}` |
    | used by someone else | 409 | `{"error": "code_used"}` |
+   | the code's address is not confirmed | 409 | `{"error": "unconfirmed"}` |
    | the account has used another code | 409 | `{"error": "account_redeemed"}` |
    | more than 10 tries in an hour | 429 | `{"error": "rate_limited"}` |
    | not JSON, or `code` is not a string | 400 | `{"error": "invalid_request"}` |
@@ -929,6 +933,9 @@ everyone per hour and 200 for everyone per 24 hours (`rate_limits`; the
 per-caller key is an HMAC of the IP), and at most one mail per address per 15
 minutes. The windows are fixed, so the daily one is the UTC day. The overall
 caps keep the sign-up mails within the mail provider's daily quota.
+
+A signed-in account stores a limited number of rows per table
+(`BACKEND_SCHEMA.md`, "row_counts").
 
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
@@ -1364,11 +1371,31 @@ project (`https://eu.infisical.com`). Codemagic logs in as a machine identity
 | `ANDROID_KEYSTORE_PASSWORD` | its password |
 | `ANDROID_KEY_ALIAS` | the upload key's alias |
 | `ANDROID_KEY_PASSWORD` | the key's password; the same as the keystore's for PKCS12 |
-| `SUPABASE_URL` | production |
+| `SUPABASE_URL` | production; must start with `https://` |
 | `SUPABASE_PUBLISHABLE_KEY` | production |
 | `POSTHOG_API_KEY` | required: a release is not built without error reports |
+| `POSTHOG_HOST` | optional, unset the app uses `https://eu.i.posthog.com`; when set it must start with `https://` |
 | `SUPPLY_JSON_KEY_DATA` | Play service account key (JSON); only the upload needs it |
 | `SUPPLY_RELEASE_STATUS` | optional, see above |
+
+**Server addresses.** The lane stops before the build when `SUPABASE_URL` or a
+set `POSTHOG_HOST` does not start with `https://`, and names the variable, not
+its value. Only the lane checks: a build of your own takes any address, so a
+self-hosted server on a home network works.
+
+**Raising the build tools.** They are pinned and raised by hand:
+
+- Gradle: `distributionUrl` and `distributionSha256Sum` in
+  `android/gradle/wrapper/gradle-wrapper.properties`, the sum from
+  `https://services.gradle.org/distributions/gradle-<version>-all.zip.sha256`.
+- The PostHog Android SDK: the exact version in `android/app/build.gradle.kts`,
+  raised together with `posthog_flutter`.
+- `sqlite3`, which brings SQLCipher: the constraint in `pubspec.yaml`, then
+  `flutter pub upgrade sqlite3`. The encrypted database tests must pass, and
+  `licenses/sqlcipher.txt` must match the new SQLCipher.
+
+After a library change, regenerate the licence list (above). A release build and
+`python3 tool/check_release_manifest.py` must both pass.
 
 **On a laptop.** The same lane, after `flutter pub get`, `melos run gen` and
 `melos run l10n`:
@@ -1464,7 +1491,7 @@ banner.
 
   | Variable | Effect |
   |---|---|
-  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the price and promo code ones; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
+  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the ones about the price, the app and the promo code; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
   | `PLAY_APP_ID` | The app's Google Play application id (an address cannot be passed: `jaspr build` refuses a value with `=`). Set: the hero has a button to the Play page. Empty, while the app has no public page: it says the app is coming to Google Play, with no link |
 
 - **From launch – the app's information and support site.** Not a web version
@@ -1764,8 +1791,10 @@ that the portal shows a card on the technician's instruction.
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").
   On Android 12+ some vendors still run a device-to-device transfer, so
   `res/xml/data_extraction_rules.xml` also excludes every domain from cloud
-  backup and device transfer: the database and the keystore plugin's
-  preferences must not arrive on a phone that lacks the Keystore key.
+  backup, device transfer and the transfer to an iPhone (Android 16 QPR2 and
+  later; a kind of transfer with no section takes everything): the database and
+  the keystore plugin's preferences must not arrive on a phone that lacks the
+  Keystore key.
   The auth session (access and refresh tokens, PKCE verifier) lives in the
   platform keystore through `SecureAuthStorage` (`flutter_secure_storage`), not
   supabase_flutter's plain SharedPreferences; on iOS its keychain items are

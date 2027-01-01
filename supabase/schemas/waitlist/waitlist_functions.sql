@@ -299,7 +299,9 @@ $$;
 -- Pays out a promo code to an account, for redeem-promo (which takes p_user_id
 -- from the caller's token; p_code is the stored form, REWI-XXXX-XXXX). Returns
 -- {status, paid_until}; status is redeemed, unknown_code, code_used,
--- account_redeemed or rate_limited, and paid_until is set only with redeemed.
+-- unconfirmed, account_redeemed or rate_limited, and paid_until is set only
+-- with redeemed. A code pays out once its address is confirmed (confirmed_at);
+-- a repeat of a payout answers redeemed whatever confirmed_at says.
 --
 -- Lock order: the profile, so one account cannot use two codes at once, then
 -- the code's row, so two accounts cannot use one code. Each check after a lock
@@ -335,6 +337,10 @@ begin
   -- redeemed_by is null once that account is deleted; the code stays used.
   if v_code.redeemed_at is not null then
     return jsonb_build_object('status', 'code_used', 'paid_until', null);
+  end if;
+  -- Nothing is written, so the code and the account can try again.
+  if v_code.confirmed_at is null then
+    return jsonb_build_object('status', 'unconfirmed', 'paid_until', null);
   end if;
   -- The primary key refuses a second code. A later raise takes the row back.
   insert into public.promo_redemptions (user_id) values (p_user_id) on conflict (user_id) do nothing;
