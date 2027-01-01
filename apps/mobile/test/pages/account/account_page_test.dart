@@ -6,11 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/common/needs_internet.dart';
 import 'package:rewizyta/pages/account/account_page.dart';
+import 'package:rewizyta/pages/account/delete_account_sheet.dart';
 import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_shared/rewizyta_shared.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart';
 
@@ -26,6 +30,12 @@ class MockSyncService() extends Mock implements SyncService;
 class MockAnalyticsConsentService() extends Mock implements AnalyticsConsentService;
 
 class MockAccountService() extends Mock implements AccountService;
+
+class MockDeleteAccountCubit() extends MockCubit<DeleteAccountState> implements DeleteAccountCubit;
+
+class _TestDependencies() extends DependencyProvider {
+  void factory<T extends Object>(T Function() create) => registerFactory<T>(create);
+}
 
 void main() {
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
@@ -249,8 +259,91 @@ void main() {
     );
 
     expect(tester.widget<FilledButton>(exportButton()).onPressed, isNull);
-    expect(find.text('Wymaga internetu.'), findsOneWidget);
+    // Under the export and under the deletion.
+    expect(find.text('Wymaga internetu.'), findsNWidgets(2));
   });
+
+  Finder deleteButton() => find.widgetWithText(TextButton, 'Usuń konto');
+
+  testWidgets('accountDelete is the last item, below sign out, in the error colour', (
+    tester,
+  ) async {
+    when(() => cubit.state).thenReturn(const AccountState());
+
+    await tester.pumpApp(subject());
+
+    expect(
+      tester.getBottomLeft(find.byType(OutlinedButton)).dy,
+      lessThan(tester.getTopLeft(deleteButton()).dy),
+    );
+    final button = tester.widget<TextButton>(deleteButton());
+    expect(button.onPressed, isNotNull);
+    expect(
+      button.style!.foregroundColor!.resolve({}),
+      Theme.of(tester.element(deleteButton())).colorScheme.error,
+    );
+  });
+
+  testWidgets('S326: offline accountDelete is disabled and says why', (tester) async {
+    when(() => cubit.state).thenReturn(const AccountState());
+
+    await tester.pumpApp(
+      subject(),
+      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+    );
+
+    expect(tester.widget<TextButton>(deleteButton()).onPressed, isNull);
+    expect(
+      find.descendant(
+        of: find.ancestor(of: deleteButton(), matching: find.byType(NeedsInternet)),
+        matching: find.text('Wymaga internetu.'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('S326: accountDelete is disabled while an export runs', (tester) async {
+    when(() => cubit.state).thenReturn(running);
+
+    await tester.pumpApp(subject());
+
+    expect(tester.widget<TextButton>(deleteButton()).onPressed, isNull);
+  });
+
+  for (final (answer, exports) in [('Anuluj', 0), ('Eksportuj dane', 1)]) {
+    testWidgets('S328: $answer in the deletion sheet closes it, then $exports export', (
+      tester,
+    ) async {
+      final deletion = MockDeleteAccountCubit();
+      when(() => deletion.state).thenReturn(const DeleteAccountState());
+      _TestDependencies().factory<DeleteAccountCubit>(() => deletion);
+      addTearDown(() => Dependencies.instance.reset);
+      when(() => cubit.state).thenReturn(const AccountState());
+      // Tall enough for the whole sheet.
+      tester.view
+        ..physicalSize = const Size(800, 1200)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpApp(subject());
+      await tester.tap(deleteButton());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DeleteAccountSheet),
+          matching: find.widgetWithText(TextButton, answer),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DeleteAccountSheet), findsNothing);
+      if (exports == 0) {
+        verifyNever(() => cubit.exportData(share: any(named: 'share')));
+      } else {
+        verify(() => cubit.exportData(share: any(named: 'share'))).called(1);
+      }
+    });
+  }
 
   for (final (answer, exports) in [('Anuluj', 0), ('Eksportuj mimo to', 1)]) {
     testWidgets('S95: the unsent dialog counts the changes; $answer', (tester) async {

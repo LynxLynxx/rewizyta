@@ -65,27 +65,15 @@ class const SignInPasswordField({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return LabeledField(
+    return PasswordField(
       label: label,
-      child: TextFormField(
-        // Read once: selecting it would rebuild per keystroke.
-        // ignore: leancode_lint/avoid_context_read_in_build
-        initialValue: context.read<SignInCubit>().state.password,
-        onChanged: (value) => context.read<SignInCubit>().update(password: value),
-        obscureText: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        textInputAction: TextInputAction.done,
-        autofillHints: [
-          if (isNewPassword) AutofillHints.newPassword else AutofillHints.password,
-        ],
-        onFieldSubmitted: (_) => context.read<SignInCubit>().submit(),
-        decoration: InputDecoration(
-          helperText: isNewPassword
-              ? context.l10n.signInNewPasswordHelper(minPasswordLength)
-              : null,
-        ),
-      ),
+      // Read once: selecting it would rebuild per keystroke.
+      // ignore: leancode_lint/avoid_context_read_in_build
+      initialValue: context.read<SignInCubit>().state.password,
+      onChanged: (value) => context.read<SignInCubit>().update(password: value),
+      onSubmitted: (_) => context.read<SignInCubit>().submit(),
+      isNewPassword: isNewPassword,
+      helperText: isNewPassword ? context.l10n.signInNewPasswordHelper(minPasswordLength) : null,
     );
   }
 }
