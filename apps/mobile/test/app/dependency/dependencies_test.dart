@@ -127,6 +127,7 @@ void main() {
       expect(resolved.whereType<SyncService>(), hasLength(1));
       expect(resolved.whereType<DevicesService>(), hasLength(1));
       expect(resolved.whereType<RemindersService>(), hasLength(1));
+      expect(resolved.whereType<UsageService>(), hasLength(1));
       expect(resolved.whereType<NoopSyncApi>(), hasLength(1));
       expect(resolved.whereType<NoopAuthApi>(), hasLength(1));
       expect(resolved.whereType<NoopAccountApi>(), hasLength(1));

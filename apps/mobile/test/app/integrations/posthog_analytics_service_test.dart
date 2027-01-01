@@ -238,4 +238,29 @@ void main() {
 
     expect(leaked, isEmpty);
   });
+
+  test('switching off flushes the queue once and never waits for it', () async {
+    final handlers = <Future<Object?> Function(MethodCall)>[
+      platform,
+      (call) {
+        calls.add(call);
+        return Completer<Object?>().future;
+      },
+      (call) {
+        calls.add(call);
+        throw StateError('offline');
+      },
+    ];
+    for (final handler in handlers) {
+      await agree();
+      calls.clear();
+      messenger.setMockMethodCallHandler(channel, handler);
+
+      await analytics.setEnabled(enabled: false);
+      await analytics.setEnabled(enabled: false);
+      await pumpEventQueue();
+
+      expect([for (final call in calls) call.method], ['flush']);
+    }
+  });
 }
