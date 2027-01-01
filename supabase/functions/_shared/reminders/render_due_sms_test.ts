@@ -76,7 +76,7 @@ Deno.test('S423: a rendered SMS is at most 1,000 characters, whatever the templa
   const huge = 'x'.repeat(100_000);
   const many = (name: string) => `{${name}}`.repeat(100_000);
   const cases: Partial<DueSmsData>[] = [
-    // Filled in full these would not fit in memory.
+    // Each case is far over the limit.
     { template: many('imie'), client_name: huge },
     { template: many('firma'), business_name: huge },
     {
@@ -98,6 +98,21 @@ Deno.test('S423: a rendered SMS is at most 1,000 characters, whatever the templa
 
     assertEquals(text.length, 1000);
   }
+});
+
+Deno.test('S423: filling ends once the text is full', () => {
+  const template = '{imie}'.repeat(100_000);
+  let reads = 0;
+  renderDueSms({
+    ...data({ client_name: 'x'.repeat(1000) }),
+    get template() {
+      reads++;
+      return template;
+    },
+  });
+
+  // The search for placeholders, the text before the first one and the tail.
+  assertEquals(reads, 3);
 });
 
 Deno.test('S423: the limit holds for the plain text, and the cut leaves no half of a pair', () => {
