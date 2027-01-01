@@ -217,6 +217,40 @@ migration that does not apply cannot reach `main`.
 The gateway also passes the legacy anon and service-role JWTs and a bare
 `apikey`, so each of them checks that the caller is a signed-in user (`functions/_shared/auth.ts`).
 
+## Adding an edge function
+
+`functions/_shared/function_rules_test.ts` holds one row per function, and its
+tests fail for a folder with an `index.ts` that has no row. It checks these rules
+for every function:
+
+| Rule | What the test checks |
+|---|---|
+| Listed (S409) | The functions are exactly the rows, and each `verify_jwt` is the one in `config.toml`. |
+| Method (S410) | Any other method gets 405, before the store or a gateway is called. |
+| Caller (S411) | Without the right credential the answer is 401 or 403, before the body is read and before any such call. The website's functions answer 403 to a request from another origin. A function with a secret does not start while the secret is unset or blank. |
+| Body (S412) | A body that is not JSON, not an object, or has one of the row's fields in another type gets a 4xx, before any such call. |
+| Answers and logs (S413) | The answer to a refusal or a 500, and the lines the function writes, hold no secret, token, code, address or phone number of the caller. |
+
+| Function | Methods | Caller | `verify_jwt` |
+|---|---|---|---|
+| `delete-account`, `export-account`, `redeem-promo` | `POST` | a signed-in user | `true` |
+| `send-due-reminders`, `send-pending-sms`, `waitlist-launch-mail` | `POST` | the bearer secret | `false` |
+| `sms-webhook` | `GET` | the secret at the end of its path | `false` |
+| `waitlist-signup`, `waitlist-confirm` | `POST`, `OPTIONS` | the website | `false` |
+| `waitlist-unsubscribe` | `GET`, `POST`, `OPTIONS` | the website or a mail client | `false` |
+
+When you add a function:
+
+1. Write `index.ts` and `handler.ts`, and take the checks from `_shared/`:
+   `signedInUser` (`auth.ts`), `hasBearerSecret` (`secret.ts`), `isForeignOrigin`
+   and `readJsonObject` (`http.ts`).
+2. Set its `verify_jwt` in `config.toml`, also when it is `true`.
+3. Add its row to `function_rules_test.ts` and to the table above. The row's body
+   lists its fields, each with values of other types that are refused. When the
+   function's own `handler_test.ts` already proves the caller rule, set
+   `callerProvedInOwnTest` and name that test in a comment.
+4. Run `melos run functions:check`.
+
 ## Sending the launch mail
 
 Set the launch date first (see "The launch date" below). Once the app can be
