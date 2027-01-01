@@ -24,7 +24,7 @@ when you change the thing they describe.
 | `packages/rewizyta_shared` | `DependencyProvider` (get_it wrapper), `Optional`. Leaf, pure Dart. | get_it |
 | `apps/website` | The app's public website, not a web version of the app. Until launch the waitlist (sign-up form, promo code, `/potwierdz/`, `/wypisz/`, privacy); from launch the information and support pages the store listings link to (about and pricing, support, privacy policy, account deletion, terms). | Jaspr 0.23, static mode, jaspr_router, own lockfile |
 | `supabase/` | Backend: `schemas/` (the database as deployed, declarative SQL per area; read this), `migrations/` (generated from it; what every database runs), `functions/` (Deno/TS edge functions), `config.toml`. | Supabase CLI |
-| `tool/` | `check_layering.sh`, `format.sh` (used by the melos scripts), `setup_worktree.sh` (also the Orca setup hook), `qa_start.sh` / `qa_stop.sh` (the QA emulator, see "Project facts"). | bash |
+| `tool/` | `check_layering.sh`, `format.sh` (used by the melos scripts), `check_release_manifest.py` (permissions and exported components of a built release; CI runs it), `setup_worktree.sh` (also the Orca setup hook), `qa_start.sh` / `qa_stop.sh` (the QA emulator, see "Project facts"). | bash |
 | `docs/` | Design documents. | Markdown |
 
 Melos 8 with a pub workspace at the root: the app and every `packages/rewizyta_*`

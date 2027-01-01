@@ -1,6 +1,7 @@
 # Builds the Android App Bundle on pull requests that touch the release signing,
 # with a throwaway key, no backend and no secrets, and checks the list of native
-# library licences. Releasing is not done here:
+# library licences and the permissions and exported components of the merged
+# manifest. Releasing is not done here:
 # see docs/TRD.md, "Environments and deployment".
 name: Android release build
 
@@ -11,7 +12,8 @@ on:
       - apps/mobile/android/**
       - apps/mobile/pubspec.yaml
       - apps/mobile/licenses/**
-      - pubspec.lock # a new plugin version can bring new libraries
+      - pubspec.lock # a new plugin version can bring new libraries and permissions
+      - tool/check_release_manifest.py
 
 permissions:
   contents: read
@@ -79,6 +81,9 @@ jobs:
       - name: Build the app bundle
         working-directory: apps/mobile
         run: flutter build appbundle --release
+
+      - name: Check the permissions and exported components
+        run: python3 tool/check_release_manifest.py
 
       - name: Compare the bundle's certificate with the key
         env:
