@@ -1,24 +1,28 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
+import '../components/launch.dart';
 import '../components/text_page.dart';
 import '../constants/site.dart';
+import 'home/pricing.dart';
 
 /// `/pomoc/`: the FAQ and the contact address (the App Store "Support URL").
-/// Pre-launch wording; rewritten for the shipped app at launch.
 class SupportPage extends StatelessComponent {
   const SupportPage({super.key});
 
   @override
   Component build(BuildContext context) {
+    final isLaunched = Launch.of(context).isLaunched;
     return TextPage(
       title: 'Pomoc',
       description: 'Odpowiedzi na częste pytania o Rewizytę i adres, pod który możesz napisać.',
       intro: [
         p([
           .text(
-            'Aplikacja jeszcze nie wystartowała, więc odpowiadamy tu na pytania o listę oczekujących '
-            'i o to, jak Rewizyta będzie działać.',
+            isLaunched
+                ? 'Krótkie odpowiedzi na pytania o aplikację.'
+                : 'Aplikacja jeszcze nie wystartowała, więc odpowiadamy tu na pytania o listę oczekujących '
+                      'i o to, jak Rewizyta będzie działać.',
           ),
         ]),
         p([
@@ -28,31 +32,55 @@ class SupportPage extends StatelessComponent {
         ]),
       ],
       sections: [
-        textSection('Kiedy aplikacja będzie dostępna?', [
-          p([
-            .text(
-              'Start planujemy wiosną 2027. Jeśli zapisałeś się na listę, dostaniesz wtedy jeden e-mail. '
-              'Bez newslettera.',
-            ),
+        if (isLaunched) ...[
+          textSection('Ile kosztuje Rewizyta?', [
+            p([
+              .text(
+                'Aplikacja jest darmowa. Automatyczne SMS-y są darmowe przez 30 dni od założenia konta. '
+                'Szczegóły: ',
+              ),
+              a(href: '/#${Pricing.sectionId}', [.text('Ile to kosztuje')]),
+              .text('.'),
+            ]),
           ]),
-        ]),
-        textSection('Nie dostałem e-maila z linkiem albo kodem', [
-          p([
-            .text(
-              'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie. Jeśli nic '
-              'nie przyszło, napisz do nas z adresu podanego przy zapisie.',
-            ),
+          textSection('Gdzie wpisać kod z listy oczekujących?', [
+            p([
+              .text(
+                'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. '
+                'Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. '
+                'Nie możesz go znaleźć? Napisz na ',
+              ),
+              a(href: 'mailto:$contactEmail', [.text(contactEmail)]),
+              .text(' z adresu podanego przy zapisie.'),
+            ]),
           ]),
-        ]),
-        textSection('Jak wypisać się z listy?', [
-          p([
-            .text(
-              'Kliknij link „Wypisz się” w dowolnym e-mailu od nas albo napisz do nas. Twoje dane '
-              'usuniemy po 30 dniach; zostanie tylko skrót adresu, dzięki któremu nie napiszemy '
-              'do Ciebie ponownie.',
-            ),
+        ] else ...[
+          textSection('Kiedy aplikacja będzie dostępna?', [
+            p([
+              .text(
+                'Start planujemy wiosną 2027. Jeśli zapisałeś się na listę, dostaniesz wtedy jeden e-mail. '
+                'Bez newslettera.',
+              ),
+            ]),
           ]),
-        ]),
+          textSection('Nie dostałem e-maila z linkiem albo kodem', [
+            p([
+              .text(
+                'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie. Jeśli nic '
+                'nie przyszło, napisz do nas z adresu podanego przy zapisie.',
+              ),
+            ]),
+          ]),
+          textSection('Jak wypisać się z listy?', [
+            p([
+              .text(
+                'Kliknij link „Wypisz się” w dowolnym e-mailu od nas albo napisz do nas. Twoje dane '
+                'usuniemy po 30 dniach; zostanie tylko skrót adresu, dzięki któremu nie napiszemy '
+                'do Ciebie ponownie.',
+              ),
+            ]),
+          ]),
+        ],
         textSection('Czy Rewizyta działa bez zasięgu?', [
           p([
             .text(
@@ -73,10 +101,20 @@ class SupportPage extends StatelessComponent {
           ]),
         ]),
         textSection('Na jakich telefonach działa?', [
-          p([.text('Na start na telefonach z Androidem; wersję na iPhone’a planujemy później.')]),
+          p([
+            .text(
+              'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na '
+              'iPhone’a planujemy później.',
+            ),
+          ]),
         ]),
         textSection('Czy mogę wyeksportować klientów?', [
-          p([.text('Tak, w każdej chwili, do pliku, w ustawieniach aplikacji.')]),
+          p([
+            .text(
+              'Tak: Więcej → Konto → Eksportuj dane. Dostaniesz plik ZIP z danymi konta. Potrzebny jest '
+              'internet.',
+            ),
+          ]),
         ]),
         textSection('Czy mogę postawić Rewizytę na własnym serwerze?', [
           p([.text('Tak. Kod jest otwarty; możesz uruchomić własny serwer i nie korzystać z naszego.')]),

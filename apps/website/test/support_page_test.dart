@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_test/jaspr_test.dart';
+import 'package:rewizyta_website/components/launch.dart';
 import 'package:rewizyta_website/constants/site.dart';
 import 'package:rewizyta_website/pages/support_page.dart';
 
@@ -28,5 +33,72 @@ void main() {
 
     expect(find.ancestor(of: find.text(contactEmail), matching: find.tag('a')), findsOneComponent);
     expect(find.ancestor(of: find.text('Usuwanie konta'), matching: find.tag('a')), findsOneComponent);
+  });
+
+  Finder linkTo(String href) => find.byComponentPredicate(
+    (component) => component is DomComponent && component.tag == 'a' && component.attributes?['href'] == href,
+  );
+
+  const waitlistIntro =
+      'Aplikacja jeszcze nie wystartowała, więc odpowiadamy tu na pytania o listę oczekujących i o to, jak Rewizyta będzie działać.';
+  const waitlistQuestions = [
+    'Kiedy aplikacja będzie dostępna?',
+    'Nie dostałem e-maila z linkiem albo kodem',
+    'Jak wypisać się z listy?',
+  ];
+  const launchedQuestions = ['Ile kosztuje Rewizyta?', 'Gdzie wpisać kod z listy oczekujących?'];
+  const phonesAnswer =
+      'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
+  const exportAnswer =
+      'Tak: Więcej → Konto → Eksportuj dane. Dostaniesz plik ZIP z danymi konta. Potrzebny jest internet.';
+
+  testComponents('S394 launched: the price and code questions replace the waitlist ones', (tester) async {
+    tester.pumpComponent(const Launch(isLaunched: true, child: SupportPage()));
+
+    for (final line in [
+      'Krótkie odpowiedzi na pytania o aplikację.',
+      ...launchedQuestions,
+      'Aplikacja jest darmowa. Automatyczne SMS-y są darmowe przez 30 dni od założenia konta. Szczegóły: ',
+      'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. Nie możesz go znaleźć? Napisz na ',
+      ' z adresu podanego przy zapisie.',
+      phonesAnswer,
+      exportAnswer,
+    ]) {
+      expect(find.text(line), findsOneComponent, reason: line);
+    }
+    expect(find.descendant(of: linkTo('/#cennik'), matching: find.text('Ile to kosztuje')), findsOneComponent);
+    // The intro and the code answer.
+    expect(
+      find.descendant(of: linkTo('mailto:$contactEmail'), matching: find.text(contactEmail)),
+      findsNComponents(2),
+    );
+    for (final line in [waitlistIntro, ...waitlistQuestions]) {
+      expect(find.text(line), findsNothing, reason: line);
+    }
+  });
+
+  testComponents('S395 not launched: the waitlist intro and questions, not the launched ones', (tester) async {
+    tester.pumpComponent(const Launch(isLaunched: false, child: SupportPage()));
+
+    for (final line in [waitlistIntro, ...waitlistQuestions, phonesAnswer, exportAnswer]) {
+      expect(find.text(line), findsOneComponent, reason: line);
+    }
+    for (final line in launchedQuestions) {
+      expect(find.text(line), findsNothing, reason: line);
+    }
+  });
+
+  testComponents('S397 the export path uses the button names of the app', (tester) async {
+    final arb = jsonDecode(
+      File('../../packages/rewizyta_localization/lib/l10n/app_pl.arb').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    tester.pumpComponent(const SupportPage());
+
+    expect(
+      find.text(
+        'Tak: ${arb['moreTitle']} → ${arb['moreAccount']} → ${arb['accountExport']}. Dostaniesz plik ZIP z danymi konta. Potrzebny jest internet.',
+      ),
+      findsOneComponent,
+    );
   });
 }
