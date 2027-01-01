@@ -21,8 +21,11 @@ CREATE OR REPLACE FUNCTION public.count_rows()
   LANGUAGE plpgsql
   SECURITY DEFINER
   SET search_path TO ''
+  SET enable_seqscan TO 'off'
   AS $function$
 declare
+  -- text: tg_table_name is a name with collation C, which no index on entity serves.
+  v_entity constant text := tg_table_name;
   v_limit constant integer := tg_argv[0]::integer;
   v_n integer;
   v_counted_at timestamptz;
@@ -32,18 +35,18 @@ declare
 begin
   -- rewizyta.row_count is where this transaction left the counter: a hint, so a
   -- wrong one finds nothing. Without it every update by key walks all earlier
-  -- versions of the row, and a push of 500 rows took 22-35 % longer, not 11-16 %.
+  -- versions of the row, and a push of 500 rows took 22-35 % longer, not about 15 %.
   update public.row_counts c set n = c.n + 1
   where c.ctid = nullif(pg_catalog.current_setting('rewizyta.row_count', true), '')::tid
-    and c.user_id = new.user_id and c.entity = tg_table_name
+    and c.user_id = new.user_id and c.entity = v_entity
   returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
   if not found then
     update public.row_counts c set n = c.n + 1
-    where c.user_id = new.user_id and c.entity = tg_table_name
+    where c.user_id = new.user_id and c.entity = v_entity
     returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
     if not found then
       -- The account's first row here; the conflict is a second session's.
-      insert into public.row_counts as c (user_id, entity, n) values (new.user_id, tg_table_name, 1)
+      insert into public.row_counts as c (user_id, entity, n) values (new.user_id, v_entity, 1)
       on conflict (user_id, entity) do update set n = c.n + 1
       returning c.n, c.counted_at, c.ctid into v_n, v_counted_at, v_at;
     end if;
@@ -60,17 +63,17 @@ begin
   -- not counted in the table: in a statement of several rows, the table already
   -- holds the ones that have yet to add themselves.
   select count(*)::integer, max(t.purged_at) into v_purged, v_purged_at from public.tombstones t
-  where t.user_id = new.user_id and t.entity = tg_table_name and t.purged_at > v_counted_at;
+  where t.user_id = new.user_id and t.entity = v_entity and t.purged_at > v_counted_at;
   if v_purged > 0 then
     update public.row_counts set n = n - v_purged, counted_at = v_purged_at
-    where user_id = new.user_id and entity = tg_table_name
+    where user_id = new.user_id and entity = v_entity
     returning n into v_n;
     if v_n <= v_limit then
       return null;
     end if;
   end if;
 
-  raise exception '%: an account stores at most % rows', tg_table_name, v_limit using errcode = '23514';
+  raise exception '%: an account stores at most % rows', v_entity, v_limit using errcode = '23514';
 end;
 $function$;
 
@@ -234,30 +237,13 @@ $function$;
 ALTER TABLE "public"."row_counts"
   ADD CONSTRAINT "row_counts_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
-CREATE TRIGGER count_rows
-  AFTER INSERT ON public.appointments
-  FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('50000');
+CREATE INDEX tombstones_user_id_entity_purged_at_idx ON public.tombstones USING btree (user_id, entity, purged_at);
 
+-- Each locks its table: in the order a push takes them.
 CREATE TRIGGER count_rows
-  AFTER INSERT ON public.clients
+  AFTER INSERT ON public.trades
   FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('5000');
-
-CREATE TRIGGER count_rows
-  AFTER INSERT ON public.devices
-  FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('100');
-
-CREATE TRIGGER count_rows
-  AFTER INSERT ON public.equipment
-  FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('20000');
-
-CREATE TRIGGER count_rows
-  AFTER INSERT ON public.reminders
-  FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('100000');
+  EXECUTE FUNCTION public.count_rows('50');
 
 CREATE TRIGGER count_rows
   AFTER INSERT ON public.service_types
@@ -265,9 +251,24 @@ CREATE TRIGGER count_rows
   EXECUTE FUNCTION public.count_rows('500');
 
 CREATE TRIGGER count_rows
-  AFTER INSERT ON public.trades
+  AFTER INSERT ON public.clients
   FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('50');
+  EXECUTE FUNCTION public.count_rows('5000');
+
+CREATE TRIGGER count_rows
+  AFTER INSERT ON public.equipment
+  FOR EACH ROW
+  EXECUTE FUNCTION public.count_rows('20000');
+
+CREATE TRIGGER count_rows
+  AFTER INSERT ON public.appointments
+  FOR EACH ROW
+  EXECUTE FUNCTION public.count_rows('50000');
+
+CREATE TRIGGER count_rows
+  AFTER INSERT ON public.visits
+  FOR EACH ROW
+  EXECUTE FUNCTION public.count_rows('50000');
 
 CREATE TRIGGER count_rows
   AFTER INSERT ON public.visit_items
@@ -275,9 +276,14 @@ CREATE TRIGGER count_rows
   EXECUTE FUNCTION public.count_rows('100000');
 
 CREATE TRIGGER count_rows
-  AFTER INSERT ON public.visits
+  AFTER INSERT ON public.reminders
   FOR EACH ROW
-  EXECUTE FUNCTION public.count_rows('50000');
+  EXECUTE FUNCTION public.count_rows('100000');
+
+CREATE TRIGGER count_rows
+  AFTER INSERT ON public.devices
+  FOR EACH ROW
+  EXECUTE FUNCTION public.count_rows('100');
 
 GRANT EXECUTE ON FUNCTION "public"."count_rows"() TO "postgres";
 

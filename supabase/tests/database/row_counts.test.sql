@@ -4,7 +4,7 @@
 -- Run with `supabase test db`.
 begin;
 
-select plan(50);
+select plan(51);
 
 insert into auth.users (id, email) values
   ('f2000000-0000-4000-8000-00000000000a', 'rows-a@example.com'),
@@ -333,6 +333,11 @@ set local role authenticated;
 select lives_ok(pg_temp.trades(1), 'S448: the third fits in a later call');
 select throws_ok(
   pg_temp.trades(1), '23514', 'trades: an account stores at most 50 rows', 'S448: and no more'
+);
+select pg_temp.sign_in('c');
+select throws_ok(
+  pg_temp.trades(1), '23514', 'trades: an account stores at most 50 rows',
+  'S448: another account''s purge makes no room'
 );
 reset role;
 select is(pg_temp.counts('b', 'trades'), '50 of 50', 'S448: the counter holds the stored rows');

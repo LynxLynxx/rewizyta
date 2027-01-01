@@ -738,7 +738,8 @@ When you add something:
 | `entity` | `text` not null | The purged row's table. |
 | `purged_at` | `timestamptz` not null default `now()` | The purge transaction's start, compared with a pull's `since` like `server_updated_at`. |
 
-Index `(user_id, purged_at)` for the pull. RLS enabled and forced; one policy,
+Index `(user_id, purged_at)` for the pull and `(user_id, entity, purged_at)` for
+`count_rows()` ("row_counts"). RLS enabled and forced; one policy,
 `for select to authenticated` on `user_id = auth.uid()`; `authenticated` may only
 read, `anon` gets nothing. Only `purge_deleted()` writes rows, as `postgres`.
 Built in `supabase/schemas/synced/` (M5, 2026-12-03), tested in
@@ -835,7 +836,8 @@ at most <limit> rows`. So the limit holds for `sync_push`, where the row is one
 jobs are not limited. An upsert that updates a stored row and an insert that
 does nothing are not counted, so stored rows can always be changed and deleted.
 
-The purge does not write `row_counts`, so it never waits for a push. An insert
+The purge does not write `row_counts`, so it never waits for a counter, and the counters
+add no deadlock with a push. An insert
 that takes a counter over its limit subtracts the tombstones of that account and
 table newer than `counted_at`, one per purged row. So after a purge removes rows,
 as many new ones fit. Deleting the account removes its counters
