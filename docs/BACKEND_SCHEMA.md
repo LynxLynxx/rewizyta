@@ -178,6 +178,7 @@ phone gets them back.
 | `lat`, `lng` | `double precision` **enc** | Geocoded on the phone when address is saved; used for route order. Encrypted as text. |
 | `note` | `text` **enc** | Free text: gate code, dog, "call before". |
 | `contact_id` | `text` **enc** | Device contact identifier if imported; helps re-import. |
+| `reminders_enabled` | `boolean` not null default true | When false, the client gets no automatic reminders: the daily job creates none, and the sending job cancels a pending one and never claims it. Not encrypted, the jobs read it. Turning it on again brings nothing back. |
 | `email` | `text` | Typed by the technician for the client portal, and nothing else; stored trimmed and lower-cased (a check enforces it). Null for most clients. |
 
 No index on `name` or `phone`: ciphertext is neither ordered nor searchable,
@@ -396,6 +397,7 @@ and the sending job through `settle_due_sms()`, `claim_due_sms(p_billing boolean
 `finish_due_sms(id, provider_message_id, error)` and `release_due_sms(id)`, and
 the delivery webhook through `record_sms_delivery(id, provider_message_id,
 error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
+Both jobs leave out a client with `clients.reminders_enabled` false.
 
 A claim sets `failed` with `error` `unreadable` and, when `p_billing` is true
 (or omitted), `unsupported_number` (not `+48` and nine digits) or `too_long`

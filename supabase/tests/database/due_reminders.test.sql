@@ -8,7 +8,7 @@
 -- offsets {30,7} fall on 2027-01-14 and 2026-12-22.
 begin;
 
-select plan(44);
+select plan(45);
 
 -- The sign-up trigger gives each account a data key and a profile.
 insert into auth.users (id, email)
@@ -94,6 +94,10 @@ select pg_temp.client(23, 1, null);
 select pg_temp.equipment(23, 23, 1, '2027-01-14');
 select pg_temp.client(24, 1, ' ');
 select pg_temp.equipment(24, 24, 1, '2027-01-14');
+-- S462: client 25 has reminders off.
+select pg_temp.client(25, 1);
+select pg_temp.equipment(25, 25, 1, '2027-01-14');
+update public.clients set reminders_enabled = false where id = pg_temp.client_id(25);
 -- The other accounts, each with something due.
 select pg_temp.client(30 + n, n, '+48 100 000 01' || n), pg_temp.equipment(30 + n, 30 + n, n, '2027-01-14')
 from generate_series(2, 7) n;
@@ -179,6 +183,11 @@ select results_eq(
     (pg_temp.client_id(14), '2027-01-14'::date, 30),
     (pg_temp.client_id(15), '2027-01-14'::date, 30) $$,
   'S69, S71, S73, S74: exactly the due clients of this account, one row per date and offset'
+);
+select results_eq(
+  $$ select client_id from due where client_id in (pg_temp.client_id(1), pg_temp.client_id(25)) $$,
+  $$ values (pg_temp.client_id(1)) $$,
+  'S462: a client with reminders off gets nothing, another client of the account still does'
 );
 select is(
   (select equipment_id from due where client_id = pg_temp.client_id(1)),
