@@ -5,6 +5,7 @@ export 'src/forms/field_label.dart';
 export 'src/forms/labeled_field.dart';
 export 'src/forms/next_due_box.dart';
 export 'src/forms/next_due_row.dart';
+export 'src/forms/password_field.dart';
 export 'src/forms/price_field.dart';
 export 'src/layout/bottom_hairline.dart';
 export 'src/layout/chip_strip.dart';

@@ -170,6 +170,8 @@ format → analyze matters; `melos run check` does it right.
   as placeholders, keep the plural inside the message, and write one message
   per variant. A symbol next to one whole text (the back arrow) and a list of
   independent items (town and services) may be joined in code.
+- **An error message says what did not work and what to do next**, never that
+  the app does not know what happened.
 - **Every error a service or repository throws is typed**: an
   `XNotFoundException(id)` or `XValidationException(XValidationError.…)` in
   `rewizyta_models` (see `client_exceptions.dart`), never a bare `StateError`,

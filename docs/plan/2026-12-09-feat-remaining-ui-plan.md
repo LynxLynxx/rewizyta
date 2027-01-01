@@ -33,7 +33,7 @@ banner and confirmations (C1 and C2, 2026-12-16:
 |---|---|---|---|---|
 | A1 | ~~Ustawienia: home location and route mode~~ Done 2026-12-14: home only; route mode and "Użyj lokalizacji" dropped | `/more/settings`, "Plan dnia" | Geocoding adapter exists (`GeocodingService`); a field for the address, a "Użyj lokalizacji" action, and a `route_mode` switch. Nothing reads `route_mode` yet, so decide first whether it ships (YAGNI) or `DayPlanService` learns it | S–M |
 | A2 | Konto: e-mail line, "Hasło do konta" | `/more/account` | An `AuthService.changePassword` and a "secure password change" re-auth step (Supabase hosted auth settings, M5 item) | M |
-| A3 | Konto / Ustawienia: ~~"Eksportuj dane"~~ (done 2026-12-31, on the Account screen), "Usuń konto" | `/more/account` | App-side adapters for the `export-account` and `delete-account` functions (both exist server-side); needs the network (disabled offline with "Wymaga internetu": C3's widget, built here on `ConnectionCubit`); share sheet for the ZIP; re-auth, confirmation word, local wipe, then Logowanie. Journey 7 | L |
+| A3 | ~~Export and account deletion~~ Done 2026-12-31, both on the Account screen | `/more/account` | App-side adapters for the `export-account` and `delete-account` functions (both exist server-side); needs the network (disabled offline with `errorOffline`: C3's widget, built here on `ConnectionCubit`); share sheet for the ZIP; re-auth, confirmation word, local wipe, then the sign-in screen. Journey 7 | L |
 | A4 | ~~`clientExport` on Klient~~ Done 2026-12-31 | `/clients/:id` | A3's export adapter with `client_id` | S |
 | A5 | ~~SMS sheet on Klient~~ Done 2026-12-14: prefills, the messaging app sends | sheet | Today the SMS button opens the system messaging app (`sms:`). The design's sheet is prefilled from the template, editable, with length and count. Reuses `smsPreview` and `SmsLength` from Ustawienia. Decide whether a phone-sent SMS belongs at all (hard rule 6 says the server sends reminders; this would only prefill the system app) | S |
 
@@ -68,8 +68,8 @@ banner and confirmations (C1 and C2, 2026-12-16:
    the "needs internet" state.
 3. ~~**B4 Import z kontaktów**~~ Done 2026-12-28 – independent of the backend, and
    Klienci's empty state wants it.
-4. **A3 + A4 (export, delete)** – the backend exists; this is the largest
-   piece with no server dependency left. Also needed for store review.
+4. ~~**A3 + A4 (export, delete)**~~ Done 2026-12-31 – the backend existed; this
+   was the largest piece with no server dependency left. Also needed for store review.
 5. **A2 password change** – after the hosted auth settings are set on staging.
 6. **B3 onboarding + C4** – after B4 and A3's adapters, because its steps reuse
    them. Needs `redeem-promo` (M8) for the promo step; ship the step hidden until

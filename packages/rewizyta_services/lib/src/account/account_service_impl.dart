@@ -23,6 +23,12 @@ final class AccountServiceImpl(
   /// In memory only, never logged.
   ({String userId, String password})? _unconfirmed;
 
+  /// The account this service has deleted, for a deletion queued behind the one that did.
+  String? _deletedUserId;
+
+  /// How many deletions have succeeded: tells a call queued before one from a later call.
+  int _deletions = 0;
+
   /// Ends when the latest [_turn] does.
   Future<void>? _tail;
 
@@ -54,7 +60,8 @@ final class AccountServiceImpl(
   @override
   Future<void> deleteAccount({required String password}) {
     final userId = _auth.session?.userId;
-    return _turn(() => _deleteAccount(userId, password));
+    final deletions = _deletions;
+    return _turn(() => _deleteAccount(userId, password, deletionsAtCall: deletions));
   }
 
   @override
@@ -76,7 +83,15 @@ final class AccountServiceImpl(
     return result;
   }
 
-  Future<void> _deleteAccount(String? userId, String password) async {
+  Future<void> _deleteAccount(
+    String? userId,
+    String password, {
+    required int deletionsAtCall,
+  }) async {
+    // Gone already, by a deletion this call waited for. Not while that account has a
+    // session: then the server is asked.
+    final wasQueued = _deletions != deletionsAtCall;
+    if (wasQueued && userId == _deletedUserId && _auth.session?.userId != userId) return;
     if (userId == null || _auth.email == null) {
       throw const AccountFailedException(AccountFailure.unauthorized);
     }
@@ -95,7 +110,7 @@ final class AccountServiceImpl(
           (_auth.session == null || await _sync.isDeletionSent()) &&
           (_auth.session?.userId ?? userId) == userId;
       if (!isGone) rethrow;
-      return await _finishDeletion();
+      return await _finishDeletion(userId);
     }
     _ensureSession(userId);
     // PostHog deletes only what it received before the deletion.
@@ -117,7 +132,7 @@ final class AccountServiceImpl(
       () => _sendDeletion(userId, password, wasSent: wasSent, switchedOff: switchedOff),
     );
     // Outside the hold: signOut waits for it.
-    await _finishDeletion();
+    await _finishDeletion(userId);
   }
 
   Future<void> _changePassword(String currentPassword, String newPassword) async {
@@ -168,14 +183,20 @@ final class AccountServiceImpl(
     }
   }
 
-  Future<void> _finishDeletion() async {
+  Future<void> _finishDeletion(String userId) async {
+    _deletedUserId = userId;
     _unconfirmed = null;
-    await _auth.signOut();
-    await _sync.wipeDeletedAccount();
     try {
-      await _clearExports();
-    } on Object {
-      // The account is gone all the same; the next app start clears them.
+      await _auth.signOut();
+      await _sync.wipeDeletedAccount();
+      try {
+        await _clearExports();
+      } on Object {
+        // The account is gone all the same; the next app start clears them.
+      }
+    } finally {
+      // Last: a call made while the phone is still being cleared counts as queued.
+      _deletions++;
     }
   }
 
