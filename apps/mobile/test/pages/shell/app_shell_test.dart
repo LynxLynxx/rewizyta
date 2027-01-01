@@ -327,13 +327,14 @@ void main() {
     testWidgets('the address is underlined in the colour of the text', (tester) async {
       await pump(tester);
 
-      final style = tester.widget<Text>(notice(tester)).style!;
+      final text = tester.widget<RichText>(notice(tester)).text;
       final spans = <TextStyle?>[];
-      tester.widget<Text>(notice(tester)).textSpan!.visitChildren((span) {
+      text.visitChildren((span) {
         if (span is TextSpan && span.text == contactEmail) spans.add(span.style);
         return true;
       });
-      expect(spans.single?.decorationColor, style.color);
+      final banner = tester.element(find.byType(AppShell)).colorScheme.onInverseSurface;
+      expect(spans.single?.decorationColor, banner);
     });
 
     testWidgets('a tap opens the mail app', (tester) async {
