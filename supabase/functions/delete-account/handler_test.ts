@@ -1,5 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 import type { Answer } from '../_shared/auth.ts';
+import { EmailGatewayError } from '../_shared/email/email_gateway.ts';
 import { fakeGetClaims, now, nowSeconds, post, userClaims, userId } from '../_shared/auth_testing.ts';
 import {
   createDeleteHandler,
@@ -209,6 +210,15 @@ Deno.test('a mail that fails is a 200 and one log line without the address', asy
     await Promise.all(work);
     assertEquals(logs, [notSent]);
   }
+});
+
+Deno.test('a mail the provider refuses is logged with its status only', async () => {
+  const error = new EmailGatewayError(`rejected recipient ${address}`, false, false, '400 invalid_parameter');
+  const { handler, work, logs } = setUp({ deletion: deleted, send: () => Promise.reject(error) });
+
+  assertEquals((await handler(post(url, 'fresh'))).status, 200);
+  await Promise.all(work);
+  assertEquals(logs, [`${notSent}: 400 invalid_parameter`]);
 });
 
 Deno.test('a runtime that refuses background work is still a 200', async () => {

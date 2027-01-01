@@ -3,12 +3,12 @@
 -- `supabase test db`. Every call names a fixed p_now.
 --
 -- Accounts: 1 and 2 have business details, 3 has reminders off, 4 no business
--- name, 5 no business phone, 6 a blank one, 7 a bad timezone. The main p_now is
+-- name, 5 no business phone, 6 a blank one, 7 an unknown timezone. The main p_now is
 -- 2026-12-15 10:00 UTC, so in Europe/Warsaw today is 2026-12-15, the default
 -- offsets {30,7} fall on 2027-01-14 and 2026-12-22.
 begin;
 
-select plan(31);
+select plan(44);
 
 -- The sign-up trigger gives each account a data key and a profile.
 insert into auth.users (id, email)
@@ -154,12 +154,13 @@ select is(
 from generate_series(3, 6) n;
 select ok(
   pg_temp.account(7) = any (current_setting('test.accounts')::uuid[]),
-  'a bad timezone does not fail the account list'
+  'S415: an unknown timezone does not fail the account list'
 );
-select throws_ok(
-  $$ select public.due_reminders_to_create('d7000000-0000-4000-8000-000000000007', '2026-12-15T10:00:00Z') $$,
-  '22023', null,
-  'a bad timezone fails that account only'
+select is(
+  (select jsonb_agg(d ->> 'send_at')
+    from jsonb_array_elements(public.due_reminders_to_create(pg_temp.account(7), '2026-12-15T10:00:00Z')) d),
+  '["2026-12-15T07:00:00+00:00"]'::jsonb,
+  'S415: nor its reminders, which go out at 08:00 in Warsaw'
 );
 
 -- ---------------------------------------------------------------------------
@@ -226,6 +227,93 @@ select results_eq(
       pg_temp.account(2), '2027-03-27T23:30:00Z')) as d(client_id uuid, send_at timestamptz) $$,
   $$ values (pg_temp.client_id(43), '2027-03-28T06:00:00Z'::timestamptz) $$,
   'on the day the clocks go forward 08:00 is already summer time'
+);
+
+-- ---------------------------------------------------------------------------
+-- S415: every account works in Polish time, whatever its timezone
+-- ---------------------------------------------------------------------------
+
+-- The day the clocks go back, and for each of the four days a client booked from
+-- the first moment of that day, who gets nothing, and one booked a minute before.
+select pg_temp.client(44, 2), pg_temp.equipment(44, 44, 2, '2027-11-07');
+create temporary table days (n int, run_at timestamptz, due_on date, midnight timestamptz) on commit drop;
+insert into days values
+  (1, '2027-01-15T01:10:00Z', '2027-01-22', '2027-01-14T23:00:00Z'),
+  (2, '2026-07-15T01:10:00Z', '2026-07-22', '2026-07-14T22:00:00Z'),
+  (3, '2027-03-28T01:10:00Z', '2027-04-04', '2027-03-27T23:00:00Z'),
+  (4, '2027-10-31T01:10:00Z', '2027-11-07', '2027-10-30T22:00:00Z');
+select pg_temp.client(50 + n, 1), pg_temp.equipment(50 + n, 50 + n, 1, due_on), pg_temp.booking(50 + n, midnight),
+  pg_temp.client(80 + n, 1), pg_temp.equipment(80 + n, 80 + n, 1, due_on),
+  pg_temp.booking(80 + n, midnight - interval '1 minute')
+from days;
+
+select results_eq(
+  $$ select client_id, send_at from jsonb_to_recordset(public.due_reminders_to_create(
+      pg_temp.account(2), '2027-10-30T22:30:00Z')) as d(client_id uuid, send_at timestamptz) $$,
+  $$ values (pg_temp.client_id(44), '2027-10-31T07:00:00Z'::timestamptz) $$,
+  'S415: on the day the clocks go back 08:00 is already winter time'
+);
+select is(
+  (select jsonb_agg(d ->> 'client_id')
+    from jsonb_array_elements(public.due_reminders_to_create(pg_temp.account(1), run_at)) d),
+  jsonb_build_array(pg_temp.client_id(80 + n)),
+  format('S415: %s: a booking from midnight in Warsaw on counts, one a minute before does not', due_on - 7)
+) from days order by n;
+
+select set_config('test.warsaw', (
+  select jsonb_agg(public.due_reminders_to_create(pg_temp.account(a), run_at) order by a, n)
+  from days, unnest(array[1, 2]) a)::text, true);
+create function pg_temp.in_zone(p_zone text) returns jsonb language plpgsql as $$
+begin
+  update public.profiles set timezone = p_zone where user_id in (pg_temp.account(1), pg_temp.account(2));
+  return (select jsonb_agg(public.due_reminders_to_create(pg_temp.account(a), run_at) order by a, n)
+    from days, unnest(array[1, 2]) a);
+end;
+$$;
+select is(
+  pg_temp.in_zone(z), current_setting('test.warsaw')::jsonb,
+  format('S415: the same reminders on all four days with the timezone %L', z)
+) from unnest(array['Etc/GMT-14', 'America/New_York', 'Mars/Olympus', '']) z;
+
+-- ---------------------------------------------------------------------------
+-- S422: the names and the template have a largest length
+-- ---------------------------------------------------------------------------
+
+select pg_temp.client(91, 4), pg_temp.equipment(91, 91, 4, '2027-01-22');
+update public.clients set name = public.pii_encrypt_for(user_id, repeat('ż', 201)) where id = pg_temp.client_id(91);
+update public.service_types set name = repeat('ś', 201) where id = pg_temp.account(4);
+update public.profiles set business_name = repeat('ą', 201), sms_template = repeat('ć', 1001)
+where user_id = pg_temp.account(4);
+select results_eq(
+  $$ select client_name, business_name, services -> 0 ->> 'name', template
+    from jsonb_to_recordset(public.due_reminders_to_create(pg_temp.account(4), '2027-01-15T10:00:00Z'))
+      as d(client_name text, business_name text, services jsonb, template text) $$,
+  $$ values (repeat('ż', 200), repeat('ą', 200), repeat('ś', 200), repeat('ć', 1000)) $$,
+  'S422: names come back with at most 200 characters and the template with 1,000'
+);
+
+-- A text of any length is stored cut, so the row stays small enough for the phone to cancel it.
+set local role service_role;
+select is(
+  public.create_due_reminders(pg_temp.account(4), jsonb_build_array(jsonb_build_object(
+    'client_id', pg_temp.client_id(91), 'due_on', '2027-01-22', 'offset_days', 7, 'send_at', '2027-01-15T07:00:00Z',
+    'phone', repeat('1', 20000), 'body', repeat('ż', 30000)))),
+  1, 'S422: a reminder with a very long text is created'
+);
+reset role;
+select results_eq(
+  $$ select char_length(public.pii_decrypt_for(user_id, phone)), char_length(public.pii_decrypt_for(user_id, body))
+    from public.reminders where user_id = pg_temp.account(4) $$,
+  $$ values (50, 4000) $$,
+  'S422: its number is cut to 50 characters and its text to 4,000'
+);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"d7000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+update public.reminders set status = 'cancelled';
+reset role;
+select is(
+  (select status from public.reminders where user_id = pg_temp.account(4)), 'cancelled',
+  'S422: and the phone can cancel it'
 );
 
 -- ---------------------------------------------------------------------------

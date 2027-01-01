@@ -25,8 +25,8 @@ interface Rule {
   caller: Caller;
   verifyJwt: boolean;
   handler: (fakes: Fakes) => (request: Request) => Promise<Response>;
-  /** A body the function accepts, and each field with values of other types. Left out when it reads no body. */
-  body?: { valid: Record<string, unknown>; otherTypes: Record<string, unknown[]> };
+  /** A body the function accepts, and each field with values it refuses. Left out when it reads no body. */
+  body?: { valid: Record<string, unknown>; refused: Record<string, unknown[]> };
   /** The name of the secret the function does not start without. */
   secretName?: string;
   /** S411 is proved in the function's own test file, named in the row's comment. */
@@ -69,21 +69,21 @@ const functions: Record<string, Rule> = {
         now: () => now,
         log,
       }),
-    body: { valid: { reason: 'other' }, otherTypes: { reason: [7, true, ['other'], {}] } },
+    body: { valid: { reason: 'other' }, refused: { reason: [7, true, ['other'], {}] } },
   },
   'export-account': {
     methods: ['POST'],
     caller: 'user',
     verifyJwt: true,
     handler: ({ outside, log }) => createExportHandler({ getClaims, pull: outside.pull, log }),
-    body: { valid: { client_id: id }, otherTypes: { client_id: [7, true, null, [id], {}] } },
+    body: { valid: { client_id: id }, refused: { client_id: [7, true, null, [id], {}] } },
   },
   'redeem-promo': {
     methods: ['POST'],
     caller: 'user',
     verifyJwt: true,
     handler: ({ outside, log }) => createRedeemHandler({ getClaims, redeem: outside.redeem, log }),
-    body: { valid: { code }, otherTypes: { code: [7, true, null, [code], {}] } },
+    body: { valid: { code }, refused: { code: [7, true, null, [code], {}] } },
   },
   'send-due-reminders': {
     methods: ['POST'],
@@ -113,7 +113,7 @@ const functions: Record<string, Rule> = {
     caller: 'website',
     verifyJwt: false,
     handler: ({ outside, log }) => createConfirmHandler({ store: outside, config: testConfig, log }),
-    body: { valid: { token: confirmToken }, otherTypes: { token: [7, true, null, [confirmToken], {}] } },
+    body: { valid: { token: confirmToken }, refused: { token: [7, true, null, [confirmToken], {}] } },
   },
   'waitlist-launch-mail': {
     methods: ['POST'],
@@ -121,7 +121,7 @@ const functions: Record<string, Rule> = {
     verifyJwt: false,
     handler: ({ outside, log }) =>
       createLaunchMailHandler({ store: outside, email: outside, config: testConfig, secret, log }),
-    body: { valid: { limit: 1 }, otherTypes: { limit: ['1', true, null, [1], {}] } },
+    body: { valid: { limit: 1 }, refused: { limit: ['1', true, null, [1], {}] } },
     secretName: 'WAITLIST_LAUNCH_SECRET',
     callerProvedInOwnTest: true, // S63 in waitlist-launch-mail/handler_test.ts
   },
@@ -139,10 +139,17 @@ const functions: Record<string, Rule> = {
       }),
     body: {
       valid: { email, phone, consent: true },
-      otherTypes: {
-        email: [7, true, null, [email], {}],
+      refused: {
+        email: [7, true, null, [email], {}, `\0${email}`],
         trade: [7, true, ['chimney'], {}],
-        answers: [7, true, 'chimney', ['chimney']],
+        answers: [
+          7,
+          true,
+          'chimney',
+          ['chimney'],
+          // Keys outside the survey. Parsed, so that `__proto__` is a key like the others.
+          ...['constructor', 'toString', '__proto__', 'hasOwnProperty'].map((key) => JSON.parse(`{"${key}":"x"}`)),
+        ],
         phone: [601234567, true, [phone], {}],
         consent: [1, 'true', null, [true], {}],
       },
@@ -153,7 +160,7 @@ const functions: Record<string, Rule> = {
     caller: 'website or mail client',
     verifyJwt: false,
     handler: ({ outside, log }) => createUnsubscribeHandler({ store: outside, config: testConfig, log }),
-    body: { valid: { token: confirmToken }, otherTypes: { token: [7, true, null, [confirmToken], {}] } },
+    body: { valid: { token: confirmToken }, refused: { token: [7, true, null, [confirmToken], {}] } },
   },
 };
 
@@ -238,9 +245,9 @@ function request(name: string, parts: Parts = {}): Request {
   });
 }
 
-/** Not JSON, JSON of another type, and each field of the row with each of its other types. */
-function badBodies({ valid, otherTypes }: NonNullable<Rule['body']>): string[] {
-  const fields = Object.entries(otherTypes).flatMap(([field, values]) =>
+/** Not JSON, JSON of another type, and each field of the row with each of its refused values. */
+function badBodies({ valid, refused }: NonNullable<Rule['body']>): string[] {
+  const fields = Object.entries(refused).flatMap(([field, values]) =>
     values.map((value) => JSON.stringify({ ...valid, [field]: value }))
   );
   return ['canary-input', 'null', '["canary-input"]', '7', '"canary-input"', ...fields];
@@ -331,7 +338,7 @@ Deno.test('S412: a body that is not the JSON the function reads is refused, and 
 });
 
 // An error the database answers with, and a bad client id: redeem-promo/ and export-account/handler_test.ts.
-// What the gateway says: S91 in send-pending-sms/handler_test.ts, and the last test of waitlist-launch-mail/handler_test.ts.
+// What the gateway says: S91 in send-pending-sms/handler_test.ts, and "the logs never hold an address..." in waitlist-launch-mail/handler_test.ts.
 Deno.test('S413: answers and logs do not quote the caller', async () => {
   for (const [name, { methods, caller, body }] of Object.entries(functions)) {
     const refused = [

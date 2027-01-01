@@ -59,6 +59,8 @@ export class SmsapiSmsGateway implements SmsGateway {
         method: 'POST',
         headers: { 'authorization': `Bearer ${this.token}` },
         body: form,
+        // The token and the message go to this address only.
+        redirect: 'error',
         signal: AbortSignal.timeout(smsapiTimeoutMs),
       });
     } catch (error) {
@@ -98,7 +100,8 @@ function refuseOnError(part: { error?: unknown; message?: unknown } | undefined)
     ? part.message.replace(/\+?\d(?:[ -]?\d){8,}/g, '<number>')
     : 'no message';
   // 53: a message with this idx was accepted in the last 24 hours.
-  throw new SmsGatewayError(`smsapi: error ${code} ${reason}`, retryableCodes.has(code), code === 53);
+  // 52: too many attempts to this one number.
+  throw new SmsGatewayError(`smsapi: error ${code} ${reason}`, retryableCodes.has(code), code === 53, code === 52);
 }
 
 /** SMSAPI's codes are numbers; a numeric string is read the same way. */

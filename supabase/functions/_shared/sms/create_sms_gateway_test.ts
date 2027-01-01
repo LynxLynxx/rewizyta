@@ -3,6 +3,9 @@ import { ConsoleSmsGateway } from './console_sms_gateway.ts';
 import { createSmsGateway } from './create_sms_gateway.ts';
 import { SmsapiSmsGateway } from './smsapi_sms_gateway.ts';
 
+// A made-up project ref.
+const ref = 'abc';
+
 const env = (values: Record<string, string>) => (name: string) => values[name];
 
 const smsapi = {
@@ -44,4 +47,34 @@ Deno.test('S148: smsapi needs a secret that fits in one path segment', () => {
     );
   }
   assertThrows(() => createSmsGateway(env({ ...smsapi, SUPABASE_URL: '' })), Error, 'SMS_FUNCTIONS_URL');
+});
+
+Deno.test('S426: the console gateway does not start on a hosted project', () => {
+  const create = (url: string) => createSmsGateway(env({ SMS_PROVIDER: 'console', SUPABASE_URL: url }));
+
+  for (
+    const url of [
+      `https://${ref}.supabase.co:443`,
+      `https://${ref}.supabase.co/`,
+      ` HTTPS://${ref.toUpperCase()}.SUPABASE.CO\n`,
+    ]
+  ) {
+    assertThrows(() => create(url), Error, 'SMS_PROVIDER=console');
+  }
+});
+
+Deno.test('S426: the console gateway starts locally and on a self-hosted server', () => {
+  const urls = [
+    'http://127.0.0.1:54321',
+    'http://kong:8000',
+    'https://api.example.com',
+    'https://supabase.co.example.com',
+    `https://${ref}.supabase.co.example.com`,
+    '',
+    'not a url',
+  ];
+
+  for (const url of urls) {
+    assertInstanceOf(createSmsGateway(env({ SMS_PROVIDER: 'console', SUPABASE_URL: url })), ConsoleSmsGateway, url);
+  }
 });

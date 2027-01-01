@@ -33,6 +33,8 @@ export class BrevoEmailGateway implements EmailGateway {
           'content-type': 'application/json',
           'api-key': this.apiKey,
         },
+        // The key and the mail go to this address only.
+        redirect: 'error',
         body: JSON.stringify({
           sender: message.from,
           to: [message.to],
@@ -61,7 +63,9 @@ export class BrevoEmailGateway implements EmailGateway {
     if (!response.ok) {
       const retryable = response.status === 429 || response.status >= 500;
       const reason = typeof body?.message === 'string' ? body.message : response.statusText;
-      throw new EmailGatewayError(`brevo: ${response.status} ${reason}`, retryable);
+      // Brevo's codes are words such as `invalid_parameter`.
+      const code = typeof body?.code === 'string' && /^[a-z_]{1,40}$/.test(body.code) ? ` ${body.code}` : '';
+      throw new EmailGatewayError(`brevo: ${response.status} ${reason}`, retryable, false, `${response.status}${code}`);
     }
     if (typeof body?.messageId !== 'string' || body.messageId === '') {
       throw new EmailGatewayError('brevo: response without messageId', false, true);

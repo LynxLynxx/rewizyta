@@ -42,6 +42,8 @@ export class EmailGatewayError extends Error {
     readonly retryable: boolean,
     /** True when the vendor probably accepted the message, so sending it again could deliver it twice. */
     readonly maybeSent = false,
+    /** The vendor's HTTP status and error code, never its text, so it may be logged. */
+    readonly vendorStatus?: string,
   ) {
     super(message);
     this.name = 'EmailGatewayError';

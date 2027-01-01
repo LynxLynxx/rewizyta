@@ -351,6 +351,16 @@ Future<String> psql(String sql) async {
   return (result.stdout as String).trim();
 }
 
+/// The server received the row's deletion 31 days ago. The trigger would stamp
+/// now(), so it is off for this one update.
+Future<void> ageDeletion(String table, String id) => psql('''
+  begin;
+  alter table public.$table disable trigger set_server_updated_at;
+  update public.$table set server_updated_at = now() - interval '31 days' where id = '$id';
+  alter table public.$table enable trigger set_server_updated_at;
+  commit;
+''');
+
 Future<List<Map<String, dynamic>>> serverRows(String table, String where) async {
   final out = await psql(
     "select coalesce(jsonb_agg(to_jsonb(t) order by t::text), '[]') from public.$table t where $where",
@@ -738,9 +748,7 @@ void main() {
 
   test('5 purge', () async {
     await scenario('5', () async {
-      await psql(
-        "update public.clients set deleted_at = deleted_at - interval '31 days' where id = '$clientId'",
-      );
+      await ageDeletion('clients', clientId);
       await psql('select public.purge_deleted()');
       final tomb = await psql(
         "select string_agg(entity || ':' || id, ' ' order by entity) from public.tombstones where user_id = '$u'",
@@ -818,9 +826,7 @@ void main() {
       final now = DateTime.timestamp();
       await a.serviceTypesRepo.upsert(type.copyWith(updatedAt: now, deletedAt: Optional(now)));
       expect(await a.settle(), isEmpty);
-      await psql(
-        "update public.service_types set deleted_at = deleted_at - interval '31 days' where id = '$tId'",
-      );
+      await ageDeletion('service_types', tId);
       await psql('select public.purge_deleted()');
       expect(await psql("select count(*) from public.service_types where id = '$tId'"), '0');
       expect(await psql("select entity from public.tombstones where id = '$tId'"), 'service_types');
@@ -961,9 +967,7 @@ void main() {
       await c.visitsRepo.upsert(
         vc.copyWith(note: const Optional('Edycja B po'), updatedAt: DateTime.timestamp()),
       );
-      await psql(
-        "update public.appointments set deleted_at = deleted_at - interval '31 days' where id = '${p.id}'",
-      );
+      await ageDeletion('appointments', p.id);
       await psql('select public.purge_deleted()');
       expect(
         await psql("select appointment_id is null from public.visits where id = '${visit.id}'"),

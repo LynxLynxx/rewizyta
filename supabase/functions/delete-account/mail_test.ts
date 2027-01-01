@@ -11,6 +11,9 @@ const sentences = [
   'Rewizyta',
 ];
 
+// A made-up project ref.
+const ref = 'abc';
+
 const complete = {
   EMAIL_PROVIDER: 'console',
   ACCOUNT_FROM_EMAIL: 'account@example.com',
@@ -61,6 +64,8 @@ Deno.test('each missing or wrong setting gives no sender and one log line naming
     [{ ...complete, EMAIL_PROVIDER: 'brevo' }, 'BREVO_API_KEY'],
     [{ ...complete, ACCOUNT_FROM_EMAIL: ' ' }, 'ACCOUNT_FROM_EMAIL'],
     [{}, 'EMAIL_PROVIDER'],
+    // S426: a hosted project sends no confirmation through the console.
+    [{ ...complete, SUPABASE_URL: `https://${ref}.supabase.co` }, 'EMAIL_PROVIDER=console'],
   ];
 
   for (const [settings, name] of cases) {

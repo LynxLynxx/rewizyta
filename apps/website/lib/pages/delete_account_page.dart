@@ -21,23 +21,16 @@ class DeleteAccountPage extends StatelessComponent {
         p([.text('Dotyczy konta w aplikacji Rewizyta, którą tworzy firma $controllerName.')]),
         p([
           .text(
-            'Start aplikacji planujemy wiosną 2027. Do tego czasu nie ma kont, a ta strona opisuje, jak '
-            'będzie wyglądało ich usuwanie.',
-          ),
-        ]),
-        p([
-          .text(
             'Jesteś tylko na liście oczekujących? To nie konto: wypisz się linkiem z dowolnego e-maila od nas.',
           ),
         ]),
       ],
       sections: [
         textSection('Usuń konto w aplikacji', [
-          p([.text('Więcej → Ustawienia → Usuń konto. Potrzebny jest internet.')]),
+          p([.text('Więcej → Konto → Usuń konto. Potrzebny jest internet.')]),
           p([
             .text(
-              'Aplikacja najpierw zaproponuje eksport danych, potem poprosi o ponowne zalogowanie '
-              'i potwierdzenie.',
+              'Aplikacja najpierw zaproponuje eksport danych, potem poprosi o hasło i wpisanie słowa USUŃ.',
             ),
           ]),
           p([.text('Konto usuwamy od razu i tego nie da się cofnąć, więc najpierw zrób eksport.')]),
@@ -68,13 +61,8 @@ class DeleteAccountPage extends StatelessComponent {
           ul([
             li([.text('Wszystkie dane konta: profil, klientów, urządzenia, wizyty, terminy wizyt i historię SMS-ów.')]),
             li([.text('Zaplanowane SMS-y: żaden już nie wyjdzie.')]),
-            li([.text('Twoje dane w narzędziach do statystyk i raportów błędów.')]),
-            li([
-              .text(
-                'Na telefonach, na których jesteś zalogowany, aplikacja wyloguje się i wyczyści dane '
-                'przy następnym uruchomieniu.',
-              ),
-            ]),
+            li([.text('Statystyki używania aplikacji, jeśli zgodziłeś się je wysyłać.')]),
+            li([.text('Dane w telefonie, na którym usuwasz konto w aplikacji.')]),
           ]),
         ]),
         textSection('Co zostaje i jak długo', [
@@ -88,8 +76,16 @@ class DeleteAccountPage extends StatelessComponent {
             ]),
             li([
               .text(
-                'Operator SMS przechowuje własne zapisy doręczeń przez czas, który określa jego umowa '
-                'z nami.',
+                'Dane na innych Twoich telefonach, a po usunięciu konta e-mailem na wszystkich: aplikacja się '
+                'wyloguje, ale zaszyfrowane dane zostaną, dopóki jej nie odinstalujesz albo nie zaloguje się '
+                'tam inne konto.',
+              ),
+            ]),
+            li([.text('Raporty błędów aplikacji: nie są połączone z kontem i nie ma w nich danych klientów.')]),
+            li([
+              .text(
+                'Operator SMS, firma SMSAPI, przechowuje własne zapisy doręczeń przez czas, który określa '
+                'jego umowa z nami.',
               ),
             ]),
           ]),

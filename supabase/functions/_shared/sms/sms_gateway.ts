@@ -44,6 +44,8 @@ export class SmsGatewayError extends Error {
     readonly retryable: boolean,
     /** The vendor already has a message with this reference. */
     readonly alreadySent = false,
+    /** The refusal is about this one number only and says nothing of the gateway. */
+    readonly aboutThisNumber = false,
   ) {
     super(message);
     this.name = 'SmsGatewayError';

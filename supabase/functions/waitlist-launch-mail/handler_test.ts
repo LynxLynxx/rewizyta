@@ -330,3 +330,15 @@ Deno.test("the logs never hold an address, a token, a code or the provider's err
     assert(!logs.includes(private_), `the logs hold "${private_}"`);
   }
 });
+
+Deno.test("S429: the line of an unsent mail names the vendor's status", async () => {
+  const { logs, run } = setUp({
+    recipients: 1,
+    fail: () => new EmailGatewayError('vendor text', false, false, '400 invalid_parameter'),
+  });
+
+  await run();
+
+  assert(logs.includes('waitlist-launch-mail: row-1 not sent (permanent): 400 invalid_parameter'), logs.join('\n'));
+  assert(!logs.join('\n').includes('vendor text'));
+});

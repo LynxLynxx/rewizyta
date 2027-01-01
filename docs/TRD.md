@@ -473,8 +473,9 @@ applies the pull.
 ### Purge
 
 `purge_deleted()` runs nightly at 03:00 UTC from `pg_cron` (job
-`purge-deleted`), after the 02:30 waitlist purge. It hard-deletes rows
-soft-deleted more than 30 days ago in every synced table but `profiles`,
+`purge-deleted`), after the 02:30 waitlist purge. It hard-deletes soft-deleted
+rows 30 days after the server received the deletion (`server_updated_at`)
+in every synced table but `profiles`,
 reminders whose `send_at` is more than 12 months past, and Supabase Auth's
 audit entries older than 30 days, and leaves a tombstone for every synced row
 it removes, cascaded children included. Account deletion leaves none. Details
@@ -597,7 +598,7 @@ already carries the timestamps that would need.
 **Schedule.** `pg_cron` runs in GMT and calls `call_reminder_job()`, which queues
 a `POST` with `Authorization: Bearer <REMINDER_JOBS_SECRET>` through `pg_net`.
 `send-due-reminders` runs at 01:10 and 04:10, after local midnight and before
-08:00 in Poland all year (time zones from UTC-1 to UTC+3);
+08:00 in Poland all year;
 `send-pending-sms` runs every 5 minutes. The address and the secret are the
 Vault entries `reminder_jobs_url` and `reminder_jobs_secret`; with neither the
 jobs stay idle (`supabase/README.md`, "Reminder jobs").
@@ -614,12 +615,13 @@ publishable key). Its run fails when the check failed, did not run or has not
 finished, or when the project does not answer, and GitHub mails whoever created
 the workflow, or last changed its cron line or switched it on again, if mail for
 failed runs is on in their notification settings. A reminder that expires because its account
-has no valid period, or has used up its month, leaves the check green on purpose.
+has no valid period, or has used up its day or its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
    midnight and 08:00, because `send_at` holds the hour. For each
    account with reminders on and a business name and phone:
-   - Today is the run's time in `profiles.timezone`.
+   - Today, 08:00 and midnight are in `Europe/Warsaw` for every account;
+     `profiles.timezone` is not read.
    - A service is due when `equipment.next_due_at` minus one of
      `profiles.reminder_offsets_days` (default 30 and 7) is today. A missed day is
      not made up. Equipment without a `next_due_at` gets none; an archived service
@@ -638,6 +640,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+     Names go in with at most 200 characters each and the template with 1,000; the
+     stored text is cut at 4,000.
    - The server creates a row only on the day of sending, so the app works out
      the later days (the next 30) with the same rule, in
      `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
@@ -669,7 +673,10 @@ has no valid period, or has used up its month, leaves the check green on purpose
      the gateway's text; a retryable error puts it back to `pending` after the
      loop; any other error leaves it `sent` and ends the run with a 500.
    - A run sends up to 200 messages, claims nothing after 100 seconds and stops
-     after three retryable errors in a row.
+     after three retryable errors in a row. A retryable refusal about one number
+     only (SMSAPI code 52, too many attempts to it) releases that reminder and
+     does not count towards the three.
+   - A rendered SMS is at most 1,000 characters (`renderDueSms`).
    - Every status change by the server gives a later `updated_at`, so the phone
      pulls it.
 3. **Delivery.** With `smsapi`, every send carries `notify_url`
@@ -700,12 +707,14 @@ has no valid period, or has used up its month, leaves the check green on purpose
    date means no sending) and the account has fewer than 300 messages this
    calendar month in `Europe/Warsaw`: reminders of every kind with a `sent_at`,
    so a message the gateway refused does not count and an undelivered one does.
-   A message counts once whatever its length. `profiles.timezone` plays no part.
+   A message counts once whatever its length. The same count may not pass 50 in
+   one day in `Europe/Warsaw`.
    A reminder that may not go out stays `pending`, holds up no other account,
    goes out the same day if a new date arrives in time and otherwise expires as
    in step 2. Two reminders fail instead: `unsupported_number` (not `+48` and
-   nine digits) and `too_long` (more than three SMS: over 459 characters, or
-   over 201 with any character outside plain ASCII). Two overlapping runs may
+   nine digits) and `too_long` (more than three SMS: over 459 characters, where
+   `^ { } [ ] \ ~ |` count twice, or over 201 characters with any character
+   outside plain ASCII; `SmsLength` in the app counts the same way). Two overlapping runs may
    each take the last free message. A new account is paid for 30 days
    (`handle_new_user()`). With `p_billing` false none of this applies. Top-ups
    past the pool (`profiles.sms_balance`) are planned and not checked yet. See
@@ -713,7 +722,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
 
 The gateway adapter is a TypeScript interface (`send({to, body, from?,
 reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
-implementation and a `console` stub used locally and in tests. `reference` is the
+implementation and a `console` stub used locally and in tests (it does not start
+on a hosted project, and neither does the mail one). `reference` is the
 reminder's id: the vendor refuses a second message with it (`alreadySent`; SMSAPI
 `idx` + `check_idx`, for 24 hours) and returns it in its delivery report. A failure
 says whether a retry may
@@ -797,8 +807,11 @@ authenticated domain `rewizyta.rsapps.org`; Auth → Email templates: the two
 subjects and bodies, and the "password changed" notification on, with its
 subject and body; Auth → Providers → Email: confirm e-mail on, secure password
 change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
-length 8, no extra character rules), because `config.toml` is not pushed to
-hosted projects.
+length 8, no extra character rules; Auth → Sign In / Providers: anonymous
+sign-ins off; Auth → Providers → Email: an address change confirmed on both
+addresses; Auth → Rate Limits: the limits on sign-ups and on mails sent;
+Data API: exposed schemas `public` and `graphql_public` only, at most 1,000 rows
+an answer), because `config.toml` is not pushed to hosted projects.
 
 **Changing the password in the app.** `AuthService.changePassword` checks the
 length of the new password, signs in with the current one (a wrong one is
@@ -823,7 +836,7 @@ We keep the mailing list ourselves so no vendor owns it:
    `_shared/waitlist/survey.ts`; the phone number is optional, normalised to
    E.164 and taken only with the consent tick; the older `{email, trade,
    source}` shape still works). The function checks the origin, the
-   input and two rate limits, then calls `waitlist_signup()` in SQL, which
+   input and three rate limits, then calls `waitlist_signup()` in SQL, which
    inserts the row with a `confirm_token`, an `unsubscribe_token` and a
    `promo_code`, and sends the double-opt-in mail. The page shows the promo
    code right away so the visitor has a reason to keep it. An address that is
@@ -832,7 +845,7 @@ We keep the mailing list ourselves so no vendor owns it:
    known. From the launch day on (the date in `waitlist_launch`, in
    Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
    writes nothing, and the function answers 410 `{"error": "signup_closed"}`
-   with no mail; the decoy field, the input checks and both rate limits still
+   with no mail; the decoy field, the input checks and the rate limits still
    answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
@@ -877,8 +890,8 @@ We keep the mailing list ourselves so no vendor owns it:
    address would be claimed again at once. A database error answers 500, and so
    does an error that is not the provider's; that address stays marked, since
    its mail may have gone out. `done` means no address was left and none was
-   released. Logs hold row ids, counts and database errors. Later sends need
-   their own mark.
+   released. Logs hold row ids, counts, database errors and the provider's HTTP
+   status or error code. Later sends need their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding (the step after the trades, shown only with a profile on the phone).
    The app calls it through
@@ -912,10 +925,11 @@ We keep the mailing list ourselves so no vendor owns it:
 
 Abuse controls on the public functions, all without a CAPTCHA or a third-party
 script: the decoy field (a filled one gets a fake success and nothing is
-stored), an origin check, 5 sign-ups per caller per 10 minutes and 120 for
-everyone per hour (`rate_limits`, keyed by an HMAC of the IP), and at most one
-mail per address per 15 minutes. The overall cap is what keeps a flood with
-forged `x-forwarded-for` headers from burning Brevo's 300 mails a day.
+stored), an origin check, 5 sign-ups per caller per 10 minutes, 120 for
+everyone per hour and 200 for everyone per 24 hours (`rate_limits`; the
+per-caller key is an HMAC of the IP), and at most one mail per address per 15
+minutes. The windows are fixed, so the daily one is the UTC day. The overall
+caps keep the sign-up mails within the mail provider's daily quota.
 
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
@@ -1121,8 +1135,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      `ACCOUNT_REPLY_TO` when set. Without a sender or a working
      `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
      the deletion works as before.
-   - One try, no queue. A failure is logged without the address or the
-     provider's text.
+   - One try, no queue. A failure is logged with the provider's status when
+     there is one, without the address or the provider's text.
    - A deletion the operator runs by hand sends none; the runbook ends with a
      written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
@@ -1137,6 +1151,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      GoTrue adds later is caught too. An empty address matches nothing, so an
      account without one cannot take every `"user_phone": ""` with it.
    - The deleted entries take their `ip_address` with them.
+   - The user's rows in `auth.flow_state`, GoTrue's sign-in records, go at the
+     same point. They hold the user's id without a foreign key.
    - The purge runs after the `auth.users` delete. A login or refresh writes
      its entry in a transaction that touches the user's session rows. One
      that was already running therefore makes the delete wait, and has
@@ -1438,14 +1454,14 @@ banner.
   carry the publishable key, which is public by design; see "Client portal".)
 - **The launch flag.** The launch home page is built early and published by a
   setting. `apps/website/lib/components/launch.dart` is the only place that
-  reads the two build settings; without `LAUNCHED=true` every page is the
+  reads the two build settings; without `LAUNCHED=true` the site is the
   waitlist one. The deployment passes them from the variables of the target's
   GitHub environment, and fails on a `LAUNCHED` other than empty, `true` or
   `false`; a changed variable needs a new run.
 
   | Variable | Effect |
   |---|---|
-  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up |
+  | `LAUNCHED` | `true`: the home page drops the waitlist hero actions and the form (with its sticky bar) and gains the pricing section (`Pricing.sectionId`); no page's header links to the sign-up; `/pomoc/` swaps its intro and its waitlist questions for the price and promo code ones; every footer also links to `/usun-konto/`. The rest of `/pomoc/`, and all of `/usun-konto/` apart from the footer, is the same in both states |
   | `PLAY_APP_ID` | The app's Google Play application id (an address cannot be passed: `jaspr build` refuses a value with `=`). Set: the hero has a button to the Play page. Empty, while the app has no public page: it says the app is coming to Google Play, with no link |
 
 - **From launch – the app's information and support site.** Not a web version

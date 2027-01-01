@@ -124,3 +124,39 @@ Deno.test('BrevoEmailGateway sends with a timeout, and a timeout is final, since
   assertInstanceOf(signal, AbortSignal);
   assertEquals([error.retryable, error.maybeSent], [false, true]);
 });
+
+Deno.test("S429: a refusal carries the status and Brevo's error code, never its text", async () => {
+  const cases: [BodyInit, string][] = [
+    [JSON.stringify({ code: 'invalid_parameter', message: 'jan@example.com' }), '400 invalid_parameter'],
+    [JSON.stringify({ code: 'jan@example.com', message: 'bad' }), '400'],
+    [JSON.stringify({ code: 7 }), '400'],
+    ['<html>jan@example.com</html>', '400'],
+  ];
+
+  for (const [body, status] of cases) {
+    const brevo = fakeBrevo(() => new Response(body, { status: 400, statusText: 'jan@example.com' }));
+    const error = await assertRejects(
+      () => new BrevoEmailGateway('k', brevo.fetchFn).send(message),
+      EmailGatewayError,
+    );
+    assertEquals(error.vendorStatus, status);
+  }
+});
+
+Deno.test('S428: BrevoEmailGateway does not follow a redirect, which is an ordinary gateway error', async () => {
+  let redirect: RequestRedirect | undefined;
+  // What fetch does with `redirect: 'error'` when the answer is a redirect.
+  const redirected: typeof fetch = (_input, init) => {
+    redirect = init?.redirect;
+    return Promise.reject(new TypeError('Fetch failed: Encountered redirect while redirect mode is set to error'));
+  };
+
+  const error = await assertRejects(
+    () => new BrevoEmailGateway('k', redirected).send(message),
+    EmailGatewayError,
+    'request failed',
+  );
+
+  assertEquals(redirect, 'error');
+  assertEquals([error.retryable, error.maybeSent], [true, false]);
+});

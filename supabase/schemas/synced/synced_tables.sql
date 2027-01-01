@@ -32,12 +32,20 @@ create table public.profiles (
   sms_sender_name text,
   sms_template text not null
     default 'Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}',
-  -- Days before the due date, sorted descending.
-  reminder_offsets_days integer[] not null default '{30,7}',
+  -- Days before the due date, sorted descending: at most 5, each from 0 to 365
+  -- (the app's Profile.maxOffsetDays).
+  reminder_offsets_days integer[] not null default '{30,7}'
+    check (
+      cardinality(reminder_offsets_days) <= 5
+      and 0 <= all (reminder_offsets_days) and 365 >= all (reminder_offsets_days)
+      -- A null passes the line above.
+      and array_position(reminder_offsets_days, null) is null
+    ),
   -- When false, the daily job creates no due reminders for this account.
   reminders_enabled boolean not null default true,
   -- Top-up messages left. Server-written.
   sms_balance integer not null default 0,
+  -- Stored for the phone; the server works in Europe/Warsaw for every account.
   timezone text not null default 'Europe/Warsaw',
   -- Where the day starts and ends (usually the technician's home, so encrypted
   -- as text like clients.lat/lng); null = the first stop.
@@ -140,7 +148,7 @@ create table public.equipment (
   note bytea,
   -- Due-date cache, written by the phone (docs/BACKEND_SCHEMA.md, "Due dates").
   last_visit_at date,
-  next_due_at date,
+  next_due_at date check (isfinite(next_due_at)),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,

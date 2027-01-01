@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { SupabaseWaitlistStore } from './supabase_waitlist_store.ts';
 
 /** A store whose `rpc` answers [data] and records each call. */

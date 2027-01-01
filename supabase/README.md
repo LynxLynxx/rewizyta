@@ -70,7 +70,7 @@ hosted or self-hosted database with
 pull fails (42501) rather than risk skipping rows.
 
 `purge_deleted()` runs every night at 03:00 UTC (`pg_cron` job `purge-deleted`,
-as `postgres`). It deletes rows soft-deleted more than 30 days ago, reminders
+as `postgres`). It deletes soft-deleted rows 30 days after the server received the deletion, reminders
 past 12 months and auth audit entries past 30 days, all in one transaction, so
 one missing privilege fails the whole night. It runs as `postgres` against
 tables with RLS forced, so `postgres` must bypass RLS, or it deletes nothing.
@@ -191,8 +191,8 @@ only, not the app's project key) and `POSTHOG_PROJECT_ID` are both set. Both are
 optional: without them nothing is sent to PostHog.
 
 `BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
-without it. With `true` it sends only within an account's paid period and 300
-messages a month.
+without it. With `true` it sends only within an account's paid period, 300
+messages a month and 50 a day.
 
 `<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
 secret cannot be read back, and you send it with every launch-mail batch.
@@ -228,7 +228,7 @@ for every function:
 | Listed (S409) | The functions are exactly the rows, and each `verify_jwt` is the one in `config.toml`. |
 | Method (S410) | Any other method gets 405, before the store or a gateway is called. |
 | Caller (S411) | Without the right credential the answer is 401 or 403, before the body is read and before any such call. The website's functions answer 403 to a request from another origin. A function with a secret does not start while the secret is unset or blank. |
-| Body (S412) | A body that is not JSON, not an object, or has one of the row's fields in another type gets a 4xx, before any such call. |
+| Body (S412) | A body that is not JSON, not an object, or has one of the row's refused field values (another type, a key or a character it does not take) gets a 4xx, before any such call. |
 | Answers and logs (S413) | The answer to a refusal or a 500, and the lines the function writes, hold no secret, token, code, address or phone number of the caller. |
 
 | Function | Methods | Caller | `verify_jwt` |
@@ -246,10 +246,19 @@ When you add a function:
    and `readJsonObject` (`http.ts`).
 2. Set its `verify_jwt` in `config.toml`, also when it is `true`.
 3. Add its row to `function_rules_test.ts` and to the table above. The row's body
-   lists its fields, each with values of other types that are refused. When the
+   lists its fields, each with values that are refused, other types among them. When the
    function's own `handler_test.ts` already proves the caller rule, set
    `callerProvedInOwnTest` and name that test in a comment.
 4. Run `melos run functions:check`.
+
+## Raising supabase-js
+
+The functions import `npm:@supabase/supabase-js` with an exact version, the one
+in `deno.lock`. To raise it, write the new version in every such import under
+`functions/`, run `deno check functions/` in this folder, delete the entries of
+the old version from `deno.lock` if they stay there, run `deno task check` and
+commit the imports with the lock file. Other `npm:` imports are raised the same
+way.
 
 ## Sending the launch mail
 
@@ -270,7 +279,7 @@ the mail (1 to 100, 50 without a body) and answers
 limit (300 on Brevo's free plan) is shared with the sign-up mails and, once Auth
 uses the same account, with its mails. Before the first call, check that the
 project has `EMAIL_PROVIDER=brevo`: `console` sends nothing but still marks every
-address as mailed.
+address as mailed. On a hosted project the function does not start with it.
 
 - `"stopped": true`: the run gave up early. The provider looked at fault
   (unreachable, over its limit, or three refusals in a row), it accepted a mail
@@ -458,15 +467,16 @@ select extname, extnamespace::regnamespace from pg_extension
 
 select rolbypassrls                                                          as bypass_rls,
        has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')   as audit,
+       has_table_privilege('postgres', 'auth.flow_state', 'delete')          as flow,
        has_table_privilege('postgres', 'auth.users', 'delete')               as users,
        has_table_privilege('postgres', 'vault.secrets', 'delete')            as vault,
        pg_has_role('postgres', 'pg_read_all_stats', 'usage')                 as stats
-  from pg_roles where rolname = 'postgres';                                  -- all five true
+  from pg_roles where rolname = 'postgres';                                  -- all six true
 ```
 
 `bypass_rls` and `audit` decide whether the nightly purge works (without them it
-fails or deletes nothing), `stats` whether `sync_pull` works, and `users`, `vault`
-and `audit` whether account deletion does. A `false` is for the superuser
+fails or deletes nothing), `stats` whether `sync_pull` works, and `users`, `vault`,
+`flow` and `audit` whether account deletion does. A `false` is for the superuser
 `supabase_admin` to fix. We have not tried those grants on this image, so say what
 you had to do.
 
@@ -631,13 +641,14 @@ We promise it within a month, and the data is gone from backups within 30 days
    hash and the dates.
 
 Before the first deletion on a project, by e-mail or from the app, check that
-`postgres` may delete from Vault, `auth.users` and `auth.audit_log_entries`.
-All three hold on the local stack. This should return `true`:
+`postgres` may delete from Vault, `auth.users`, `auth.audit_log_entries` and
+`auth.flow_state`. All four hold on the local stack. This should return `true`:
 
 ```bash
 supabase db query --linked --project-ref <ref> \
   "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
-     and has_table_privilege('auth.audit_log_entries', 'delete')"
+     and has_table_privilege('auth.audit_log_entries', 'delete')
+     and has_table_privilege('auth.flow_state', 'delete')"
 ```
 
 ## Rules

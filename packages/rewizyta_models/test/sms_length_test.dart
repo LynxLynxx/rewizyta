@@ -27,4 +27,19 @@ void main() {
     expect(SmsLength.of('${'a' * 200}ż').isTooLong, isFalse);
     expect(SmsLength.of('${'a' * 201}ż').isTooLong, isTrue);
   });
+
+  test(r'S418: ^ { } [ ] \ ~ | take two characters each in a plain text', () {
+    for (final char in r'^{}[]\~|'.split('')) {
+      expect(SmsLength.of(char), const SmsLength(characters: 2, segments: 1), reason: char);
+    }
+    expect(SmsLength.of('${'a' * 158}['), const SmsLength(characters: 160, segments: 1));
+    expect(SmsLength.of('${'a' * 159}['), const SmsLength(characters: 161, segments: 2));
+    expect(SmsLength.of('${'a' * 457}['), const SmsLength(characters: 459, segments: 3));
+    expect(SmsLength.of('${'a' * 458}[').isTooLong, isTrue);
+  });
+
+  test('S418: with a Polish letter in the text they take one', () {
+    expect(SmsLength.of('${'[' * 200}ż'), const SmsLength(characters: 201, segments: 3));
+    expect(SmsLength.of('${'[' * 201}ż').isTooLong, isTrue);
+  });
 }
