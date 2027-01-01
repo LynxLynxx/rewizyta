@@ -43,6 +43,14 @@ class SupportPage extends StatelessComponent {
               .text('.'),
             ]),
           ]),
+          textSection('Aplikacja nie otwiera się po zalogowaniu', [
+            p([
+              .text(
+                'Wyczyść dane aplikacji Rewizyta w ustawieniach telefonu i zaloguj się ponownie. Dane '
+                'wczytają się z serwera. Zmiany, które nie zostały wysłane, przepadną.',
+              ),
+            ]),
+          ]),
           textSection('Gdzie wpisać kod z listy oczekujących?', [
             p([
               .text(

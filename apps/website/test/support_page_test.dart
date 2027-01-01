@@ -46,7 +46,11 @@ void main() {
     'Nie dostałem e-maila z linkiem albo kodem',
     'Jak wypisać się z listy?',
   ];
-  const launchedQuestions = ['Ile kosztuje Rewizyta?', 'Gdzie wpisać kod z listy oczekujących?'];
+  const launchedQuestions = [
+    'Ile kosztuje Rewizyta?',
+    'Aplikacja nie otwiera się po zalogowaniu',
+    'Gdzie wpisać kod z listy oczekujących?',
+  ];
   const phonesAnswer =
       'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
   const exportAnswer =
@@ -59,6 +63,7 @@ void main() {
       'Krótkie odpowiedzi na pytania o aplikację.',
       ...launchedQuestions,
       'Aplikacja jest darmowa. Automatyczne SMS-y są darmowe przez 30 dni od założenia konta. Szczegóły: ',
+      'Wyczyść dane aplikacji Rewizyta w ustawieniach telefonu i zaloguj się ponownie. Dane wczytają się z serwera. Zmiany, które nie zostały wysłane, przepadną.',
       'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, potwierdzony kod zadziała jeszcze tylko przez 30 dni. Nie możesz go znaleźć? Napisz na ',
       ' z adresu podanego przy zapisie.',
       phonesAnswer,
