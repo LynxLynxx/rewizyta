@@ -28,6 +28,7 @@ void main() {
     WidgetTester tester, {
     required double textScale,
     DateTime? bookingAt,
+    bool remindersEnabled = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -55,6 +56,7 @@ void main() {
                   addressLabel: 'Kwiatowa 1, Kraków',
                   note: null,
                   bookingAt: bookingAt,
+                  remindersEnabled: remindersEnabled,
                 ),
               ),
             ),
@@ -66,6 +68,16 @@ void main() {
 
   Finder button(String label) =>
       find.ancestor(of: find.text(label), matching: find.bySubtype<OutlinedButton>());
+
+  testWidgets('S466: the reminders-off line fits at text scale 2.0', (tester) async {
+    await pumpHeader(tester, textScale: 2, remindersEnabled: false);
+
+    expect(tester.takeException(), isNull);
+    final l10n = tester.element(find.byType(SliverClientCardHeader)).l10n;
+    final rect = tester.getRect(find.text(l10n.clientRemindersOff));
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(size.width));
+  });
 
   for (final scale in [1.0, 1.3, 2.0]) {
     for (final bookingAt in [null, DateTime(2027, 1, 15, 10)]) {

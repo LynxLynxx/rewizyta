@@ -233,6 +233,29 @@ void main() {
     expect(tester.widget<LimitedField>(limited).limit, TextLimits.name);
   });
 
+  testWidgets('S464: the switch under the phone shows the state and updates the cubit', (
+    tester,
+  ) async {
+    useTallScreen(tester);
+    final states = emitStates(cubit, const ClientFormState());
+    await tester.pumpApp(subject());
+    final l10n = tester.element(find.byType(ClientFormView)).l10n;
+    final tile = find.widgetWithText(SwitchListTile, l10n.clientFormReminders);
+
+    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    expect(find.text(l10n.clientFormRemindersHint), findsOneWidget);
+    final top = tester.getTopLeft(tile).dy;
+    expect(top, greaterThan(tester.getTopLeft(find.byType(ClientFormPhoneField)).dy));
+    expect(top, lessThan(tester.getTopLeft(find.byType(ClientFormAddressField)).dy));
+
+    await tester.tap(tile);
+    verify(() => cubit.update(remindersEnabled: false)).called(1);
+
+    states.add(const ClientFormState(remindersEnabled: false));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+  });
+
   testWidgets('a name and a phone enable the save', (tester) async {
     final states = emitStates(cubit, const ClientFormState());
     await tester.pumpApp(subject());

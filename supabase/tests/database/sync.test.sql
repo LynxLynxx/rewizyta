@@ -9,7 +9,7 @@
 -- 7 visit_items, 8 devices, 9 reminders).
 begin;
 
-select plan(90);
+select plan(95);
 
 -- Not UTC, so the tests show the functions' own time zone at work.
 set local timezone = 'Europe/Warsaw';
@@ -374,6 +374,33 @@ select is(
   '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
   'a newer restore wins over it'
 );
+
+-- The client's own switch for automatic reminders.
+select is(
+  public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "reminders_enabled": false,
+    "updated_at": "2026-12-03T10:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'S463: a push can turn a client''s reminders off'
+);
+select is(
+  (select r -> 'reminders_enabled' from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients') r
+   where r ->> 'id' = '10000000-0000-4000-8000-000000000001'),
+  'false'::jsonb,
+  '... and the pull brings it back'
+);
+-- An older app sends no reminders_enabled.
+select is(
+  public.sync_push($j${"clients": [{"id": "10000000-0000-4000-8000-000000000001", "note": "Po zmianie",
+    "updated_at": "2026-12-03T11:00:00+00:00"}]}$j$),
+  '{"stale": {}, "rejected": {}, "purged": {}}'::jsonb,
+  'a later push without the key is not rejected'
+);
+select ok(
+  (select r @> '{"note": "Po zmianie", "reminders_enabled": false}'
+   from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients') r
+   where r ->> 'id' = '10000000-0000-4000-8000-000000000001'),
+  '... and keeps the client''s reminders off'
+);
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -656,6 +683,12 @@ select is(
   (select count(*)::int from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients')),
   2,
   '... and nothing else was written'
+);
+select is(
+  (select r -> 'reminders_enabled' from jsonb_array_elements(public.sync_pull(null) -> 'changes' -> 'clients') r
+   where r ->> 'id' = '10000000-0000-4000-8000-000000000005'),
+  'true'::jsonb,
+  'S463: a new client pushed without the key has reminders on'
 );
 
 -- ---------------------------------------------------------------------------

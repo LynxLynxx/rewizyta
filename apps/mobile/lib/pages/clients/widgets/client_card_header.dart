@@ -47,6 +47,11 @@ class const SliverClientCardHeader({super.key, required final ClientDetailViewMo
               color: context.colorScheme.onSurfaceVariant,
             ),
           ),
+        if (!client.remindersEnabled)
+          Text(
+            context.l10n.clientRemindersOff,
+            style: textTheme.bodyMedium?.copyWith(color: context.appColors.text2),
+          ),
         if (client.phone != null) ...[
           const SizedBox(height: AppSpacing.md),
           if (stacked)

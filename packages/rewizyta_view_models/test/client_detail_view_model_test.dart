@@ -26,6 +26,19 @@ void main() {
     expect(vm.note, 'Pies');
   });
 
+  test('S466: carries whether automatic reminders are on', () {
+    final client = Client(id: '1', name: 'Jan', createdAt: now, updatedAt: now);
+
+    expect(ClientDetailViewModel.fromDomain(client, today: now).remindersEnabled, isTrue);
+    expect(
+      ClientDetailViewModel.fromDomain(
+        client.copyWith(remindersEnabled: false),
+        today: now,
+      ).remindersEnabled,
+      isFalse,
+    );
+  });
+
   test('carries when the open booking starts', () {
     final booking = Appointment(
       id: 'a',

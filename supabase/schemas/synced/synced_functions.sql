@@ -715,6 +715,7 @@ as $$
   from due d
   cross join account a
   join public.clients c on c.user_id = p_user_id and c.id = d.client_id and c.deleted_at is null
+    and c.reminders_enabled
   where a.business_phone ~ '\S'
     and public.pii_decrypt_for(p_user_id, c.phone) ~ '\S'
     -- An open booking, as the app counts one (AppointmentsService).
@@ -790,7 +791,8 @@ as $$
     and (
       exists (
         select 1 from public.clients c
-        where c.user_id = r.user_id and c.id = r.client_id and c.deleted_at is not null
+        where c.user_id = r.user_id and c.id = r.client_id
+          and (c.deleted_at is not null or not c.reminders_enabled)
       )
       or exists (
         select 1 from public.profiles p where p.user_id = r.user_id and not p.reminders_enabled
@@ -841,7 +843,7 @@ declare
   v_error text;
 begin
   loop
-    -- Client and switch again: settle runs once, claims go on long after it.
+    -- Client and both switches again: settle runs once, claims go on long after it.
     -- Only the reminder is locked, never the profile or the client.
     select r.id, r.user_id, r.phone, r.body, p.sms_sender_name
     into v_row
@@ -850,7 +852,7 @@ begin
     join public.profiles p on p.user_id = r.user_id
     where r.kind = 'due' and r.status = 'pending' and r.deleted_at is null
       and r.send_at <= now() and r.send_at > now() - interval '12 hours'
-      and c.deleted_at is null and p.reminders_enabled
+      and c.deleted_at is null and c.reminders_enabled and p.reminders_enabled
       -- A null paid_until fails the comparison. The month and the day are
       -- Warsaw's for every account.
       and (not v_billing or (

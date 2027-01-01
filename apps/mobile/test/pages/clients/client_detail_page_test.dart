@@ -163,6 +163,34 @@ void main() {
     expect(find.text('Edytuj'), findsOneWidget);
   });
 
+  for (final enabled in [true, false]) {
+    testWidgets('S466: with reminders on: $enabled, says when they are off', (tester) async {
+      when(() => cubit.state).thenReturn(
+        ClientDetailState(
+          client: ClientDetailViewModel(
+            id: 'c1',
+            name: 'Jan',
+            phone: '+48601234567',
+            phoneLabel: '601 234 567',
+            addressLabel: null,
+            note: null,
+            remindersEnabled: enabled,
+          ),
+        ),
+      );
+
+      await tester.pumpApp(subject());
+
+      final l10n = tester.element(find.byType(ClientDetailView)).l10n;
+      expect(find.text(l10n.clientRemindersOff), enabled ? findsNothing : findsOneWidget);
+      final sms = find.ancestor(
+        of: find.text(l10n.clientSms),
+        matching: find.bySubtype<OutlinedButton>(),
+      );
+      expect(tester.widget<OutlinedButton>(sms).onPressed, isNotNull);
+    });
+  }
+
   testWidgets('says when there is no address and hides an empty note', (tester) async {
     when(() => cubit.state).thenReturn(
       const ClientDetailState(

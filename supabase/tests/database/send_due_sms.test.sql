@@ -7,7 +7,7 @@
 -- 7 a bad timezone.
 begin;
 
-select plan(48);
+select plan(50);
 
 -- Start from no reminders whatever the local database holds; rolled back at the end.
 delete from public.reminders;
@@ -237,6 +237,38 @@ select is_empty(
 );
 reset role;
 update public.profiles set reminders_enabled = true where user_id = pg_temp.account(2);
+
+-- ---------------------------------------------------------------------------
+-- S462: one client with reminders off
+-- ---------------------------------------------------------------------------
+
+delete from public.reminders;
+select pg_temp.reminder(91);
+select pg_temp.reminder(92);
+update public.clients set reminders_enabled = false where id = pg_temp.client_id(91);
+
+set local role service_role;
+select public.settle_due_sms();
+select results_eq(
+  $$ select id, status from public.reminders order by id $$,
+  $$ values (pg_temp.rid(91), 'cancelled'), (pg_temp.rid(92), 'pending') $$,
+  'S462: settle cancels the pending one of a client with reminders off, not of another client'
+);
+reset role;
+
+-- The claim on its own.
+delete from public.reminders;
+select pg_temp.reminder(93);
+select pg_temp.reminder(94);
+update public.clients set reminders_enabled = false where id = pg_temp.client_id(93);
+
+set local role service_role;
+select results_eq(
+  $$ select id from public.claim_due_sms() union all select id from public.claim_due_sms() $$,
+  $$ values (pg_temp.rid(94)) $$,
+  'S462: the claim skips a client with reminders off and takes another client of the account'
+);
+reset role;
 
 -- ---------------------------------------------------------------------------
 -- S85: the 12 hours

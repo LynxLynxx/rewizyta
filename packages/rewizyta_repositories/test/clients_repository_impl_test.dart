@@ -48,6 +48,14 @@ void main() {
     expect(await repository.find('c1'), full);
   });
 
+  test('S463: reminders off is stored and queued', () async {
+    await repository.upsert(client().copyWith(remindersEnabled: false));
+
+    expect((await repository.find('c1'))!.remindersEnabled, isFalse);
+    final entry = (await db.select(db.outbox).get()).single;
+    expect(entry.payload, contains('"reminders_enabled":false'));
+  });
+
   test('watchAll hides soft-deleted rows', () async {
     await repository.upsert(client(id: 'b', name: 'Zofia'));
     await repository.upsert(client(id: 'a', name: 'Adam'));

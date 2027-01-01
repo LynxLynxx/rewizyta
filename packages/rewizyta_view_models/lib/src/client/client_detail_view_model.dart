@@ -19,6 +19,9 @@ final class const ClientDetailViewModel({
   required final String? addressLabel,
   required final String? note,
 
+  /// False when this client gets no automatic reminders.
+  final bool remindersEnabled = true,
+
   /// Null for a client with no equipment.
   final DueStatusViewModel? status,
   final List<ClientEquipmentViewModel> equipment = const [],
@@ -65,6 +68,7 @@ final class const ClientDetailViewModel({
         town: client.town,
       ),
       note: client.note,
+      remindersEnabled: client.remindersEnabled,
       status: DueStatusViewModel.ofClient(live, today),
       equipment: [
         for (final item in live) ClientEquipmentViewModel.fromDomain(item, serviceTypes, today),
@@ -144,6 +148,7 @@ final class const ClientDetailViewModel({
     phoneLabel,
     addressLabel,
     note,
+    remindersEnabled,
     status,
     equipment,
     history,

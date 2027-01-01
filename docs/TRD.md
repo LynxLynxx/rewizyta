@@ -632,9 +632,10 @@ has no valid period, or has used up its day or its month, leaves the check green
    - One reminder per client, due date and offset: services with the same due
      date share one SMS, and `equipment_id` is set only when there is one piece
      of equipment.
-   - None for a soft-deleted client or equipment, a client without a phone, or a
-     client with an open booking (status `planned`, not deleted, starting at or
-     after local midnight today, however far ahead).
+   - None for a soft-deleted client or equipment, a client without a phone or
+     with `clients.reminders_enabled` false, or a client with an open booking
+     (status `planned`, not deleted, starting at or after local midnight today,
+     however far ahead).
    - The row is `kind = 'due'`, `status = 'pending'`, `send_at` 08:00 of that
      local day. A unique index on `(client_id, due_on, offset_days)` makes the job
      idempotent, cancelled and deleted rows included.
@@ -660,7 +661,7 @@ has no valid period, or has used up its day or its month, leaves the check green
    talks to the gateway.
    - A run first settles the queue (`settle_due_sms()`): a pending reminder that
      no longer applies becomes `cancelled` (client soft-deleted, reminders
-     switched off, an open booking from local midnight of the reminder's day, or
+     switched off for the account or the client, an open booking from local midnight of the reminder's day, or
      no live equipment of the client due on its `due_on`), and one more than 12
      hours past `send_at` becomes `failed` with `expired`. `send_at` is 08:00
      local, so nothing goes out at night and a retry stays inside the gateway's

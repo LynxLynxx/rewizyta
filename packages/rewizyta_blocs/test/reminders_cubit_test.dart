@@ -322,6 +322,18 @@ void main() {
     expect(cubit.state.screen, RemindersScreen.noProfile);
   });
 
+  test('S465: a client with reminders turned off leaves the upcoming list', () async {
+    final cubit = await started(lists: false);
+    await emitProfile(profile());
+    await answerLists();
+    expect(cubit.state.upcoming, hasLength(2));
+
+    clients.add([client.copyWith(remindersEnabled: false)]);
+    await pumpEventQueue();
+
+    expect(cubit.state.upcoming, isEmpty);
+  });
+
   test('S246: a new booking removes a row', () async {
     final cubit = await started(lists: false);
     await emitProfile(profile());

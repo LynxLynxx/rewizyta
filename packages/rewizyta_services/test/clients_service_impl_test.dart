@@ -302,6 +302,78 @@ void main() {
     });
   });
 
+  group("the client's reminders switch", () {
+    Client stored({required bool enabled}) {
+      final client = Client(
+        id: 'c1',
+        name: 'Jan',
+        remindersEnabled: enabled,
+        createdAt: now,
+        updatedAt: now,
+      );
+      when(() => repository.find('c1')).thenAnswer((_) async => client);
+      return client;
+    }
+
+    test('S464: a new client has reminders on and cancels nothing', () async {
+      final client = await service.saveClient(name: 'Jan');
+
+      expect(client.remindersEnabled, isTrue);
+      verifyNever(() => reminders.cancelPending(any()));
+    });
+
+    test('S464: saving it off cancels the pending reminders in the same transaction', () async {
+      stored(enabled: true);
+      when(() => repository.upsert(any())).thenAnswer((_) async {
+        expect(transaction.isRunning, isTrue);
+      });
+      when(() => reminders.cancelPending('c1')).thenAnswer((_) async {
+        expect(transaction.isRunning, isTrue);
+      });
+
+      final client = await service.saveClient(id: 'c1', name: 'Jan', remindersEnabled: false);
+
+      expect(client.remindersEnabled, isFalse);
+      verifyInOrder([
+        () => repository.upsert(client),
+        () => reminders.cancelPending('c1'),
+      ]);
+      expect(transaction.runs, 1);
+    });
+
+    test('an edit that leaves it out keeps it off', () async {
+      stored(enabled: false);
+
+      final client = await service.saveClient(id: 'c1', name: 'Jan');
+
+      expect(client.remindersEnabled, isFalse);
+    });
+
+    test('S464: saving it on again cancels and creates nothing', () async {
+      stored(enabled: false);
+
+      final client = await service.saveClient(id: 'c1', name: 'Jan', remindersEnabled: true);
+
+      expect(client.remindersEnabled, isTrue);
+      verifyZeroInteractions(reminders);
+    });
+
+    test('S464: saveClientWithEquipment passes it on', () async {
+      stored(enabled: true);
+      when(() => equipment.findByClient('c1')).thenAnswer((_) async => []);
+
+      final client = await service.saveClientWithEquipment(
+        id: 'c1',
+        name: 'Jan',
+        remindersEnabled: false,
+        equipment: const [],
+      );
+
+      expect(client.remindersEnabled, isFalse);
+      verify(() => reminders.cancelPending('c1')).called(1);
+    });
+  });
+
   test('watchClients sorts the repository stream in Polish order', () async {
     Client named(String name) => Client(id: name, name: name, createdAt: now, updatedAt: now);
     when(() => repository.watchAll()).thenAnswer(
@@ -602,6 +674,12 @@ void main() {
         ['+48601234567', 'ul. Polna 3', '37-100', 'Łańcut'],
       );
       expect(rows.rows, hasLength(2));
+    });
+
+    test('S464: an imported client has reminders on', () async {
+      await importing.importContacts(const [PickedContact(name: 'Jan')]);
+
+      expect(rows.rows.values.single.remindersEnabled, isTrue);
     });
 
     test('S452: cuts a contact to the limits', () async {

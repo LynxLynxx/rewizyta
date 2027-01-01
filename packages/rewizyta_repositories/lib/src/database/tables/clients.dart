@@ -16,4 +16,5 @@ class Clients() extends Table with SyncedColumns {
   RealColumn get lng => real().nullable()();
   TextColumn get note => text().nullable()();
   TextColumn get contactId => text().nullable()();
+  BoolColumn get remindersEnabled => boolean().withDefault(const Constant(true))();
 }

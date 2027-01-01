@@ -20,6 +20,9 @@ final class const Client({
   final double? lng,
   final String? note,
   final String? contactId,
+
+  /// False when this client gets no automatic reminders.
+  final bool remindersEnabled = true,
   final DateTime? deletedAt,
 }) with Equatable {
   bool get isDeleted => deletedAt != null;
@@ -36,6 +39,7 @@ final class const Client({
     Optional<double>? lng,
     Optional<String>? note,
     Optional<String>? contactId,
+    bool? remindersEnabled,
     DateTime? updatedAt,
     Optional<DateTime>? deletedAt,
   }) {
@@ -50,6 +54,7 @@ final class const Client({
       lng: lng.dataOr(this.lng),
       note: note.dataOr(this.note),
       contactId: contactId.dataOr(this.contactId),
+      remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt.dataOr(this.deletedAt),
@@ -68,6 +73,7 @@ final class const Client({
     lng,
     note,
     contactId,
+    remindersEnabled,
     createdAt,
     updatedAt,
     deletedAt,

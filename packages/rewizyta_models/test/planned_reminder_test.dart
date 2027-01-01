@@ -124,6 +124,16 @@ void main() {
       expect(_plan(equipment: [_equipment('c', _inDays(20), deletedAt: _stamp)]), isEmpty);
     });
 
+    test('S465: leaves out a client with reminders off, not another client', () {
+      final result = _plan(
+        clients: [_client('c').copyWith(remindersEnabled: false), _client('d')],
+        equipment: [_equipment('c', _inDays(20)), _equipment('d', _inDays(20))],
+      );
+
+      expect(result, isNotEmpty);
+      expect(result.map((r) => r.clientId), everyElement('d'));
+    });
+
     test('none with reminders off or without the business name or phone', () {
       for (final profile in [
         _profile(enabled: false),

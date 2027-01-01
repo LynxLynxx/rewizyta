@@ -106,6 +106,10 @@
   "@clientNoAddress": {
     "description": "Address line of a client without an address."
   },
+  "clientRemindersOff": "SMS-y o przeglądzie są wyłączone.",
+  "@clientRemindersOff": {
+    "description": "Line on the client card when automatic reminders are off for this client."
+  },
   "clientNote": "Notatka",
   "@clientNote": {
     "description": "Label of the note field and heading of the note on the client card."
@@ -182,6 +186,14 @@
   "clientFormPhoneHint": "600 000 000",
   "@clientFormPhoneHint": {
     "description": "Placeholder of the phone field."
+  },
+  "clientFormReminders": "Automatyczne SMS-y o przeglądzie",
+  "@clientFormReminders": {
+    "description": "Title of the switch under the phone field: automatic reminders for this client."
+  },
+  "clientFormRemindersHint": "Wyłącz, jeśli klient nie chce ich dostawać.",
+  "@clientFormRemindersHint": {
+    "description": "Subtitle of the automatic reminders switch in the client form."
   },
   "clientFormAddress": "Ulica i numer",
   "@clientFormAddress": {

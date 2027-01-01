@@ -30,8 +30,10 @@ name: Clients - add, edit, delete, undo, search
 - inputText: "Jan Kowalski"
 - tapOn: "(?s)Telefon.*"
 - inputText: "601234567"
+- hideKeyboard
 - tapOn: "Ulica i numer"
 - inputText: "ul. Lesna 12"
+- hideKeyboard
 - tapOn: "Miejscowość"
 - inputText: "Nysa"
 - hideKeyboard
