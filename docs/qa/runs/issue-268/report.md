@@ -1,25 +1,23 @@
-# QA report: issue #268, rounds 1 and 2
+# QA report: issue #268, rounds 1 to 3
 
-**Verdict (round 2):** the sliced address from round 1 is fixed: the `syncRejectedBanner` underline is now in the banner's text colour and the address is readable at font scale 1.0 and 2.0.
+**Verdict (round 3):** at `c1d3a2d` the refused-change notice, the snackbar without a mail app and the bottom tab bar look right in what was checked; the two warnings left open by round 2 are fixed.
 
-Branch `LynxLynxx/issue-268-text-lengths`. Round 2 at commit `c144609`, checking only the S455 notice; all other rows and warnings are from round 1 at `fed13d3` and were not re-run. Android emulator (API 33), debug build without backend.
+Branch `LynxLynxx/issue-268-text-lengths`. Round 3 at commit `c1d3a2d`: the notice, the tap without a mail app and the tab bar only. Other rows are from round 1 (`fed13d3`) and were not re-run. Round 2 was at `c144609`. Android emulator (API 33), debug build without backend.
 
-Round 1 level Medium: S455 plus the limit, tap and restart checks only.
-
-**The refusal was seeded.** No server refused anything. In round 1, in the running debug app, `SyncRepository.recordFailures` was called twice through the Dart VM service on the first pending outbox row (a `trades` row, not the client), with the message `23514: seeded by QA`. The database is encrypted, so it was not edited from outside.
-
-Round 2 used the same two calls, with expression evaluation through `flutter attach`. The first attempt found the outbox of the fresh install empty and seeded nothing. One client was then added (taps through `adb input`, not Maestro) and the calls were repeated on the first pending row; its table was not checked.
+**The refusal was seeded.** No server refused anything. In every round `SyncRepository.recordFailures` was called twice through the Dart VM service on the first pending outbox row, with the message `23514: seeded by QA`. The database is encrypted, so it was not edited from outside. In round 3 the outbox already held a pending `trades` row, and that row was used; a client add with no phone number was tried first, the client list showed no client, and that was not investigated. In round 2 the outbox was empty on the first attempt. In round 3 the VM service address showed in logcat only after a force-stop and start.
 
 ## Failures
 
 None open.
 
-- Fixed in round 2 (found at `fed13d3`): the underline of the contact address in `syncRejectedBanner` was dark and sliced the descenders. At `c144609` it is in the text colour. It crosses the descenders as an ordinary underline does, and the letters stay whole and readable. Round 1 screenshots: [zoom](r1-notice-2.0-address-zoom.png), [2.0](r1-notice-2.0.png), [1.0](r1-notice-1.0.png).
+- Found in round 1 (`fed13d3`), fixed in round 2 (`c144609`): the underline of the contact address in `syncRejectedBanner` was dark and sliced the descenders. At `c1d3a2d`, with the new address, it is in the text colour and the letters are whole at both scales.
 
 ## Warnings
 
-- ⚠️ (`fed13d3`, seen again at `c144609`) **Bottom bar at font scale 2.0.** The tab labels are cut off at the bottom edge, above the system navigation bar. This change does not touch the bar; the base branch was not checked. [r1-notice-2.0.png](r1-notice-2.0.png), [r2-notice-2.0.png](r2-notice-2.0.png)
-- ⚠️ (`fed13d3`) **Wording without a mail app.** The snackbar shows `clientLaunchFailed`, which speaks of the phone app, not a mail app, and gives no next step. The address stays on screen. [r1-notice-nomail.png](r1-notice-nomail.png)
+None open. Both earlier ones are fixed:
+
+- Fixed at `c1d3a2d` (open in rounds 1 and 2): tab labels were cut off at the bottom edge at font scale 2.0. Now all four are whole, with space below. [2.0](r3-tabs-b-2.0.png)
+- Fixed at `c1d3a2d` (open since round 1): without a mail app the snackbar showed `clientLaunchFailed`, which speaks of the phone app and gave no next step. It now shows `mailLaunchFailed` with the contact address. [no mail](r3-notice-nomail.png)
 
 ## Results
 
@@ -27,19 +25,23 @@ None open.
 | --- | --- | --- | --- | --- |
 | S455: note near its limit, scale 1.0 | ✅ | `fed13d3` | Counter 1847/2000 under the field, nothing cut | [1.0](r1-note-1.0.png) |
 | S455: note near its limit, scale 2.0 | ✅ | `fed13d3` | Counter and field readable after scrolling | [2.0](r1-note-2.0.png) |
-| S455: refused-change notice, scale 1.0 | ❌ | `fed13d3` | Text complete and under the status bar; sliced address, see above | [1.0](r1-notice-1.0.png) |
-| S455: refused-change notice, scale 2.0 | ❌ | `fed13d3` | Wraps to four lines, text complete; sliced address, see above | [2.0](r1-notice-2.0.png) |
 | Typing cannot pass the limit | ✅ | `fed13d3` | Typed past it; field stopped at 2000/2000 | [limit](r1-note-limit.png) |
-| Pasting cannot pass the limit | ✅ | `fed13d3` | At 1995, pasted a clipboard of about 160 characters from the keyboard's clipboard chip: only 5 came in, existing text kept. The text menu's paste item at 2000/2000 changed nothing | [paste](r1-note-paste.png) |
-| Tapping the notice opens a mail app | ✅ | `fed13d3` | Gmail opened from a `mailto:` intent; app still running afterwards | [tap](r1-notice-tap.png) |
-| Tapping without a mail app breaks nothing | ✅ | `fed13d3` | Gmail disabled for this check, then enabled: snackbar, no crash | [no mail](r1-notice-nomail.png) |
-| Notice survives an app restart | ✅ | `fed13d3` | Force-stop and start: notice shown again | [1.0](r1-notice-1.0.png) |
-| Design | ⏭️ | `fed13d3` | No design linked (`Design: none`) |  |
-| S455: refused-change notice, scale 1.0 (round 2) | ✅ | `c144609` | `syncRejectedBanner` complete, underline in the text colour, address readable | [1.0](r2-notice-1.0.png) |
-| S455: refused-change notice, scale 2.0 (round 2) | ✅ | `c144609` | Wraps to four lines, address on its own line, letters whole and readable | [2.0](r2-notice-2.0.png) |
+| Pasting cannot pass the limit | ✅ | `fed13d3` | At 1995, pasted about 160 characters from the keyboard's clipboard chip: only 5 came in, existing text kept. The text menu's paste item at 2000/2000 changed nothing | [paste](r1-note-paste.png) |
+| S455: refused-change notice, scale 1.0 (round 1) | ❌ | `fed13d3` | Text complete, below the status bar; address sliced by its underline |  |
+| S455: refused-change notice, scale 2.0 (round 1) | ❌ | `fed13d3` | Four lines, text complete; address sliced by its underline |  |
+| S455: refused-change notice, scale 1.0 (round 2) | ✅ | `c144609` | Complete, address readable |  |
+| S455: refused-change notice, scale 2.0 (round 2) | ✅ | `c144609` | Four lines, address on its own line, letters whole |  |
+| S455: refused-change notice, scale 1.0 (round 3) | ✅ | `c1d3a2d` | `syncRejectedBanner` complete in two lines, address readable | [1.0](r3-notice-1.0.png) |
+| S455: refused-change notice, scale 2.0 (round 3) | ✅ | `c1d3a2d` | Five lines, address on its own line, nothing cut | [2.0](r3-notice-2.0.png) |
+| Tapping the notice opens a mail app | ✅ | `fed13d3` | Gmail opened from a `mailto:` intent; app still running. Not re-run after the address changed |  |
+| Tapping without a mail app breaks nothing | ✅ | `c1d3a2d` | Gmail disabled (no `mailto:` handler left), then enabled again: `mailLaunchFailed` snackbar, app still running | [no mail](r3-notice-nomail.png) |
+| Notice survives an app restart | ✅ | `fed13d3` | Force-stop and start: notice shown again |  |
+| Tab bar, scale 1.0, first and third tab active | ✅ | `c1d3a2d` | Accent bar on top of the active label; bar and label look centred (on an enlarged crop: about 39 px above the accent bar, 50 px below the label baseline), clear space below the label | [first](r3-tabs-a-1.0.png), [third](r3-tabs-b-1.0.png) |
+| Tab bar, scale 2.0, first and third tab active | ✅ | `c1d3a2d` | Nothing cut on an enlarged crop (descenders whole, last label clear of the edge), accent bar above the active label, space below. Tab labels grow less than the page text (about 1.3 times) | [first](r3-tabs-a-2.0.png), [third](r3-tabs-b-2.0.png) |
+| Design | ⏭️ | `c1d3a2d` | No design linked (`Design: none`) |  |
 
-Not checked (out of scope for this run): the other fields' limits, opening a longer stored text, offline precedence, the notice going away, a background run, the screen reader, `Verify`, docs.
+Screenshots of the notice from rounds 1 and 2 were removed from the branch; their findings are recorded above in words.
 
-Round 1: app logs were checked for errors only around the tap without a mail app (no error or warning seen there). Note entry, save, seeding, restart and the Gmail tap are effectively unchecked: the earlier log filters did not match this log's format.
+Not checked in round 3: note fields and limits, restart, the tap with a mail app present, other fields, offline precedence, the notice going away, a background run, the screen reader, `Verify`, docs.
 
-Round 2: the tap on the notice, restart and everything outside the notice were not re-run. The log filter matched nothing, but the failed first seeding attempt, which should have raised an uncaught error, left no line either, so the log is not a reliable detector here. The evidence is the screenshots: no overflow stripes and the notice text complete. Font scale was restored to 1.0.
+Logs: after the tap without a mail app no `E flutter`, `W flutter`, unhandled or fatal line matched. The log was cleared just before that tap, so lines from the tab and font scale steps were not read. The filter format matched the seeding marker line earlier in the run. Round 1 logs were largely unchecked, so the evidence is the screenshots. `r3-tabs-a-1.0.png` is the same capture as `r3-notice-1.0.png`. Font scale was restored to 1.0.
