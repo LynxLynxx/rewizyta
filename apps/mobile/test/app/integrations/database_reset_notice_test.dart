@@ -167,6 +167,26 @@ void main() {
     expect(reports(), 1);
   });
 
+  testWidgets('S437: a mark that cannot be removed does not show the notice again', (
+    tester,
+  ) async {
+    final storage = MockFlutterSecureStorage();
+    var deletes = 0;
+    when(() => storage.read(key: databaseResetKey)).thenAnswer((_) async => 'due');
+    when(() => storage.delete(key: databaseResetKey)).thenAnswer((_) {
+      deletes++;
+      throw PlatformException(code: 'x');
+    });
+    await start(tester, storage: storage);
+    await tapOk(tester);
+
+    await resume(tester);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(deletes, 2);
+    expect(reports(), 1);
+  });
+
   testWidgets('a keystore that cannot be read shows nothing and does not throw', (tester) async {
     final storage = MockFlutterSecureStorage();
     when(() => storage.read(key: databaseResetKey)).thenThrow(PlatformException(code: 'x'));

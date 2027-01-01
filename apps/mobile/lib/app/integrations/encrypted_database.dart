@@ -100,7 +100,7 @@ Future<String> _prepare(File file, FlutterSecureStorage storage) async {
   }
   if (stored != null && _isReadable(file, stored)) return stored;
 
-  // Before the delete: a kill in between must not lose the notice.
+  // The mark first, then the delete.
   await storage.write(key: databaseResetKey, value: 'due');
   _delete(file);
   return stored ?? await _createKey(storage);
@@ -112,10 +112,9 @@ Future<String> _createKey(FlutterSecureStorage storage) async {
     for (var i = 0; i < 32; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
   // Stored before any data is encrypted with it.
-  // shortcut: Android's plugin persists with apply(), so write can return before
-  // the key is on disk. A kill in that window loses the key, and after a plain
-  // file was encrypted with it, all the data. The one-second wait there only
-  // narrows it; move to a committing write before released data is encrypted.
+  // shortcut: flutter_secure_storage 11.2.0 has no committing write, so a key is
+  // at risk between write and Android putting it on disk; acceptable while no
+  // release has had a plain database. Revisit when the plugin can commit.
   await storage.write(key: databaseKeyName, value: key);
   return key;
 }

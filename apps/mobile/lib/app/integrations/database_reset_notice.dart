@@ -25,6 +25,9 @@ final class DatabaseResetNotice({
   bool _isChecking = false;
   bool _isReported = false;
 
+  /// The technician has read it and only the mark is left to remove.
+  bool _isRead = false;
+
   Future<void> start() async {
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(_check()));
     // The navigator is there after the first frame.
@@ -43,7 +46,9 @@ final class DatabaseResetNotice({
         _isReported = true;
         unawaited(reporting.recordError(const DatabaseResetException(), StackTrace.current));
       }
-      if (hasServer && !await _show()) return;
+      if (hasServer && !_isRead && !await _show()) return;
+      // Before the delete: a failed one is retried without the dialog.
+      _isRead = true;
       await storage.delete(key: databaseResetKey);
     } on Exception catch (error) {
       // The mark stays for the next return to the app.
