@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:rewizyta/app/integrations/posthog_reporting_service.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
@@ -74,8 +76,13 @@ final class PosthogAnalyticsService() implements AnalyticsService {
     _enabled = false;
   }
 
+  /// Switching off asks the SDK to send what it still holds, so that it arrives
+  /// before an account deletion erases it. Not awaited, and no guarantee.
   @override
-  Future<void> setEnabled({required bool enabled}) async => _enabled = enabled;
+  Future<void> setEnabled({required bool enabled}) async {
+    if (_enabled && !enabled) unawaited(guardPosthogCall('analytics flush', Posthog().flush));
+    _enabled = enabled;
+  }
 
   Future<void> _send(Future<void> Function() call) =>
       _isOff ? Future.value() : guardPosthogCall('analytics event', call);

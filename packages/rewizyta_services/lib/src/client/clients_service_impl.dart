@@ -1,5 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/analytics/analytics_service.dart';
+import 'package:rewizyta_services/src/analytics/capture_quietly.dart';
 import 'package:rewizyta_services/src/client/clients_service.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/common/stamp_after.dart';
@@ -16,10 +18,13 @@ final class ClientsServiceImpl(
   final VisitsService _visits,
   final TransactionRunner _transaction,
   final GeocodingService _geocoding,
-  final RemindersService _reminders, {
+  final RemindersService _reminders,
+  final AnalyticsService _analytics, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements ClientsService {
+  static const _clientAddedEvent = 'client_added';
+
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
 
@@ -53,6 +58,8 @@ final class ClientsServiceImpl(
     return _byName(await _repository.findByPhone(e164));
   }
 
+  /// Records no event: [saveClientWithEquipment] and [importContacts] call it
+  /// and record their own, after their transaction.
   @override
   Future<Client> saveClient({
     String? id,
@@ -110,8 +117,8 @@ final class ClientsServiceImpl(
     String? postalCode,
     String? note,
     required List<EquipmentDraft> equipment,
-  }) {
-    return _transaction.run(() async {
+  }) async {
+    final saved = await _transaction.run(() async {
       final client = await saveClient(
         id: id,
         name: name,
@@ -134,15 +141,22 @@ final class ClientsServiceImpl(
         }
       }
       for (final MapEntry(key: day, value: equipmentIds) in servicedByDay.entries) {
-        await _visits.saveVisit(clientId: client.id, doneAt: day, equipmentIds: equipmentIds);
+        await _visits.saveVisit(
+          clientId: client.id,
+          doneAt: day,
+          equipmentIds: equipmentIds,
+          isHistory: true,
+        );
       }
       return client;
     });
+    if (id == null) captureQuietly(_analytics, _clientAddedEvent);
+    return saved;
   }
 
   @override
-  Future<int> importContacts(List<PickedContact> contacts) {
-    return _transaction.run(() async {
+  Future<int> importContacts(List<PickedContact> contacts) async {
+    final count = await _transaction.run(() async {
       final taken = {for (final client in await _repository.watchAll().first) ?client.phone};
       var added = 0;
       for (final contact in contacts) {
@@ -159,6 +173,8 @@ final class ClientsServiceImpl(
       }
       return added;
     });
+    if (count > 0) captureQuietly(_analytics, _clientAddedEvent);
+    return count;
   }
 
   /// One run at a time: a call during a run returns that run (iOS's geocoder

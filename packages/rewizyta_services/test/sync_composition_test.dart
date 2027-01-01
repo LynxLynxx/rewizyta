@@ -434,6 +434,7 @@ void main() {
       TransactionRunnerImpl(db),
       MockGeocodingService(),
       MockRemindersService(),
+      const NoopAnalyticsService(),
     );
 
     await expectLater(
@@ -466,6 +467,7 @@ void main() {
         transaction,
         MockGeocodingService(),
         RemindersServiceImpl(reminders, transaction),
+        const NoopAnalyticsService(),
       );
       client = Client(id: 'c1', name: 'Jan Kowalski', createdAt: t0, updatedAt: t0);
       await clients.upsert(client);

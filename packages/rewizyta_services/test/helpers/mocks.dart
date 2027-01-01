@@ -154,3 +154,74 @@ final class FakePushNotificationsService() implements PushNotificationsService {
 }
 
 class MockAppSettingsRepository() extends Mock implements AppSettingsRepository;
+
+/// The switch and the account id as the real adapter keeps them; an event is
+/// kept only while both let it through.
+final class FakeAnalyticsService() implements AnalyticsService {
+  String? userId;
+  bool enabled = false;
+  final calls = <String>[];
+  final events =
+      <({String name, Map<String, Object?> properties, String userId, bool inTransaction})>[];
+
+  /// Tells whether the event came from inside a transaction.
+  bool Function()? isInTransaction;
+
+  /// What `capture` returns or throws instead of completing.
+  Future<void> Function()? onCapture;
+
+  bool get sends => enabled && userId != null;
+
+  List<String> get names => [for (final event in events) event.name];
+
+  /// Signed in and agreed.
+  void grant([String id = 'u1']) {
+    userId = id;
+    enabled = true;
+  }
+
+  @override
+  Future<void> identify(String userId, {Map<String, Object?> properties = const {}}) async {
+    this.userId = userId;
+    calls.add('identify $userId');
+  }
+
+  @override
+  Future<void> setEnabled({required bool enabled}) async {
+    this.enabled = enabled;
+    calls.add('setEnabled $enabled');
+  }
+
+  @override
+  Future<void> reset() async {
+    userId = null;
+    enabled = false;
+    calls.add('reset');
+  }
+
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<void> capture(String event, {Map<String, Object?> properties = const {}}) {
+    if (sends) {
+      events.add((
+        name: event,
+        properties: properties,
+        userId: userId!,
+        inTransaction: isInTransaction?.call() ?? false,
+      ));
+    }
+    return onCapture?.call() ?? Future.value();
+  }
+
+  @override
+  Future<void> screen(String name) async {}
+}
+
+/// Every way an adapter can fail a caller that waits for it.
+final analyticsFailures = <String, Future<void> Function()>{
+  'throws': () => throw StateError('no SDK'),
+  'fails': () => Future.error(StateError('no SDK')),
+  'never completes': () => Completer<void>().future,
+};
