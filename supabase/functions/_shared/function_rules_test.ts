@@ -338,7 +338,7 @@ Deno.test('S412: a body that is not the JSON the function reads is refused, and 
 });
 
 // An error the database answers with, and a bad client id: redeem-promo/ and export-account/handler_test.ts.
-// What the gateway says: S91 in send-pending-sms/handler_test.ts, and the last test of waitlist-launch-mail/handler_test.ts.
+// What the gateway says: S91 in send-pending-sms/handler_test.ts, and "the logs never hold an address..." in waitlist-launch-mail/handler_test.ts.
 Deno.test('S413: answers and logs do not quote the caller', async () => {
   for (const [name, { methods, caller, body }] of Object.entries(functions)) {
     const refused = [

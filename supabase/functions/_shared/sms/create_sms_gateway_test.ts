@@ -3,6 +3,7 @@ import { ConsoleSmsGateway } from './console_sms_gateway.ts';
 import { createSmsGateway } from './create_sms_gateway.ts';
 import { SmsapiSmsGateway } from './smsapi_sms_gateway.ts';
 
+// A made-up project ref.
 const ref = 'abc';
 
 const env = (values: Record<string, string>) => (name: string) => values[name];

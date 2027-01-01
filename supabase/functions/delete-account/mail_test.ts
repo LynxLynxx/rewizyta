@@ -11,6 +11,7 @@ const sentences = [
   'Rewizyta',
 ];
 
+// A made-up project ref.
 const ref = 'abc';
 
 const complete = {

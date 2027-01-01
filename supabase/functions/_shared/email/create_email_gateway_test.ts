@@ -3,6 +3,7 @@ import { BrevoEmailGateway } from './brevo_email_gateway.ts';
 import { ConsoleEmailGateway } from './console_email_gateway.ts';
 import { createEmailGateway } from './create_email_gateway.ts';
 
+// A made-up project ref.
 const ref = 'abc';
 
 const env = (values: Record<string, string>) => (name: string) => values[name];

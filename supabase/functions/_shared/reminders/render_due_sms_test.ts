@@ -81,7 +81,7 @@ Deno.test('S423: a rendered SMS is at most 1,000 characters, whatever the templa
     { template: many('firma'), business_name: huge },
     {
       template: many('usluga'),
-      services: Array.from({ length: 100 }, (_, i) => ({ name: huge + i, template_key: null })),
+      services: Array.from({ length: 10_000 }, (_, i) => ({ name: 'x'.repeat(2000) + i, template_key: null })),
     },
     { template: many('telefon'), business_phone: huge },
     { template: many('termin'), due_on: huge },
