@@ -55,7 +55,7 @@ class SupportPage extends StatelessComponent {
             p([
               .text(
                 'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. '
-                'Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. '
+                'Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, potwierdzony kod zadziała jeszcze tylko przez 30 dni. '
                 'Nie możesz go znaleźć? Napisz na ',
               ),
               a(href: 'mailto:$contactEmail', [.text(contactEmail)]),
@@ -74,8 +74,9 @@ class SupportPage extends StatelessComponent {
           textSection('Nie dostałem e-maila z linkiem albo kodem', [
             p([
               .text(
-                'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie. Jeśli nic '
-                'nie przyszło, napisz do nas z adresu podanego przy zapisie.',
+                'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie, ale zadziała '
+                'dopiero po potwierdzeniu adresu. Jeśli nic nie przyszło, napisz do nas z adresu podanego '
+                'przy zapisie.',
               ),
             ]),
           ]),

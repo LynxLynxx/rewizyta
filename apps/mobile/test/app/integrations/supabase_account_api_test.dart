@@ -235,6 +235,7 @@ void main() {
     for (final (status, error, refusal) in [
       (404, 'unknown_code', PromoRefusal.unknownCode),
       (409, 'code_used', PromoRefusal.codeUsed),
+      (409, 'unconfirmed', PromoRefusal.unconfirmed),
       (409, 'account_redeemed', PromoRefusal.accountRedeemed),
       (429, 'rate_limited', PromoRefusal.rateLimited),
     ]) {

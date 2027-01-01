@@ -565,6 +565,7 @@ void main() {
   for (final (refusal, text) in [
     (PromoRefusal.unknownCode, 'Nie znamy tego kodu. Sprawdź, czy jest dobrze wpisany.'),
     (PromoRefusal.codeUsed, 'Ten kod został już wykorzystany.'),
+    (PromoRefusal.unconfirmed, 'Najpierw potwierdź swój adres: kliknij link w mailu z kodem.'),
     (PromoRefusal.accountRedeemed, 'Na tym koncie użyto już kodu. Drugi nie zadziała.'),
     (PromoRefusal.rateLimited, 'Za dużo prób. Spróbuj za godzinę.'),
   ]) {

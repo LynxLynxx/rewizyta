@@ -905,7 +905,10 @@ We keep the mailing list ourselves so no vendor owns it:
    and `L` read as `0` and `1`. `redeem_promo()` (service role,
    `BACKEND_SCHEMA.md`) sets `redeemed_at` / `redeemed_by` and moves
    `profiles.paid_until` to the later of its value and today + 90 days, today
-   being the date in `Europe/Warsaw`. One code, one account; one account, one
+   being the date in `Europe/Warsaw`. A code pays out once its address is
+   confirmed (`confirmed_at`, step 2): before that the answer is `unconfirmed`,
+   nothing is written, the try counts in the hourly limit, and the same code
+   works after the confirmation. One code, one account; one account, one
    code (`promo_redemptions`). A repeat by the same account
    succeeds while the code's row exists, so a lost answer is retried.
 
@@ -914,6 +917,7 @@ We keep the mailing list ourselves so no vendor owns it:
    | redeemed, or repeated by the same account | 200 | `{"status": "redeemed", "paid_until": "YYYY-MM-DD"}` |
    | no such code, or not the shape of a code | 404 | `{"error": "unknown_code"}` |
    | used by someone else | 409 | `{"error": "code_used"}` |
+   | the code's address is not confirmed | 409 | `{"error": "unconfirmed"}` |
    | the account has used another code | 409 | `{"error": "account_redeemed"}` |
    | more than 10 tries in an hour | 429 | `{"error": "rate_limited"}` |
    | not JSON, or `code` is not a string | 400 | `{"error": "invalid_request"}` |
