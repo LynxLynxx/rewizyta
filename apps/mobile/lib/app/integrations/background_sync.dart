@@ -18,6 +18,7 @@ import 'package:flutter/foundation.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
+import 'package:rewizyta/app/integrations/type_only_errors.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -121,14 +122,7 @@ Future<void> _cancelPeriodicSync() => Workmanager().cancelByUniqueName(_workName
 /// What WorkManager runs in the task's engine.
 @pragma('vm:entry-point')
 void backgroundSyncDispatcher() {
-  // The default printers would log an error's text, which can quote data.
-  PlatformDispatcher.instance.onError = (error, _) {
-    debugPrint('Background sync failed: ${error.runtimeType}');
-    return true;
-  };
-  FlutterError.onError = (details) {
-    debugPrint('Background sync failed: ${details.exception.runtimeType}');
-  };
+  printErrorTypesOnly('Background sync failed');
 
   final config = AppConfig.fromEnvironment();
   final task = BackgroundSyncTask(
