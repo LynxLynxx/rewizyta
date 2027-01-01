@@ -10,7 +10,7 @@ import '../constants/site.dart';
 class PrivacyPage extends StatelessComponent {
   const PrivacyPage({super.key});
 
-  static const lastChanged = '31 grudnia 2026 r.';
+  static const lastChanged = '1 stycznia 2027 r.';
 
   @override
   Component build(BuildContext context) {
@@ -63,8 +63,8 @@ class PrivacyPage extends StatelessComponent {
               strong([.text('Adresu IP nie zapisujemy w bazie.')]),
               .text(
                 ' Żeby chronić formularz przed spamem, liczymy zapisy z jednego adresu po jego skrócie '
-                '(HMAC z tajnym kluczem), a liczniki kasujemy po dobie. Podstawa: prawnie uzasadniony '
-                'interes, czyli bezpieczeństwo.',
+                '(HMAC z tajnym kluczem), a liczniki kasujemy najpóźniej po dwóch dobach. Podstawa: '
+                'prawnie uzasadniony interes, czyli bezpieczeństwo.',
               ),
             ]),
           ]),
@@ -81,7 +81,7 @@ class PrivacyPage extends StatelessComponent {
             li([.text('Nie profilujemy i nie podejmujemy decyzji automatycznie.')]),
             li([
               .text(
-                'Bez potwierdzenia adresu nie napiszemy nic poza pierwszą wiadomością. '
+                'Bez potwierdzenia adresu wyślemy tylko link potwierdzający: najwyżej raz po każdym zapisie. '
                 'Po potwierdzeniu: wiadomość o starcie, bez newslettera.',
               ),
             ]),
@@ -124,11 +124,11 @@ class PrivacyPage extends StatelessComponent {
             li([
               .text(
                 'Dane z listy: do 12 miesięcy po starcie aplikacji. Jeśli wypiszesz się wcześniej, '
-                'usuniemy je po 30 dniach. Zostaje tylko skrót adresu e-mail, z którego nie da się '
+                'usuniemy je po 30 dniach. Bezterminowo zostaje tylko skrót adresu e-mail, z którego nie da się '
                 'odczytać adresu; dzięki niemu nie napiszemy do Ciebie ponownie.',
               ),
             ]),
-            li([.text('Liczniki chroniące przed spamem: jedną dobę.')]),
+            li([.text('Liczniki chroniące przed spamem: najwyżej dwie doby.')]),
           ]),
         ]),
         textSection('Twoje prawa', [

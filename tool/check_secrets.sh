@@ -60,7 +60,7 @@ check "phone number that is not the test fixture" \
 # data controller's.
 check_each "e-mail address" \
   '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' \
-  '@(example\.(com|org|pl)|rewizyta\.pl|rewizyta\.rsapps\.org)$|:(r\.schossler@rsapps\.org|noreply@anthropic\.com)$|@[0-9.]+x\.(png|jpg|jpeg|webp)$'
+  '@(example\.(com|org|pl)|rewizyta\.pl|rewizyta\.rsapps\.org)$|:(r\.schossler@rsapps\.org|contact@rsapps\.org|noreply@anthropic\.com)$|@[0-9.]+x\.(png|jpg|jpeg|webp)$'
 # Hosted project hostnames: the app must read these from .env. Supabase's public
 # MCP endpoint is not a project; .claude/settings.json names it to deny it.
 check "hosted backend hostname" \

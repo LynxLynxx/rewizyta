@@ -6,7 +6,7 @@ const controllerName = 'USŁUGI IT Ryszard Schossler';
 /// NIP; the EU VAT number is the same digits with a `PL` prefix.
 const controllerTaxId = '6020147376';
 
-const contactEmail = 'r.schossler@rsapps.org';
+const contactEmail = 'contact@rsapps.org';
 
 /// Where the site is served, for the absolute URLs that link previews need
 /// (`og:url`, `og:image`). The deploy workflow sets it per target.
