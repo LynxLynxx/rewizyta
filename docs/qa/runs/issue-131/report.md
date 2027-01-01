@@ -72,7 +72,8 @@ list was approved and added after the review.
 
 ## Commands
 
-`melos` ran with Dart 3.13.2 first on `PATH`, on the code with the added sentence.
+`melos` ran with Dart 3.13.2 first on `PATH`, on the code with the added sentence, and again after
+the merge of `main`.
 
 | Command | Result |
 |---|---|
