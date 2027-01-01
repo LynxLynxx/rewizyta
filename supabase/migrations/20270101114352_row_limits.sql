@@ -34,8 +34,8 @@ declare
   v_purged_at timestamptz;
 begin
   -- rewizyta.row_count is where this transaction left the counter: a hint, so a
-  -- wrong one finds nothing. Without it every update by key walks all earlier
-  -- versions of the row, and a push of 500 rows took 22-35 % longer, not about 15 %.
+  -- wrong one finds nothing. It leads each row of a large push straight to the
+  -- newest version; a search by key passes every earlier one first.
   update public.row_counts c set n = c.n + 1
   where c.ctid = nullif(pg_catalog.current_setting('rewizyta.row_count', true), '')::tid
     and c.user_id = new.user_id and c.entity = v_entity

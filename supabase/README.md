@@ -74,7 +74,7 @@ as `postgres`). It deletes soft-deleted rows 30 days after the server received t
 past 12 months and auth audit entries past 30 days, all in one transaction, so
 one missing privilege fails the whole night. It runs as `postgres` against
 tables with RLS forced, so `postgres` must bypass RLS, or it deletes nothing.
-`count_rows()`, the trigger of the row limits, needs that too, or every insert into a counted table fails.
+`count_rows()`, the trigger of the row limits, needs `postgres` to bypass RLS too.
 Check a hosted or self-hosted database once with
 `select rolbypassrls and has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')
 from pg_roles where rolname = 'postgres'` (the audit privilege is also checked

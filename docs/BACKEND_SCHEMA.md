@@ -800,7 +800,7 @@ an appointment, a visit, a visit item, an equipment row and a reminder each,
 
 One account stores at most this many rows in each table, soft-deleted rows
 waiting for the purge included. The numbers are far above what one technician
-needs; they keep the daily job and the database fast for everyone.
+needs; they bound the work of the daily job.
 
 | Table | Rows per account |
 |---|---|
@@ -844,8 +844,8 @@ as many new ones fit. Deleting the account removes its counters
 through the cascade.
 
 The trigger keeps the place of the counter it updated in a transaction setting
-(`rewizyta.row_count`): an update by key walks every earlier version of the row
-in the transaction, which made a large push measurably slower.
+(`rewizyta.row_count`), so each further row of a push reaches the counter
+directly.
 
 ### `account_deletions` – audit trail without personal data
 
