@@ -72,6 +72,8 @@ void main() {
     final results = await open(tester, cancel: 'Anuluj', textScale: 2);
 
     expect(tester.takeException(), isNull);
+    // The padding stays at 20 however large the text is.
+    expect(tester.getTopLeft(find.text('Tytuł okna z dłuższym pytaniem?')).dx, 24 + 20);
     await press(tester, find.widgetWithText(TextButton, 'Anuluj'));
 
     expect(results, [false]);

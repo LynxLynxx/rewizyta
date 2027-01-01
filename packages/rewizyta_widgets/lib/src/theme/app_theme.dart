@@ -145,6 +145,7 @@ abstract final class AppTheme() {
         backgroundColor: _Palette.white,
         elevation: 0,
         insetPadding: const EdgeInsets.all(AppSpacing.lg),
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.card)),
         ),
