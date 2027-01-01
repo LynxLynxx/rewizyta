@@ -447,7 +447,7 @@ under LWW. A row the build cannot decode (an unknown enum value
 or `template_key`, a missing field), a table it does not know, a row a local
 constraint refuses and a row whose parent was skipped (found with `PRAGMA
 foreign_key_check` before the commit, then left out) are skipped and
-reported: a log line each with table, id and error, never the values, and one
+reported: a log line each with table and error type, never the id or the values, and one
 `ReportingService.recordError` per batch. The cursor moves past them, so a
 later build that knows the value gets such a row only when it changes again
 on the server. In the same transaction the phone recomputes the due-date

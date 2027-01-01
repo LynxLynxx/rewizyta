@@ -567,6 +567,16 @@ void main() {
       expect(started.last, 'supabase disposed');
     });
 
+    test('S437: a database it starts anew leaves the notice to the app', () async {
+      await addOfflineClient();
+      await const FlutterSecureStorage().delete(key: databaseKeyName);
+
+      await task().run();
+
+      expect(await const FlutterSecureStorage().read(key: databaseResetKey), isNotNull);
+      expect((await stored()).pending, 0);
+    });
+
     test('it runs the sync and never SyncService.init', () async {
       final sync = MockSyncService();
       when(sync.sync).thenAnswer((_) async {});
