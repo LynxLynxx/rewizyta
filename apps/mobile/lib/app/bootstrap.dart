@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/app/integrations/background_sync.dart';
 import 'package:rewizyta/app/integrations/open_client_requests.dart';
 import 'package:rewizyta/app/integrations/secure_auth_storage.dart';
 import 'package:rewizyta/common/share_export.dart';
@@ -23,6 +24,13 @@ Future<void> bootstrap(AppConfig config) async {
     // An export left by the last run. Not awaited: it never throws, and the
     // start does not wait for it.
     unawaited(clearExports());
+
+    // Before Supabase and the database: a background task must be out of both.
+    final startedUp = Completer<void>();
+    await takeOverSync(
+      ready: startedUp.future,
+      sync: () => Dependencies.instance.get<SyncService>().sync(),
+    );
 
     if (config.hasSupabase) {
       await Supabase.initialize(
@@ -43,6 +51,11 @@ Future<void> bootstrap(AppConfig config) async {
     // After reporting, because a run starts at once with a session and may
     // report what it skips. Awaited: the restore gate reads what it loads.
     await Dependencies.instance.get<SyncService>().init();
+    startedUp.complete();
+    scheduleBackgroundSync(
+      Dependencies.instance.get<AuthService>().watchSession(),
+      config: config,
+    );
     Dependencies.instance.get<DevicesService>().init();
 
     // Set after reporting.init(), so these two replace the SDK's own handlers
