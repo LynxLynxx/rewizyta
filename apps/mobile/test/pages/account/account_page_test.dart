@@ -7,13 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/dependency/dependencies.dart';
+import 'package:rewizyta/common/handlers/export_state_mixin.dart';
 import 'package:rewizyta/common/needs_internet.dart';
 import 'package:rewizyta/pages/account/account_page.dart';
 import 'package:rewizyta/pages/account/change_password_sheet.dart';
 import 'package:rewizyta/pages/account/delete_account_sheet.dart';
 import 'package:rewizyta/pages/account/widgets/account_email_card.dart';
 import 'package:rewizyta/pages/account/widgets/analytics_switch.dart';
+import 'package:rewizyta/pages/account/widgets/change_password_button.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
@@ -322,6 +325,18 @@ void main() {
     expect(size.height, greaterThan(100));
   });
 
+  testWidgets('accountChangePassword has space above it', (tester) async {
+    when(() => cubit.state).thenReturn(const AccountState(email: 'jan@example.com'));
+
+    await tester.pumpApp(subject());
+
+    final hint = lookupAppLocalizations(const Locale('pl')).accountEmailHint;
+    final gap =
+        tester.getTopLeft(find.byType(ChangePasswordButton)).dy -
+        tester.getBottomLeft(find.text(hint)).dy;
+    expect(gap, greaterThanOrEqualTo(AppSpacing.sm));
+  });
+
   testWidgets('a running export turns accountChangePassword off', (tester) async {
     when(() => cubit.state).thenReturn(
       const AccountState(email: 'dev@example.com', exportStatus: AccountExportStatus.running),
@@ -579,7 +594,33 @@ void main() {
 
       await tester.runAsync(() => hand(Uint8List(1)));
 
-      expect(share.shared, hasLength(1));
+      expect(share.shared.single.files!.single.path, contains('/export/rewizyta-2'));
+    });
+
+    testWidgets("S435: one client's export is shared as rewizyta-klient", (tester) async {
+      when(
+        () => cubit.exportData(
+          clientId: 'c1',
+          share: any(named: 'share'),
+          ignoreUnsent: any(named: 'ignoreUnsent'),
+        ),
+      ).thenAnswer((_) async {});
+      await tester.pumpApp(subject());
+      // As the client card does, through the same mixin.
+      final state = tester.state(find.byType(AccountView)) as ExportStateMixin<AccountView>;
+      unawaited(state.startExport(clientId: 'c1'));
+      final hand =
+          verify(
+                () => cubit.exportData(
+                  clientId: 'c1',
+                  share: captureAny(named: 'share'),
+                ),
+              ).captured.single
+              as Future<void> Function(Uint8List);
+
+      await tester.runAsync(() => hand(Uint8List(1)));
+
+      expect(share.shared.single.files!.single.path, contains('/export/rewizyta-klient-2'));
     });
 
     void setLifecycle(WidgetTester tester, List<AppLifecycleState> states) =>
