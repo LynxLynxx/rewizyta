@@ -26,6 +26,8 @@ abstract interface class VisitsService() {
   /// equipment in [equipmentIds] (the work done; an unticked item is
   /// soft-deleted, a re-ticked one restored) and the due dates of every
   /// equipment it adds, keeps or removes. [doneAt] is cut to its calendar day.
+  /// [isHistory] marks work typed in from before, which analytics does not
+  /// count as a recorded visit.
   /// Throws [VisitNotFoundException] for an unknown [id] and
   /// [VisitValidationException] when [priceGrosze] is negative.
   Future<Visit> saveVisit({
@@ -36,6 +38,7 @@ abstract interface class VisitsService() {
     int? priceGrosze,
     String? note,
     String? appointmentId,
+    bool isHistory = false,
   });
 
   /// Soft-deletes the visit and recomputes the due dates of what it serviced.

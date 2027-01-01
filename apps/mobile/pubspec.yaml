@@ -46,6 +46,7 @@ dependencies:
   sqlite3: ^3.9.1
   supabase_flutter: ^2.17.2
   url_launcher: ^6.3.2
+  workmanager: ^0.10.11
 
 dev_dependencies:
   bloc_test: ^10.0.0

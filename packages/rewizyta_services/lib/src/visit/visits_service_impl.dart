@@ -1,5 +1,7 @@
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
+import 'package:rewizyta_services/src/analytics/analytics_service.dart';
+import 'package:rewizyta_services/src/analytics/capture_quietly.dart';
 import 'package:rewizyta_services/src/common/clean_text.dart';
 import 'package:rewizyta_services/src/common/stamp_after.dart';
 import 'package:rewizyta_services/src/due/due_date_updater.dart';
@@ -13,10 +15,13 @@ final class VisitsServiceImpl(
   EquipmentRepository equipment,
   ServiceTypesRepository serviceTypes,
   final AppointmentsRepository _appointments,
-  final TransactionRunner _transaction, {
+  final TransactionRunner _transaction,
+  final AnalyticsService _analytics, {
   DateTime Function()? now,
   Uuid? uuid,
 }) implements VisitsService {
+  static const _visitRecordedEvent = 'visit_recorded';
+
   final DueDateUpdater _due = DueDateUpdater(_visits, equipment, serviceTypes);
   final DateTime Function() _now = now ?? DateTime.timestamp;
   final Uuid _uuid = uuid ?? const Uuid();
@@ -55,12 +60,13 @@ final class VisitsServiceImpl(
     int? priceGrosze,
     String? note,
     String? appointmentId,
-  }) {
+    bool isHistory = false,
+  }) async {
     if (priceGrosze != null && priceGrosze < 0) {
       throw const VisitValidationException(VisitValidationError.priceNegative);
     }
     final now = _now();
-    return _transaction.run(() async {
+    final saved = await _transaction.run(() async {
       final existing = id == null ? null : await _find(id);
       final booking = await _bookingOf(
         clientId: clientId,
@@ -116,6 +122,8 @@ final class VisitsServiceImpl(
       await _due.updateEquipment({...itemized, ...equipmentIds}, now);
       return visit;
     });
+    if (id == null && !isHistory) captureQuietly(_analytics, _visitRecordedEvent);
+    return saved;
   }
 
   @override
