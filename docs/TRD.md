@@ -920,8 +920,7 @@ stored), an origin check, 5 sign-ups per caller per 10 minutes, 120 for
 everyone per hour and 200 for everyone per 24 hours (`rate_limits`; the
 per-caller key is an HMAC of the IP), and at most one mail per address per 15
 minutes. The windows are fixed, so the daily one is the UTC day. The overall
-caps are what keep a flood with forged `x-forwarded-for` headers from burning
-Brevo's 300 mails a day.
+caps keep the sign-up mails within the mail provider's daily quota.
 
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
@@ -1122,8 +1121,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      `ACCOUNT_REPLY_TO` when set. Without a sender or a working
      `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
      the deletion works as before.
-   - One try, no queue. A failure is logged without the address or the
-     provider's text.
+   - One try, no queue. A failure is logged with the provider's status when
+     there is one, without the address or the provider's text.
    - A deletion the operator runs by hand sends none; the runbook ends with a
      written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a
