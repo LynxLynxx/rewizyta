@@ -931,6 +931,9 @@ per-caller key is an HMAC of the IP), and at most one mail per address per 15
 minutes. The windows are fixed, so the daily one is the UTC day. The overall
 caps keep the sign-up mails within the mail provider's daily quota.
 
+A signed-in account stores a limited number of rows per table
+(`BACKEND_SCHEMA.md`, "row_counts").
+
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
 
