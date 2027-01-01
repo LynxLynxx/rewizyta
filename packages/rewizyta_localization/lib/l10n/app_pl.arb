@@ -997,7 +997,7 @@
   "@errorContactsPermissionDenied": {
     "description": "Snackbar when the phone refuses access to the contacts; the form stays to be typed."
   },
-  "errorDeletionUnconfirmed": "Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.",
+  "errorDeletionUnconfirmed": "Nie udało się dokończyć usuwania konta. Sprawdź internet i spróbuj ponownie.",
   "@errorDeletionUnconfirmed": {
     "description": "Snackbar: the account deletion was sent and no answer says whether it happened."
   },
@@ -1434,7 +1434,7 @@
   "@errorAuthResetIncomplete": {
     "description": "Snackbar: the reset code was used but the new password was not saved."
   },
-  "errorAuthPasswordUnconfirmed": "Nie wiemy, czy hasło się zmieniło. Spróbuj ponownie. Jeśli obecne hasło nie pasuje, działa już nowe.",
+  "errorAuthPasswordUnconfirmed": "Nie udało się dokończyć zmiany hasła. Spróbuj ponownie. Jeśli obecne hasło nie pasuje, użyj nowego.",
   "@errorAuthPasswordUnconfirmed": {
     "description": "Snackbar: the new password was sent and no answer came, so it may or may not be saved."
   },
