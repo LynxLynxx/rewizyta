@@ -89,7 +89,7 @@ void main() {
   Future<void> setMark() => const FlutterSecureStorage().write(key: databaseResetKey, value: 'due');
 
   Future<void> tapOk(WidgetTester tester) async {
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
   }
 

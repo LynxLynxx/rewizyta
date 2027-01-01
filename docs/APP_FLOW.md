@@ -209,7 +209,7 @@ each path is a budget: a change that adds a step needs a reason.
   (`NeedsInternet`; built for the export, the account deletion and the promo code, buying uses it when it arrives).
 - **Data loaded again.** When the local database could not be opened and a new
   one was started, the next time the app is on screen a dialog says
-  `databaseResetNotice`, once, on whatever screen is up; only its OK button
+  `databaseResetTitle` and `databaseResetNotice`, once, on whatever screen is up; only its OK button
   closes it. A build without a backend shows nothing. A first install, a
   sign-out and an account switch never show it.
 - **Empty states.** Every list has one that says what to do next ("Dodaj

@@ -151,7 +151,7 @@ self-hosts them in `apps/website/web/fonts/`).
   cannot produce these values, so `AppTheme.light()` builds the `ColorScheme`
   by hand (`surface` = `paper`, `primary` = `ink`, `outline` = `inputBorder`,
   `outlineVariant` = `line`, `tertiary` = `accent`…) and sets the component
-  themes (buttons, inputs, cards, chips, switch, sheets, snack bars) to the
+  themes (buttons, inputs, cards, chips, switch, sheets, dialogs, snack bars) to the
   radii, heights and borders above, with elevation 0. `AppColors` carries what
   Material has no slot for: `accent`, `accentText`, `selectedBackground`,
   `text2` and the background/foreground pair of each status (overdue, soon,

@@ -16,6 +16,10 @@
   "@listLoadFailed": {
     "description": "In place of a list or the month summary when the local data could not be read."
   },
+  "databaseResetTitle": "Wczytamy dane od nowa",
+  "@databaseResetTitle": {
+    "description": "Title of the dialog shown once after the local database was started anew."
+  },
   "databaseResetNotice": "Nie udało się otworzyć danych zapisanych w tym telefonie. Wczytamy je z serwera. Zmiany, które nie zostały wcześniej wysłane, wpisz ponownie.",
   "@databaseResetNotice": {
     "description": "Dialog shown once after the local database could not be opened and a new one was started."
