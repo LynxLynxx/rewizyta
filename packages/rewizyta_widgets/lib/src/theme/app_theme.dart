@@ -141,6 +141,17 @@ abstract final class AppTheme() {
           side: BorderSide(color: _Palette.line),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: _Palette.white,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(AppSpacing.lg),
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 560),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(AppRadius.card)),
+        ),
+        titleTextStyle: textTheme.titleLarge,
+        contentTextStyle: textTheme.bodyLarge?.copyWith(color: _Palette.text2),
+      ),
       dividerTheme: const DividerThemeData(color: _Palette.line, thickness: 1, space: 1),
       listTileTheme: ListTileThemeData(
         minTileHeight: 64,
@@ -175,7 +186,10 @@ abstract final class AppTheme() {
       ),
       // Text tabs: no pill indicator; the shell draws the accent bar as the icon.
       navigationBarTheme: NavigationBarThemeData(
-        height: 56,
+        height: 64,
+        // The destination icon is a 3 px bar in the middle of the 32 px
+        // indicator, so the space under the label evens out the space above it.
+        labelPadding: const EdgeInsets.only(bottom: 14),
         backgroundColor: _Palette.white,
         elevation: 0,
         indicatorColor: const Color(0x00000000),

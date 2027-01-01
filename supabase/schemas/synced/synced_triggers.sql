@@ -53,3 +53,26 @@ create trigger tombstone_purged_row after delete on public.devices
 create trigger tombstone_purged_row after delete on public.reminders
   for each row when (current_setting('rewizyta.purging', true) = 'on')
   execute function public.tombstone_purged_row();
+
+-- How many rows of each table one account stores, soft-deleted ones included:
+-- the one place of the limits (docs/BACKEND_SCHEMA.md, "row_counts"). A synced
+-- table without one fails row_counts.test.sql. profiles has none: one row per
+-- account, made at sign-up.
+create trigger count_rows after insert on public.clients
+  for each row execute function public.count_rows('5000');
+create trigger count_rows after insert on public.equipment
+  for each row execute function public.count_rows('20000');
+create trigger count_rows after insert on public.visits
+  for each row execute function public.count_rows('50000');
+create trigger count_rows after insert on public.appointments
+  for each row execute function public.count_rows('50000');
+create trigger count_rows after insert on public.visit_items
+  for each row execute function public.count_rows('100000');
+create trigger count_rows after insert on public.service_types
+  for each row execute function public.count_rows('500');
+create trigger count_rows after insert on public.trades
+  for each row execute function public.count_rows('50');
+create trigger count_rows after insert on public.devices
+  for each row execute function public.count_rows('100');
+create trigger count_rows after insert on public.reminders
+  for each row execute function public.count_rows('100000');

@@ -10,6 +10,7 @@ import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/rewizyta_services.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 class MockReportingService() extends Mock implements ReportingService;
 
@@ -89,7 +90,7 @@ void main() {
   Future<void> setMark() => const FlutterSecureStorage().write(key: databaseResetKey, value: 'due');
 
   Future<void> tapOk(WidgetTester tester) async {
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
   }
 
@@ -101,7 +102,7 @@ void main() {
     await start(tester);
     await resume(tester);
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     verifyZeroInteractions(reporting);
   });
 
@@ -111,13 +112,13 @@ void main() {
     await start(tester);
     expect(find.text(text), findsOneWidget);
     await resume(tester);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(AppDialog), findsOneWidget);
     await tapOk(tester);
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(await mark(), isNull);
     await resume(tester);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(reports(), 1);
   });
 
@@ -162,7 +163,7 @@ void main() {
 
     await start(tester, hasServer: false);
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(await mark(), isNull);
     expect(reports(), 1);
   });
@@ -182,7 +183,7 @@ void main() {
 
     await resume(tester);
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(deletes, 2);
     expect(reports(), 1);
   });
@@ -193,7 +194,7 @@ void main() {
 
     await start(tester, storage: storage);
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(AppDialog), findsNothing);
     expect(tester.takeException(), isNull);
     verifyZeroInteractions(reporting);
   });

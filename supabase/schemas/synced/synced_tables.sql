@@ -303,3 +303,20 @@ create table public.tombstones (
   -- server_updated_at.
   purged_at timestamptz not null default now()
 );
+
+-- ---------------------------------------------------------------------------
+-- row_counts: how many rows of each synced table one account stores, for the
+-- limits of count_rows() (docs/BACKEND_SCHEMA.md, "row_counts"). n is every row
+-- inserted less the purged ones taken off so far: an upper bound, because the
+-- purge itself does not lower it.
+-- ---------------------------------------------------------------------------
+
+create table public.row_counts (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  -- The counted table.
+  entity text not null,
+  n integer not null,
+  -- The newest purge (tombstones.purged_at) n takes into account.
+  counted_at timestamptz not null default now(),
+  primary key (user_id, entity)
+);

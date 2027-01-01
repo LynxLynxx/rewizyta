@@ -19,6 +19,15 @@ def required_env(name)
   value
 end
 
+# A release reaches its servers over https only. Names the variable, never its value.
+def check_server_addresses
+  ["SUPABASE_URL", "POSTHOG_HOST"].each do |name|
+    # Optional: not set, the app's default is built in.
+    next if name == "POSTHOG_HOST" && !ENV.key?(name)
+    UI.user_error!("#{name} must start with https://") unless ENV[name].to_s.start_with?("https://")
+  end
+end
+
 # java.util.Properties reads a backslash as an escape and skips leading blanks.
 def property(name, value)
   UI.user_error!("#{name} must not contain a line break") if value.match?(/[\r\n]/)
@@ -74,6 +83,8 @@ platform :android do
     defines = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "POSTHOG_API_KEY"].map do |name|
       "--dart-define=#{name}=#{required_env(name)}"
     end
+    check_server_addresses
+    defines << "--dart-define=POSTHOG_HOST=#{ENV["POSTHOG_HOST"]}" if ENV.key?("POSTHOG_HOST")
     # flutter and the Gradle daemon must not inherit the secrets.
     [
       "ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS",

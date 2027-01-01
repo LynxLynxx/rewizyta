@@ -461,7 +461,7 @@ void main() {
       await tester.tap(find.text(answer));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
       if (exports == 0) {
         verifyNever(
           () => cubit.exportData(
@@ -586,7 +586,7 @@ void main() {
 
       expectNothingShared();
       expect(find.byType(SnackBar), findsNothing);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppDialog), findsNothing);
     }
 
     testWidgets('a screen that stays shares the ZIP', (tester) async {

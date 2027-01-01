@@ -125,7 +125,11 @@ class const _RefusedText() extends StatelessWidget {
       liveRegion: true,
       link: true,
       child: InkWell(
-        onTap: () => launchExternal(context, Uri(scheme: 'mailto', path: contactEmail)),
+        onTap: () => launchExternal(
+          context,
+          Uri(scheme: 'mailto', path: contactEmail),
+          failedMessage: context.l10n.mailLaunchFailed(contactEmail),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
           child: Padding(

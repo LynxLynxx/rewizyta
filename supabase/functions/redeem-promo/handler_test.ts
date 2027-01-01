@@ -49,6 +49,7 @@ Deno.test('each refusal of the database has its status', async () => {
     const [refusal, status] of [
       ['unknown_code', 404],
       ['code_used', 409],
+      ['unconfirmed', 409],
       ['account_redeemed', 409],
       ['rate_limited', 429],
     ] as const

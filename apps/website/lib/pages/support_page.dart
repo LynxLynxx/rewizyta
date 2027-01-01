@@ -43,11 +43,19 @@ class SupportPage extends StatelessComponent {
               .text('.'),
             ]),
           ]),
+          textSection('Aplikacja nie otwiera się po zalogowaniu', [
+            p([
+              .text(
+                'Wyczyść dane aplikacji Rewizyta w ustawieniach telefonu i zaloguj się ponownie. Dane '
+                'wczytają się z serwera. Zmiany, które nie zostały wysłane, przepadną.',
+              ),
+            ]),
+          ]),
           textSection('Gdzie wpisać kod z listy oczekujących?', [
             p([
               .text(
                 'W aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu. '
-                'Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, kod zadziała jeszcze tylko przez 30 dni. '
+                'Kod działa raz, przez 12 miesięcy od startu aplikacji. Jeśli wypiszesz się z listy, potwierdzony kod zadziała jeszcze tylko przez 30 dni. '
                 'Nie możesz go znaleźć? Napisz na ',
               ),
               a(href: 'mailto:$contactEmail', [.text(contactEmail)]),
@@ -66,8 +74,9 @@ class SupportPage extends StatelessComponent {
           textSection('Nie dostałem e-maila z linkiem albo kodem', [
             p([
               .text(
-                'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie. Jeśli nic '
-                'nie przyszło, napisz do nas z adresu podanego przy zapisie.',
+                'Sprawdź folder Spam i zakładkę Oferty. Kod był też na ekranie zaraz po zapisie, ale zadziała '
+                'dopiero po potwierdzeniu adresu. Jeśli nic nie przyszło, napisz do nas z adresu podanego '
+                'przy zapisie.',
               ),
             ]),
           ]),
@@ -85,8 +94,8 @@ class SupportPage extends StatelessComponent {
           p([
             .text(
               'Tak, także w kotłowni i w piwnicy. Wszystko zapisuje się w telefonie, a gdy wróci zasięg, '
-              'aplikacja sama wyśle zmiany. Internetu potrzeba tylko do kilku rzeczy, np. do eksportu '
-              'danych i usunięcia konta.',
+              'aplikacja sama wyśle zmiany. Internetu potrzeba tylko do kilku rzeczy, np. do logowania, '
+              'wpisania kodu, eksportu danych i usunięcia konta.',
             ),
           ]),
         ]),
@@ -96,14 +105,14 @@ class SupportPage extends StatelessComponent {
               'Domyślnie 30 i 7 dni przed terminem przeglądu (możesz to zmienić), z Twoim numerem '
               'w treści, więc klient dzwoni prosto '
               'do Ciebie. SMS-y wysyła nasz serwer, więc wychodzą też wtedy, gdy Twój telefon jest '
-              'wyłączony.',
+              'wyłączony. Wychodzą codziennie od 8:00, także w weekendy.',
             ),
           ]),
         ]),
         textSection('Na jakich telefonach działa?', [
           p([
             .text(
-              'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na '
+              'Na telefonach z Androidem 7.0 lub nowszym. Karta klienta przy połączeniu działa od Androida 11. Wersję na '
               'iPhone’a planujemy później.',
             ),
           ]),
