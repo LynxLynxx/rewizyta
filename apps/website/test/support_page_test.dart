@@ -99,6 +99,18 @@ void main() {
     }
   });
 
+  testComponents('S471 names what needs the internet, the oldest Android and when SMS go out', (tester) async {
+    tester.pumpComponent(const SupportPage());
+
+    for (final line in [
+      'np. do logowania, wpisania kodu, eksportu danych i usunięcia konta.',
+      'Androidem 7.0 lub nowszym.',
+      'Wychodzą codziennie od 8:00, także w weekendy.',
+    ]) {
+      expect(find.textContaining(line), findsOneComponent, reason: line);
+    }
+  });
+
   testComponents('S397 the export path uses the button names of the app', (tester) async {
     final arb = jsonDecode(
       File('../../packages/rewizyta_localization/lib/l10n/app_pl.arb').readAsStringSync(),

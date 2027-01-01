@@ -38,7 +38,7 @@ void main() {
   });
 
   for (final isLaunched in [false, true]) {
-    testComponents('S396 says what the app and the server delete, launched: $isLaunched', (tester) async {
+    testComponents('S396 S470 says what the app and the server delete and keep, launched: $isLaunched', (tester) async {
       tester.pumpComponent(Launch(isLaunched: isLaunched, child: const DeleteAccountPage()));
 
       for (final line in [

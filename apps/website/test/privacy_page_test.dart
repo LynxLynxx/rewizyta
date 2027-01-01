@@ -33,6 +33,19 @@ void main() {
     expect(find.textContaining('1 stycznia 2027 r.'), findsOneComponent);
   });
 
+  testComponents('S469 counters, the opt-out hash and the mail before confirmation', (tester) async {
+    tester.pumpComponent(const PrivacyPage());
+
+    for (final line in [
+      'kasujemy najpóźniej po dwóch dobach',
+      'spamem: najwyżej dwie doby.',
+      'Bezterminowo zostaje tylko skrót adresu e-mail',
+      'wyślemy tylko link potwierdzający: najwyżej raz po każdym zapisie.',
+    ]) {
+      expect(find.textContaining(line), findsOneComponent, reason: line);
+    }
+  });
+
   testComponents('names every company that processes the data', (tester) async {
     tester.pumpComponent(const PrivacyPage());
 
