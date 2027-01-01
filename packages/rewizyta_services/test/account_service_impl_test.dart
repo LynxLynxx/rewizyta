@@ -24,7 +24,7 @@ void main() {
 
   void leaveUnsent(int count) => when(
     outbox.watchOutbox,
-  ).thenAnswer((_) => Stream.value((count: count, lastId: count == 0 ? null : count)));
+  ).thenAnswer((_) => Stream.value((count: count, lastId: count == 0 ? null : count, hasRefused: false)));
 
   setUp(() {
     api = MockAccountApi();

@@ -6,10 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/app.dart';
+import 'package:rewizyta/common/contact_email.dart';
 import 'package:rewizyta/pages/shell/app_shell.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
+import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../../helpers/fake_url_launcher.dart';
 import '../../helpers/pump_app.dart';
 
 void main() {
@@ -117,7 +121,7 @@ void main() {
 
   group('offline', () {
     const banner = 'Bez zasięgu. Wszystko działa.';
-    const offline = AppConnectionState(isOffline: true);
+    const offline = AppConnectionState(banner: ConnectionBanner.offline);
     const statusBar = 24.0;
     late StreamController<AppConnectionState> states;
 
@@ -164,7 +168,7 @@ void main() {
 
     /// The painted banner, without its margin.
     Rect bannerRect(WidgetTester tester) => tester.getRect(
-      find.ancestor(of: find.text(banner), matching: find.byType(DecoratedBox)).first,
+      find.ancestor(of: find.text(banner), matching: find.byType(Material)).first,
     );
 
     testWidgets('the banner pushes the page down, under the status bar, and goes with the '
@@ -205,7 +209,7 @@ void main() {
       await pumpTab(tester, initial: offline);
       expect(find.textContaining('do wysłania'), findsNothing);
 
-      await emit(tester, const AppConnectionState(isOffline: true, pendingCount: 2));
+      await emit(tester, const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2));
       expect(find.text('2 do wysłania'), findsOneWidget);
 
       await emit(tester, const AppConnectionState(pendingCount: 2));
@@ -234,7 +238,7 @@ void main() {
     });
 
     testWidgets('screen readers announce the sentence, not every new count', (tester) async {
-      await pumpTab(tester, initial: const AppConnectionState(isOffline: true, pendingCount: 2));
+      await pumpTab(tester, initial: const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 2));
 
       expect(
         tester.getSemantics(find.text(banner)),
@@ -249,7 +253,7 @@ void main() {
     testWidgets('large text wraps inside the banner', (tester) async {
       await pumpTab(
         tester,
-        initial: const AppConnectionState(isOffline: true, pendingCount: 12),
+        initial: const AppConnectionState(banner: ConnectionBanner.offline, pendingCount: 12),
         textScale: 2,
       );
 
@@ -260,6 +264,88 @@ void main() {
       expect(box.expandToInclude(text).expandToInclude(count), box);
       expect(count.top, greaterThanOrEqualTo(text.bottom));
       expect(tester.getRect(find.byType(AppBar)).top, box.bottom);
+    });
+  });
+
+  group('a refused change', () {
+    const refused = AppConnectionState(banner: ConnectionBanner.refused, pendingCount: 1);
+    late FakeUrlLauncher launcher;
+
+    setUp(() => UrlLauncherPlatform.instance = launcher = FakeUrlLauncher());
+
+    Future<void> pump(
+      WidgetTester tester, {
+      AppConnectionState state = refused,
+      double textScale = 1,
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(360, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpApp(
+        AppShell(current: AppTab.clients, onSelect: (_) {}, child: const Scaffold()),
+        connection: connectionCubit(state),
+      );
+    }
+
+    String sentence(WidgetTester tester) =>
+        tester.element(find.byType(AppShell)).l10n.syncRejectedBanner(contactEmail);
+
+    Finder notice(WidgetTester tester) => find.text(sentence(tester), findRichText: true);
+
+    testWidgets('S453: shows the notice, read aloud once as a link', (tester) async {
+      await pump(tester);
+
+      expect(find.text('Bez zasięgu. Wszystko działa.'), findsNothing);
+      expect(find.textContaining('do wysłania'), findsNothing);
+      expect(
+        tester.getSemantics(notice(tester)),
+        isSemantics(
+          label: sentence(tester),
+          isLiveRegion: true,
+          isLink: true,
+          hasTapAction: true,
+        ),
+      );
+    });
+
+    testWidgets('S453: the offline banner comes first', (tester) async {
+      await pump(tester, state: const AppConnectionState(banner: ConnectionBanner.offline));
+
+      expect(find.text('Bez zasięgu. Wszystko działa.'), findsOneWidget);
+      expect(notice(tester), findsNothing);
+    });
+
+    testWidgets('a tap opens the mail app', (tester) async {
+      await pump(tester);
+
+      await tester.tap(notice(tester));
+      await tester.pump();
+
+      expect(launcher.launched, ['mailto:$contactEmail']);
+    });
+
+    testWidgets('without a mail app a snackbar says so', (tester) async {
+      launcher.fails = true;
+      await pump(tester);
+
+      await tester.tap(notice(tester));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(tester.element(find.byType(AppShell)).l10n.clientLaunchFailed), findsOneWidget);
+    });
+
+    testWidgets('large text wraps and the target stays big enough', (tester) async {
+      await pump(tester, textScale: 2);
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(InkWell).first).height,
+        greaterThanOrEqualTo(kMinInteractiveDimension),
+      );
     });
   });
 }

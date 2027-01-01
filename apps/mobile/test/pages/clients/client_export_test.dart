@@ -145,7 +145,7 @@ void main() {
   testWidgets('S292: offline the export is disabled and says why', (tester) async {
     await tester.pumpApp(
       subject(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
     await tester.ensureVisible(button());
 

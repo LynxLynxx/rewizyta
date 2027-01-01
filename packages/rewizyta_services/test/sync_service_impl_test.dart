@@ -35,7 +35,7 @@ void main() {
   late SyncStatusObserverImpl status;
   late MockReportingService reporting;
   late StreamController<bool> online;
-  late StreamController<({int count, int? lastId})> outbox;
+  late StreamController<({int count, int? lastId, bool hasRefused})> outbox;
   late SyncServiceImpl service;
   bool? wipedInTransaction;
 
@@ -106,7 +106,7 @@ void main() {
     status = SyncStatusObserverImpl();
     reporting = MockReportingService();
     online = StreamController<bool>.broadcast();
-    outbox = StreamController<({int count, int? lastId})>.broadcast();
+    outbox = StreamController<({int count, int? lastId, bool hasRefused})>.broadcast();
     outboxPages([]);
     when(() => repository.watchOutbox()).thenAnswer((_) => outbox.stream);
     when(() => repository.acknowledge(any())).thenAnswer((_) async {});
@@ -268,7 +268,7 @@ void main() {
       expect(service.status.lastError, isNull);
     });
 
-    test('a failed push records the failure on every row sent, keeps them, still pulls, '
+    test('a failed push records nothing on the rows sent, keeps them, still pulls, '
         'and retries', () {
       fakeAsync((async) {
         session.session = user;
@@ -280,7 +280,7 @@ void main() {
         unawaited(service.sync());
         async.flushMicrotasks();
 
-        verify(() => repository.recordFailures({1: 'server'})).called(1);
+        verifyNever(() => repository.recordFailures(any()));
         verifyNever(() => repository.acknowledge(any()));
         verify(() => api.pull(null)).called(1);
         expect(service.status.lastError, SyncFailure.server);
@@ -312,14 +312,14 @@ void main() {
       await service.sync();
 
       verify(() => repository.acknowledge([1])).called(1);
-      verify(() => repository.recordFailures({2: 'server'})).called(1);
+      verifyNever(() => repository.recordFailures({2: 'server'}));
       verifyNever(() => repository.acknowledge([2]));
       verify(() => api.pull(null)).called(1);
       expect(service.status.lastError, SyncFailure.server);
     });
 
-    test("a failed push and a failed pull: the pull's failure shows, the push's stays on "
-        'its rows', () async {
+    test("a failed push and a failed pull: the pull's failure shows, and nothing is "
+        'recorded on the rows', () async {
       session.session = user;
       outboxPages([
         [entry(1, 'clients', 'c1')],
@@ -329,7 +329,7 @@ void main() {
 
       await service.sync();
 
-      verify(() => repository.recordFailures({1: 'server'})).called(1);
+      verifyNever(() => repository.recordFailures(any()));
       expect(syncState.values[SyncStateKey.lastPulledAt], isNull);
       expect(service.status.lastError, SyncFailure.offline);
     });
@@ -1200,7 +1200,7 @@ void main() {
       session.session = user;
       await service.init();
       online.add(false);
-      outbox.add((count: 1, lastId: 1));
+      outbox.add((count: 1, lastId: 1, hasRefused: false));
       await pumpEventQueue();
 
       await service.sync();
@@ -1211,6 +1211,19 @@ void main() {
       );
     });
 
+    test('S453: a refusal in the outbox is in the status until it goes', () async {
+      session.session = user;
+      await service.init();
+
+      outbox.add((count: 1, lastId: 1, hasRefused: true));
+      await pumpEventQueue();
+      expect(service.status.hasRefusedChanges, isTrue);
+
+      outbox.add((count: 0, lastId: null, hasRefused: false));
+      await pumpEventQueue();
+      expect(service.status.hasRefusedChanges, isFalse);
+    });
+
     test('a local write runs a sync after the debounce; a count change alone does not', () {
       fakeAsync((async) {
         session.session = user;
@@ -1218,18 +1231,18 @@ void main() {
         async.flushMicrotasks();
         verify(() => api.pull(any())).called(1);
 
-        outbox.add((count: 2, lastId: 7)); // the first value is the baseline
+        outbox.add((count: 2, lastId: 7, hasRefused: false)); // the first value is the baseline
         async.elapse(debounce * 2);
         verifyNever(() => api.pull(any()));
         expect(service.status.pendingCount, 2);
 
-        outbox.add((count: 1, lastId: 7)); // an acknowledgement or a failure record
+        outbox.add((count: 1, lastId: 7, hasRefused: false)); // an acknowledgement or a failure record
         async.elapse(debounce * 2);
         verifyNever(() => api.pull(any()));
 
         outbox
-          ..add((count: 1, lastId: 8)) // a write replacing the pending entry
-          ..add((count: 2, lastId: 9));
+          ..add((count: 1, lastId: 8, hasRefused: false)) // a write replacing the pending entry
+          ..add((count: 2, lastId: 9, hasRefused: false));
         async.elapse(debounce - const Duration(milliseconds: 1));
         verifyNever(() => api.pull(any()));
         async.elapse(const Duration(milliseconds: 1));
@@ -1300,7 +1313,7 @@ void main() {
         when(() => api.pull(any())).thenThrow(const SyncFailedException(SyncFailure.offline));
         session.session = user;
         unawaited(service.init());
-        outbox.add((count: 0, lastId: null));
+        outbox.add((count: 0, lastId: null, hasRefused: false));
         async.flushMicrotasks();
         verify(() => api.pull(any())).called(1);
 
@@ -1309,7 +1322,7 @@ void main() {
         online
           ..add(false)
           ..add(true);
-        outbox.add((count: 1, lastId: 1));
+        outbox.add((count: 1, lastId: 1, hasRefused: false));
         async.elapse(maxRetry * 3);
 
         verifyNever(() => api.push(any()));
@@ -1324,7 +1337,7 @@ void main() {
       addTearDown(subscription.cancel);
       await pumpEventQueue();
 
-      outbox.add((count: 3, lastId: 3));
+      outbox.add((count: 3, lastId: 3, hasRefused: false));
       await pumpEventQueue();
 
       expect(seen, [0, 3]);
@@ -1917,7 +1930,7 @@ void main() {
     online
       ..add(false)
       ..add(true);
-    outbox.add((count: 1, lastId: 1));
+    outbox.add((count: 1, lastId: 1, hasRefused: false));
     await pumpEventQueue();
     await service.sync();
 

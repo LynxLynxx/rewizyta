@@ -24,6 +24,11 @@
   "@offlineBanner": {
     "description": "Dark banner above every tab while the phone is offline: reassures, never blocks."
   },
+  "syncRejectedBanner": "Nie udało się wysłać części zmian. Masz je tylko w tym telefonie. Napisz do nas: {email}",
+  "@syncRejectedBanner": {
+    "description": "Dark banner above every tab while the server keeps refusing a change. The address opens the mail app.",
+    "placeholders": {"email": {"type": "String"}}
+  },
   "offlinePending": "{count} do wysłania",
   "@offlinePending": {
     "description": "At the end of the offline banner: changes waiting to sync; left out at 0. 'do wysłania' does not change with the count.",

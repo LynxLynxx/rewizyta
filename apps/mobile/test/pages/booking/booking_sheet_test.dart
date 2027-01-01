@@ -273,7 +273,7 @@ void main() {
     when(() => cubit.state).thenReturn(loaded);
     await tester.pumpApp(
       opened(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
@@ -301,7 +301,7 @@ void main() {
     when(() => cubit.state).thenReturn(loaded);
     await tester.pumpApp(
       opened(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_repositories/rewizyta_repositories.dart';
@@ -107,7 +108,7 @@ void main() {
     await queue('clients', 'c1');
     final id = (await sync.pending(limit: 1)).single.id;
 
-    await sync.recordFailures({id: 'offline'});
+    await sync.recordFailures({id: '23514: check violation'});
     await sync.recordFailures({id: '23505: duplicate key'});
 
     final row = await db.select(db.outbox).getSingle();
@@ -116,7 +117,7 @@ void main() {
   });
 
   test('watchOutbox gives the count and a newest id that rises on every write', () async {
-    final seen = <({int count, int? lastId})>[];
+    final seen = <({int count, int? lastId, bool hasRefused})>[];
     final subscription = sync.watchOutbox().listen(seen.add);
     addTearDown(subscription.cancel);
     await pumpEventQueue();
@@ -126,9 +127,88 @@ void main() {
     await clients.upsert(client(name: 'Jan Nowak'));
     await pumpEventQueue();
 
-    expect(seen.first, (count: 0, lastId: null));
+    expect(seen.first, (count: 0, lastId: null, hasRefused: false));
     expect(seen.last.count, 1);
     expect(seen.last.lastId, greaterThan(seen[seen.length - 2].lastId!));
+  });
+
+  group('a refused change', () {
+    const refusal = '23514: check violation';
+
+    Future<bool> hasRefused() async => (await sync.watchOutbox().first).hasRefused;
+
+    Future<int> queued() async {
+      await queue('clients', 'c1');
+      return (await sync.pending(limit: 1)).single.id;
+    }
+
+    test('counts after two refusals in a row, not one', () async {
+      final id = await queued();
+
+      await sync.recordFailures({id: refusal});
+      expect(await hasRefused(), isFalse);
+
+      await sync.recordFailures({id: refusal});
+      expect(await hasRefused(), isTrue);
+    });
+
+    test('a change that waits for its parent never counts and starts over', () async {
+      final id = await queued();
+      const waiting = '23503: foreign key violation';
+
+      await sync.recordFailures({id: waiting});
+      await sync.recordFailures({id: waiting});
+      expect(await hasRefused(), isFalse);
+
+      await sync.recordFailures({id: refusal});
+      expect(await hasRefused(), isFalse);
+      await sync.recordFailures({id: waiting});
+      await sync.recordFailures({id: refusal});
+      expect(await hasRefused(), isFalse);
+    });
+
+    test('a failure name kept by an older build counts for nothing', () async {
+      final id = await queued();
+      await (db.update(db.outbox)..where((o) => o.id.equals(id))).write(
+        const OutboxCompanion(attempts: Value(5), lastError: Value('offline')),
+      );
+      expect(await hasRefused(), isFalse);
+
+      await sync.recordFailures({id: refusal});
+
+      expect(await hasRefused(), isFalse);
+    });
+
+    test('is still known to a new repository on the same database', () async {
+      final id = await queued();
+      await sync.recordFailures({id: refusal});
+      await sync.recordFailures({id: refusal});
+
+      final restarted = SyncRepositoryImpl(db);
+
+      expect((await restarted.watchOutbox().first).hasRefused, isTrue);
+    });
+
+    test('goes when the row is written again, which an edit or a deletion does', () async {
+      await clients.upsert(client());
+      final id = (await sync.pending(limit: 1)).single.id;
+      await sync.recordFailures({id: refusal});
+      await sync.recordFailures({id: refusal});
+
+      await clients.upsert(client(name: 'Jan Nowak'));
+
+      expect(await hasRefused(), isFalse);
+    });
+
+    test('goes when the server takes it', () async {
+      final id = await queued();
+      await sync.recordFailures({id: refusal});
+      await sync.recordFailures({id: refusal});
+
+      await sync.acknowledge([id]);
+
+      expect(await hasRefused(), isFalse);
+    });
   });
 
   group('applyPulled', () {

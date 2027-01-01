@@ -57,9 +57,16 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
   @override
   Future<void> recordFailures(Map<int, String> errors) => _db.transaction(() async {
     for (final MapEntry(key: id, value: error) in errors.entries) {
+      // SQLite reads the old row on the right-hand side, so the case sees the
+      // previous answer.
       await (_db.update(_db.outbox)..where((o) => o.id.equals(id))).write(
         OutboxCompanion.custom(
-          attempts: _db.outbox.attempts + const Constant(1),
+          attempts: error.startsWith(_waitsForParent)
+              ? const Constant(0)
+              : CaseWhenExpression(
+                  cases: [CaseWhen(_isRefusal, then: _db.outbox.attempts + const Constant(1))],
+                  orElse: const Constant(1),
+                ),
           lastError: Variable(error),
         ),
       );
@@ -67,11 +74,16 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
   });
 
   @override
-  Stream<({int count, int? lastId})> watchOutbox() {
+  Stream<({int count, int? lastId, bool hasRefused})> watchOutbox() {
     final count = _db.outbox.id.count();
     final lastId = _db.outbox.id.max();
-    final query = _db.selectOnly(_db.outbox)..addColumns([count, lastId]);
-    return query.watchSingle().map((row) => (count: row.read(count)!, lastId: row.read(lastId)));
+    final refused = _db.outbox.id.count(
+      filter: _db.outbox.attempts.isBiggerOrEqualValue(2) & _isRefusal,
+    );
+    final query = _db.selectOnly(_db.outbox)..addColumns([count, lastId, refused]);
+    return query.watchSingle().map(
+      (row) => (count: row.read(count)!, lastId: row.read(lastId), hasRefused: row.read(refused)! > 0),
+    );
   }
 
   @override
@@ -103,6 +115,14 @@ final class SyncRepositoryImpl(final AppDatabase _db) implements SyncRepository 
 
   @override
   Future<PurgedRows> applyPurged(SyncPurged purged) => _purge.apply(purged);
+
+  /// The kept message is the server's refusal of the row, not a 23503 and not
+  /// the failure name an older build kept for a push with no answer.
+  Expression<bool> get _isRefusal =>
+      _db.outbox.lastError.like('_____: %') &
+      _db.outbox.lastError.like('$_waitsForParent%').not();
+
+  static const _waitsForParent = '23503:';
 
   static int _rank(String entity) {
     final index = SyncRepository.tables.indexOf(entity);

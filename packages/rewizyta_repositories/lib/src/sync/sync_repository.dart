@@ -70,12 +70,16 @@ abstract interface class SyncRepository() {
   /// replaced its entry with a new id, which stays.
   Future<void> acknowledge(Iterable<int> ids);
 
-  /// Counts an attempt and keeps the message, per entry id.
+  /// Keeps, per entry id, why the server rejected it ('<sqlstate>: <message>')
+  /// and counts in `attempts` the answers in a row that did. A 23503 (the row
+  /// only waits for its parent) is kept but sets the count back to zero. A
+  /// push that got no answer records nothing, so it neither counts nor clears.
   Future<void> recordFailures(Map<int, String> errors);
 
-  /// The pending count and the newest entry id (null when empty). Every
-  /// local write adds a new id, even one that replaces a pending entry.
-  Stream<({int count, int? lastId})> watchOutbox();
+  /// The pending count, the newest entry id (null when empty) and whether the
+  /// server refused any pending entry in two answers in a row. Every local
+  /// write adds a new id, even one that replaces a pending entry.
+  Stream<({int count, int? lastId, bool hasRefused})> watchOutbox();
 
   /// Stores the pulled rows newer than the local copy (`updated_at`, compared
   /// as instants).

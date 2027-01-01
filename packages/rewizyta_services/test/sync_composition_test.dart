@@ -80,7 +80,7 @@ final class HookedSyncRepository(final SyncRepository _inner) implements SyncRep
   Future<void> recordFailures(Map<int, String> errors) => _inner.recordFailures(errors);
 
   @override
-  Stream<({int count, int? lastId})> watchOutbox() => _inner.watchOutbox();
+  Stream<({int count, int? lastId, bool hasRefused})> watchOutbox() => _inner.watchOutbox();
 
   @override
   Future<AppliedRows> applyPulled(SyncChanges changes) => _inner.applyPulled(changes);

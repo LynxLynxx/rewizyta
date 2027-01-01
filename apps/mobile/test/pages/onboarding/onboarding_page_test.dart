@@ -674,7 +674,7 @@ void main() {
   testWidgets('S263: offline the code cannot be sent but the step can be left', (tester) async {
     when(cubit.redeem).thenAnswer((_) async {});
     final connection = connectionCubit();
-    final connections = emitStates(connection, const AppConnectionState(isOffline: true));
+    final connections = emitStates(connection, const AppConnectionState(banner: ConnectionBanner.offline));
     final states = emitStates(cubit, promo.copyWith(promoCode: code));
     when(cubit.next).thenAnswer((_) => states.add(promo.copyWith(step: OnboardingStep.source)));
     await tester.pumpApp(view(), connection: connection);
@@ -688,7 +688,7 @@ void main() {
     await tester.tap(find.text('Użyj kodu'));
     verify(cubit.redeem).called(1);
 
-    connections.add(const AppConnectionState(isOffline: true));
+    connections.add(const AppConnectionState(banner: ConnectionBanner.offline));
     await tester.pump();
     await tester.tap(find.text('Pomiń'));
     await tester.pump();

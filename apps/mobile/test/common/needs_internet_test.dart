@@ -7,7 +7,7 @@ import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import '../helpers/pump_app.dart';
 
 void main() {
-  const offline = AppConnectionState(isOffline: true);
+  const offline = AppConnectionState(banner: ConnectionBanner.offline);
   var taps = 0;
 
   setUp(() => taps = 0);

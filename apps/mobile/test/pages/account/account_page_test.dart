@@ -265,7 +265,7 @@ void main() {
 
     await tester.pumpApp(
       subject(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
 
     expect(tester.widget<FilledButton>(exportButton()).onPressed, isNull);
@@ -356,7 +356,7 @@ void main() {
 
     await tester.pumpApp(
       subject(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
     await tester.tap(passwordButton());
     await tester.pumpAndSettle();
@@ -390,7 +390,7 @@ void main() {
 
     await tester.pumpApp(
       subject(),
-      connection: connectionCubit(const AppConnectionState(isOffline: true)),
+      connection: connectionCubit(const AppConnectionState(banner: ConnectionBanner.offline)),
     );
 
     expect(tester.widget<TextButton>(deleteButton()).onPressed, isNull);
