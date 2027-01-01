@@ -26,7 +26,7 @@ class Pricing extends StatelessComponent {
           (
             'Automatyczne SMS-y: 30 dni za darmo',
             '30 dni liczymy od założenia konta. W tym czasie wyślemy do 300 wiadomości miesięcznie, '
-                'na polskie numery.',
+                'najwyżej 50 dziennie, na polskie numery.',
           ),
         ])
           div(classes: 'pricing-offer', [

@@ -43,6 +43,17 @@ void main() {
     expect(find.text(passItOn), findsOneComponent);
   });
 
+  testComponents('S458 the card after the sign-up says the code works after the confirmation', (tester) async {
+    pump(tester, const SignupCreated(promoCode: 'REWI-7K3M-9QZT', mail: MailDelivery.sent));
+    expect(
+      find.text(
+        'Wysłaliśmy na jan@example.com link potwierdzający i ten sam kod. '
+        'Kliknij link: kod zadziała dopiero po potwierdzeniu adresu.',
+      ),
+      findsOneComponent,
+    );
+  });
+
   testComponents('a known address is asked to pass the page on too', (tester) async {
     pump(tester, const SignupKnown(confirmed: true, mail: MailDelivery.sent));
     expect(find.text(passItOn), findsOneComponent);

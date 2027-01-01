@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:jaspr/jaspr.dart';
 import 'package:jaspr_test/jaspr_test.dart';
 import 'package:rewizyta_website/components/launch.dart';
@@ -101,12 +103,27 @@ void main() {
       'Aplikacja: za darmo',
       'Klienci i ich urządzenia, terminy przeglądów, wizyty, plan dnia z trasą, podsumowanie miesiąca i karta klienta, gdy dzwoni. SMS możesz też wysłać sam, ze swojego numeru.',
       'Automatyczne SMS-y: 30 dni za darmo',
-      '30 dni liczymy od założenia konta. W tym czasie wyślemy do 300 wiadomości miesięcznie, na polskie numery.',
       'Po 30 dniach SMS-y przestaną wychodzić, a reszta aplikacji dalej działa za darmo. Nic samo się nie naliczy. Płatne przypomnienia dodamy później, a cenę podamy na tej stronie.',
       'Masz kod z listy oczekujących? Wpisz go w aplikacji: Więcej → Pierwsze uruchomienie. SMS-y będą darmowe przez 90 dni od wpisania kodu.',
     ]) {
       expect(find.text(line), findsOneComponent, reason: line);
     }
+  });
+
+  testComponents('S460 pricing names the monthly and daily limits of claim_due_sms', (tester) async {
+    final sql = File('../../supabase/schemas/synced/synced_functions.sql').readAsStringSync();
+    String limit(String period) =>
+        RegExp("date_trunc\\('$period', now\\(\\), 'Europe/Warsaw'\\)\\s*\\)\\s*< (\\d+)").firstMatch(sql)![1]!;
+
+    tester.pumpComponent(const Launch(isLaunched: true, playAppId: '', child: HomePage()));
+
+    expect(
+      find.text(
+        '30 dni liczymy od założenia konta. W tym czasie wyślemy do ${limit('month')} wiadomości miesięcznie, '
+        'najwyżej ${limit('day')} dziennie, na polskie numery.',
+      ),
+      findsOneComponent,
+    );
   });
 
   testComponents('S390 launched with a playAppId: the button links to Google Play', (tester) async {
