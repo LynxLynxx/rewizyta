@@ -81,8 +81,8 @@ uses it). Light only; there is no dark theme in the design.
 | `muted` | `#5E5A53` | Secondary lines, subtitles, inactive tabs |
 | `line` | `#DAD5CB` | Default 1 px borders and dividers |
 | `lineLight` | `#ECE8E0` | Segmented track, grey tags, disabled button background |
-| `inputBorder` | `#A8A296` | 1.5 px input borders; toggle off |
-| `placeholder` | `#8A857C` | Placeholder and disabled text |
+| `inputBorder` | `#A8A296` | 1.5 px input borders |
+| `placeholder` | `#8A857C` | Placeholder and disabled text; toggle off |
 | `selectedBg` | `#FDF1E6` | Selected option, today's header in the week view |
 | `accent` | `#EE8A3A` | Due dates and progress only: active-tab bar, today dot, progress bars, pending-sync count. Ink text on it, never white |
 | `accentBg` / `accentOnBg` | `#FBE3CF` / `#8A3F0C` | "Soon" tags |
@@ -200,8 +200,9 @@ self-hosts them in `apps/website/web/fonts/`).
 
 - Contrast (checked 2026-10-06): every text pair in use meets WCAG 2.2 AA
   (4.5:1); the weakest are `error` on paper 5.4 and `accentText` on paper 5.7.
-  `placeholder` (3.0–3.7) is for placeholders and disabled text only, never
-  content. On `accent` use ink text (6.8), never white.
+  `placeholder` (3.0–3.7) is for placeholders, disabled text and the off
+  switch track only, never content. On `accent` use ink text (6.8), never
+  white.
 - Non-text contrast (3:1) falls short in two places: the `accent` tab bar on
   white (2.5), which is fine because the active tab is also ink and 600; and
   the 1.5 px `inputBorder` on white (2.5), which is not. Decided for M2
