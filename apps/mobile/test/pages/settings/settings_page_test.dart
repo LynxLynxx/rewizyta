@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/settings/settings_page.dart';
+import 'package:rewizyta/pages/settings/widgets/settings_home_address_field.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_shared/rewizyta_shared.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -185,6 +187,19 @@ void main() {
       expect(find.text('Bez tego trasa zaczyna się od pierwszej wizyty.'), findsOneWidget);
       expect(find.text('Usuń'), findsNothing);
       expect(tester.widget<OutlinedButton>(locate).onPressed, isNull);
+    });
+
+    testWidgets('S450: the address takes its limit', (tester) async {
+      when(() => cubit.state).thenReturn(loaded);
+
+      await tester.pumpApp(subject());
+      await scrollTo(tester, locate);
+
+      final limited = find.descendant(
+        of: find.byType(SettingsHomeAddressField),
+        matching: find.byType(LimitedField),
+      );
+      expect(tester.widget<LimitedField>(limited).limit, TextLimits.address);
     });
 
     testWidgets('the typed address goes to the cubit, and Ustaw locates it', (tester) async {

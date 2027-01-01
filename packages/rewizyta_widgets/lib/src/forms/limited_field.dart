@@ -12,9 +12,10 @@ import 'package:rewizyta_widgets/src/theme/app_theme.dart';
 /// field of the app is one: [builder] makes the input and must pass it both
 /// arguments.
 ///
-/// A text that arrives longer stays whole: it can be edited and shortened, not
-/// lengthened. That is why the input's own `maxLength`, which cuts such a text
-/// at the first edit, is not used.
+/// A text that arrives longer stays whole: it can be edited and shortened, and
+/// grows back at most to the length it arrived with, so undo restores it. That
+/// is why the input's own `maxLength`, which cuts such a text at the first edit,
+/// is not used.
 class const LimitedField({
   super.key,
   required final int limit,
@@ -36,6 +37,16 @@ class const LimitedField({
 class _LimitedFieldState() extends State<LimitedField> {
   late final _controller = widget.controller ?? TextEditingController(text: widget.initialValue);
 
+  /// Fixed for the field's life. A cap that followed the current length would
+  /// fall with a deletion, and undo, which runs the formatters, would be cut.
+  late final int _cap;
+
+  @override
+  void initState() {
+    super.initState();
+    _cap = math.max(widget.limit, _controller.text.runes.length);
+  }
+
   @override
   void dispose() {
     if (widget.controller == null) _controller.dispose();
@@ -44,7 +55,7 @@ class _LimitedFieldState() extends State<LimitedField> {
 
   @override
   Widget build(BuildContext context) {
-    final field = widget.builder(_controller, [_LimitFormatter(widget.limit)]);
+    final field = widget.builder(_controller, [_LimitFormatter(_cap)]);
     final counter = ValueListenableBuilder(
       valueListenable: _controller,
       builder: (context, value, _) =>
@@ -61,21 +72,20 @@ class _LimitedFieldState() extends State<LimitedField> {
   }
 }
 
-/// Refuses what would take the text past [limit], or past its own length when
-/// it is already longer. Of a paste, only the part that fits comes in; the text
-/// that was there is never cut.
-class const _LimitFormatter(final int limit) extends TextInputFormatter {
+/// Refuses what would take the text past [cap] code points. Of a paste, only the
+/// part that fits comes in; the text that was there is never cut.
+class const _LimitFormatter(final int cap) extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
     final before = oldValue.text.runes.toList();
     final after = newValue.text.runes.toList();
-    final cap = math.max(limit, before.length);
     if (after.length <= cap) return newValue;
 
     // What came in ends at the cursor. The text after it is matched first, so
-    // a paste that repeats what follows does not take its place.
+    // a paste that repeats what follows does not take its place. Without a
+    // cursor, the longest common ending is kept.
     final selection = newValue.selection;
-    final cursor = selection.isValid ? selection.end : newValue.text.length;
+    final cursor = selection.isValid ? selection.end : 0;
     final following = newValue.text.substring(cursor).runes.length;
     var end = 0;
     while (end < math.min(following, before.length) &&
@@ -89,7 +99,7 @@ class const _LimitFormatter(final int limit) extends TextInputFormatter {
     }
     final head = String.fromCharCodes([
       ...after.take(start),
-      ...after.sublist(start, after.length - end).take(cap - start - end),
+      ...after.sublist(start, after.length - end).take(math.max(0, cap - start - end)),
     ]);
     final text = head + String.fromCharCodes(after.skip(after.length - end));
     if (text == oldValue.text) return oldValue;

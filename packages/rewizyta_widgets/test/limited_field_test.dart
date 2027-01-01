@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
@@ -67,7 +68,37 @@ void main() {
       expect(changes.single.length, long.length - 1);
     });
 
-    testWidgets('does not grow, by typing or by pasting', (tester) async {
+    const stored = 'abcdefghijklmnopqrstuvwxyz0123';
+
+    testWidgets('comes back whole on undo', (tester) async {
+      await pumpField(tester, initialValue: stored);
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 500));
+      final shortened = stored.replaceRange(8, 23, '');
+      await edit(tester, shortened, cursor: 8);
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(controller(tester).text, stored);
+    });
+
+    testWidgets('grows back to its stored length, and no further', (tester) async {
+      await pumpField(tester, initialValue: stored);
+      final shortened = stored.substring(0, stored.length - 1);
+
+      await edit(tester, shortened);
+      await edit(tester, '$shortened!');
+      await edit(tester, '$shortened!?');
+
+      expect(controller(tester).text, '$shortened!');
+    });
+
+    testWidgets('does not grow past it, by typing or by pasting', (tester) async {
       await pumpField(tester, initialValue: long);
 
       await edit(tester, '${long}b');
@@ -78,6 +109,40 @@ void main() {
   });
 
   group('S450: a field takes no more than its limit', () {
+    testWidgets('keeping the ending when the edit comes without a cursor', (tester) async {
+      await pumpField(tester, initialValue: 'startend');
+
+      await edit(tester, 'start${'x' * 40}end', cursor: -1);
+
+      expect(controller(tester).text, 'start${'x' * 12}end');
+    });
+
+    testWidgets('while a word is composed across it', (tester) async {
+      await pumpField(tester, initialValue: 'a' * 19);
+      await tester.showKeyboard(find.byType(TextField));
+      final typed = '${'a' * 19}bc';
+
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: TextSelection.collapsed(offset: typed.length),
+          composing: TextRange(start: 19, end: typed.length),
+        ),
+      );
+      await tester.pump();
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: TextSelection.collapsed(offset: typed.length),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(controller(tester).text, '${'a' * 19}b');
+      expect(controller(tester).value.composing, TextRange.empty);
+    });
+
     testWidgets('when typing at the limit', (tester) async {
       await pumpField(tester, initialValue: 'a' * 20);
 

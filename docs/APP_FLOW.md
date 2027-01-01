@@ -222,7 +222,8 @@ each path is a budget: a change that adds a step needs a reason.
   code, the deletion word) 16. A field takes no more, typed or pasted; of a
   paste, what fits comes in. Under a field with less than a tenth left a counter
   appears, announced once to a screen reader. A stored text that is already
-  longer opens whole, can be shortened and saved, and is never cut. Contacts
+  longer opens whole, can be edited, shortened and saved, grows back at most to
+  the length it opened with (so undo restores it), and is never cut. Contacts
   taken from the phone are cut to the limits, apart from the number, which is
   checked as a number.
 - **Data loaded again.** When the local database could not be opened and a new

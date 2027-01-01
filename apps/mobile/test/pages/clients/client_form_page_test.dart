@@ -216,6 +216,23 @@ void main() {
     });
   });
 
+  testWidgets('S450: the equipment label takes the limit of a name', (tester) async {
+    useTallScreen(tester);
+    when(() => cubit.state).thenReturn(
+      const ClientFormState(
+        equipment: [ClientFormEquipmentRow(rowKey: 7, serviceTypeId: 's1')],
+      ),
+    );
+
+    await tester.pumpApp(subject());
+
+    final label = tester.element(find.byType(ClientFormView)).l10n.clientFormEquipmentLabel;
+    final limited = find.byWidgetPredicate(
+      (widget) => widget is LimitedField && widget.label == label,
+    );
+    expect(tester.widget<LimitedField>(limited).limit, TextLimits.name);
+  });
+
   testWidgets('a name and a phone enable the save', (tester) async {
     final states = emitStates(cubit, const ClientFormState());
     await tester.pumpApp(subject());
