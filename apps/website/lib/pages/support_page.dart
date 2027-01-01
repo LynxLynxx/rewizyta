@@ -105,7 +105,8 @@ class SupportPage extends StatelessComponent {
               'Domyślnie 30 i 7 dni przed terminem przeglądu (możesz to zmienić), z Twoim numerem '
               'w treści, więc klient dzwoni prosto '
               'do Ciebie. SMS-y wysyła nasz serwer, więc wychodzą też wtedy, gdy Twój telefon jest '
-              'wyłączony. Wychodzą codziennie od 8:00, także w weekendy.',
+              'wyłączony. Wychodzą codziennie od 8:00, także w weekendy. Klient nie chce SMS-ów? '
+              'Wyłącz je w jego danych.',
             ),
           ]),
         ]),

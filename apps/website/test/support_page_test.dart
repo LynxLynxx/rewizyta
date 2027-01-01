@@ -105,7 +105,7 @@ void main() {
     for (final line in [
       'np. do logowania, wpisania kodu, eksportu danych i usunięcia konta.',
       'Androidem 7.0 lub nowszym.',
-      'Wychodzą codziennie od 8:00, także w weekendy.',
+      'Wychodzą codziennie od 8:00, także w weekendy. Klient nie chce SMS-ów? Wyłącz je w jego danych.',
     ]) {
       expect(find.textContaining(line), findsOneComponent, reason: line);
     }
