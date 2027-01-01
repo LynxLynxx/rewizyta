@@ -21,6 +21,23 @@ void main() {
       );
     });
 
+    test('S472: a switch that is off stands out from the page, white and its thumb', () {
+      double contrast(Color a, Color b) {
+        final [low, high] = [a.computeLuminance(), b.computeLuminance()]..sort();
+        return (high + 0.05) / (low + 0.05);
+      }
+
+      final track = theme.switchTheme.trackColor!;
+      final off = track.resolve({})!;
+      final thumb = theme.switchTheme.thumbColor!.resolve({})!;
+
+      for (final other in [theme.scaffoldBackgroundColor, const Color(0xFFFFFFFF), thumb]) {
+        expect(contrast(off, other), greaterThanOrEqualTo(3));
+      }
+      expect(track.resolve({WidgetState.selected}), const Color(0xFF3D8B55));
+      expect(theme.colorScheme.outline, const Color(0xFFA8A296));
+    });
+
     test('registers AppColors', () {
       final colors = theme.extension<AppColors>()!;
       expect(colors.accent, const Color(0xFFEE8A3A));

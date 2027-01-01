@@ -180,7 +180,7 @@ abstract final class AppTheme() {
       switchTheme: SwitchThemeData(
         thumbColor: const WidgetStatePropertyAll(_Palette.white),
         trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? _Palette.ok : _Palette.inputBorder,
+          (states) => states.contains(WidgetState.selected) ? _Palette.ok : _Palette.placeholder,
         ),
         trackOutlineColor: const WidgetStatePropertyAll(Color(0x00000000)),
       ),
