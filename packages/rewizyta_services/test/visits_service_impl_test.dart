@@ -18,6 +18,7 @@ void main() {
   late MockServiceTypesRepository serviceTypes;
   late MockAppointmentsRepository appointments;
   late FakeTransactionRunner transaction;
+  late FakeAnalyticsService analytics;
   late VisitsServiceImpl service;
 
   final serviceType = ServiceType(
@@ -101,6 +102,9 @@ void main() {
     when(() => serviceTypes.find('st')).thenAnswer((_) async => serviceType);
     when(() => appointments.upsert(any())).thenAnswer((_) async {});
     when(() => appointments.findByClient(any())).thenAnswer((_) async => []);
+    analytics = FakeAnalyticsService()
+      ..grant()
+      ..isInTransaction = () => transaction.isRunning;
     service = VisitsServiceImpl(
       visits,
       visitItems,
@@ -108,6 +112,7 @@ void main() {
       serviceTypes,
       appointments,
       transaction,
+      analytics,
       now: () => now,
     );
   });
@@ -482,6 +487,53 @@ void main() {
         final saved =
             verify(() => appointments.upsert(captureAny())).captured.single as Appointment;
         expect(saved.updatedAt, justAfter(2));
+      });
+    }
+  });
+
+  group('visit_recorded', () {
+    setUp(() {
+      when(() => visits.find(v)).thenAnswer((_) async => storedVisit);
+      when(() => visitItems.findByVisit(any())).thenAnswer((_) async => []);
+    });
+
+    Future<Visit> record({String? id, bool isHistory = false}) => service.saveVisit(
+      id: id,
+      clientId: 'c',
+      doneAt: today,
+      equipmentIds: {},
+      isHistory: isHistory,
+    );
+
+    test('S353: a new visit gives one event after the transaction', () async {
+      await record();
+
+      expect(analytics.names, ['visit_recorded']);
+      expect(analytics.events.single.properties, isEmpty);
+      expect(analytics.events.single.inTransaction, isFalse);
+    });
+
+    test('S353: an edit, a deletion, an undo and history give none', () async {
+      await record(id: v);
+      await record(isHistory: true);
+      await service.deleteVisit(v);
+      await service.restoreVisit(v);
+
+      expect(analytics.events, isEmpty);
+    });
+
+    test('S353: a save that throws gives none', () async {
+      when(() => visits.upsert(any())).thenThrow(StateError('database is locked'));
+
+      await expectLater(record(), throwsStateError);
+      expect(analytics.events, isEmpty);
+    });
+
+    for (final MapEntry(key: how, value: capture) in analyticsFailures.entries) {
+      test('S354: the save finishes when capture $how', () async {
+        analytics.onCapture = capture;
+
+        expect((await record()).clientId, 'c');
       });
     }
   });

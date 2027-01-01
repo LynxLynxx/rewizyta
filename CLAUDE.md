@@ -71,7 +71,7 @@ format → analyze matters; `melos run check` does it right.
 
 - Base branch: main
 - Verify: `flutter pub get && melos run gen && melos run l10n && melos run format && melos run analyze && melos run layering && melos run test`
-- QA start: `bash tool/qa_start.sh` (Android emulator, debug build without `.env`, no backend) or `bash tool/qa_start.sh --supabase` (the same against the local stack, to sign in with the account from `supabase/seed.sql`; needs Docker, `supabase start` and `supabase db reset`); both print the device id, `emulator-5580`, as their last line and need the generated code, so run Verify first
+- QA start: `bash tool/qa_start.sh` (Android emulator, debug build without `.env`, no backend) or `bash tool/qa_start.sh --supabase` (the same against the local stack, to sign in with the account from `supabase/seed.sql`; needs Docker, `supabase start` and `supabase db reset`); `--analytics` after `--supabase` adds a fake PostHog key and a host where nothing listens, so the first run asks about analytics and no event is sent; all of them print the device id, `emulator-5580`, as their last line and need the generated code, so run Verify first
 - QA stop: `bash tool/qa_stop.sh`
 - QA driver: Maestro
 - QA reports: `docs/qa/runs/issue-<N>/`
@@ -170,6 +170,8 @@ format → analyze matters; `melos run check` does it right.
   as placeholders, keep the plural inside the message, and write one message
   per variant. A symbol next to one whole text (the back arrow) and a list of
   independent items (town and services) may be joined in code.
+- **An error message says what did not work and what to do next**, never that
+  the app does not know what happened.
 - **Every error a service or repository throws is typed**: an
   `XNotFoundException(id)` or `XValidationException(XValidationError.…)` in
   `rewizyta_models` (see `client_exceptions.dart`), never a bare `StateError`,

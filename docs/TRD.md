@@ -326,9 +326,45 @@ locale, time zone, or device maker or model. The SDK's `identify`, opt-out and
 or stop them. Error reports therefore do not depend on the answer: they are the
 same before consent, with it and after a withdrawal.
 
+The app records three product events, each every time it happens; PostHog
+finds the first one of an account over all its phones (a mark on the phone would
+be wrong on a second one):
+
+| Event | When | Property | Recorded in |
+|---|---|---|---|
+| `client_added` | a new client was saved, or an import added at least one (one event per import) | none | `ClientsServiceImpl` |
+| `visit_recorded` | a new visit was recorded; not an edit, a deletion, an undo or the last visit typed in the client form | none | `VisitsServiceImpl` |
+| `app_opened` | the app is on the screen, at most once per calendar day of the phone while it runs (a restart may add one) | `reminder_sent`: true when any reminder on the phone is sent or delivered; left out when they cannot be read, or while they are still another account's | `UsageServiceImpl` |
+
+A property never holds data of a person: no name, phone number, address,
+e-mail, text, price, date, count or row id. An event is recorded after its
+transaction commits, is never awaited and never fails the save. Without consent
+it is dropped, not kept for later. `app_opened` alone waits: it goes out once the
+answer is yes, also during the first run, and a new account on the same day gets
+its own. Only `bootstrap` starts `UsageService`, so the background sync and the
+caller card record nothing.
+
+How each question is read:
+
+- first client and first visit: a funnel from the first `app_opened` to
+  `client_added` to `visit_recorded`;
+- first reminder: the first `app_opened` with `reminder_sent` true. It can be a
+  day or more late;
+- coming back: retention on `app_opened`;
+- the number of sign-ups: the database, because consent is asked only after the
+  sign-up.
+
 The user changes the answer with the switch on the Account screen
 (`/more/account`), which a build without a PostHog key does not show. Error
 reports have no switch.
+
+The user is asked once, on the first-run screen (`/onboarding`, the step before
+the client source), while the answer of the signed-in account on this phone is
+missing; skipping the first step opens the question too. The step's skip stores
+nothing, so the question shows again the next time the screen opens. A build
+without a PostHog key does not ask. An account restored on another phone is not
+asked by itself, since it has no first run; it is asked if the user opens the
+first run from the More tab, and the switch is its other way to agree.
 
 `AnalyticsConsentService` keeps the answer on the phone, in `app_settings`
 (`analytics_consent`), together with the account id. Another account's answer
@@ -542,9 +578,11 @@ marker is set wipes the old data without asking about unsent changes. A run in
 another engine does not see this engine's sign-out, so every transaction that
 stores the server's answer first checks that `sync_state.user_id` is still the
 run's account, and otherwise stores nothing.
-Not built yet: the periodic background run (`workmanager`, ~15 min,
-Android). Nothing is ever dropped from the outbox except an acknowledged
-entry.
+On Android, in a build with a backend, a periodic background run
+(`workmanager`) sends what was left unsent when the app is not opened again:
+registered while somebody is signed in, every 15 minutes at most, only with a
+network, cancelled by a sign-out ("Platform notes", "Background sync").
+Nothing is ever dropped from the outbox except an acknowledged entry.
 
 ### Why this is enough
 
@@ -1060,6 +1098,9 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      nothing else about the account. PostHog removes the person, and the events
      later in a batch, not at once. It deletes only events captured before the
      request.
+   - Switching analytics off on the phone flushes the SDK's queue, so that
+     waiting events arrive before that request. This is no guarantee: the flush
+     does not wait for delivery and sends nothing offline.
    - The key is `POSTHOG_PERSONAL_API_KEY`, a personal API key with the scope
      `person:write` only, not the project key that ships in the app. Without it
      and the project id nothing is sent; with one of the two, one log line names
@@ -1633,8 +1674,43 @@ that the portal shows a card on the technician's instruction.
     bottom edge, below the banner.
   - Play review needs the privacy policy URL and a declaration form. iOS gets no
     overlay; CallKit's caller-ID directory extension can show a label at most.
-- **Background sync** on Android via `workmanager`; on iOS it is opportunistic
-  (BGTaskScheduler), so reminders never depend on the phone syncing anyway.
+- **Background sync** (Android only, in
+  `apps/mobile/lib/app/integrations/background_sync.dart`; reminders are sent
+  by the server, so they never depend on it).
+  - WorkManager runs the task in an engine of its own, possibly in the process
+    of a running app. Only one of the two syncs, and the app comes first. Each
+    publishes a port in `IsolateNameServer` before it looks for the other's.
+  - The task asks the app. An answer within 2 seconds means the app runs its
+    own `sync()` once it has started, and the task only waits for it. Without
+    one the task starts Supabase, the container and `AuthService`, and with a
+    session runs one `sync()`: no `SyncService.init`, no PostHog. It always
+    reports success; the next period is the retry.
+  - A starting app asks a running task to stop before it touches Supabase or
+    the database, and waits at most 3 seconds; without an answer it goes on and
+    forgets the task's port. The task starts nothing more, drops what the
+    server answers from then on, closes its Supabase client at once, which
+    does not wait for a request on the wire (the server may still carry it
+    out), then closes the database and answers. The same path runs when Android
+    stops the task.
+  - So a late push answer never removes the mark of an account deletion the app
+    sends meanwhile. A request that was already on the wire is the server's to
+    handle: its rows go with the account, or are rejected once it is gone.
+  - A stop can land while the session's refresh token is being exchanged.
+    Because the client is closed before the run is waited for, the late answer
+    is not stored, so it cannot bring back a session the app signed out of or
+    write over the next one. The server then has a new token and the phone
+    still the old one. Supabase answers a retry
+    with the parent of the active token by returning the active one, so the
+    next refresh recovers
+    ([sessions](https://supabase.com/docs/guides/auth/sessions), "refresh token
+    reuse detection"; its reuse interval is 10 seconds by default).
+  - Android promises no time: at most every 15 minutes, and only while the
+    conditions hold. What battery savers, the savers some makers add, standby
+    and a restart do to it has not been checked on a real phone.
+  - The caller card runs in a third engine. It registers no port and opens the
+    database read-only with a 1-second lock wait, so a background write can at
+    worst make it show no card.
+  - iOS runs nothing in the background.
 - **Contacts** go through the system picker behind `ContactsService`. Android
   needs `READ_CONTACTS` for the picked contact's phone and address, asked on
   the first tap of `clientFormPickContact` or on the first run's caller card

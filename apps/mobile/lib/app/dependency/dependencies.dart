@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show Locale;
 import 'package:rewizyta/app/config/app_config.dart';
 import 'package:rewizyta/app/integrations/android_caller_card_role_service.dart';
 import 'package:rewizyta/app/integrations/connectivity_online.dart';
+import 'package:rewizyta/app/integrations/deferred_analytics_service.dart';
 import 'package:rewizyta/app/integrations/encrypted_database.dart';
 import 'package:rewizyta/app/integrations/flutter_contacts_service.dart';
 import 'package:rewizyta/app/integrations/platform_geocoding_service.dart';
@@ -241,6 +242,7 @@ final class Dependencies._() extends DependencyProvider {
         get<TransactionRunner>(),
         get<GeocodingService>(),
         get<RemindersService>(),
+        DeferredAnalyticsService(get<AnalyticsService>),
       ),
     );
     registerLazySingleton<CatalogService>(
@@ -292,7 +294,18 @@ final class Dependencies._() extends DependencyProvider {
         get<ServiceTypesRepository>(),
         get<AppointmentsRepository>(),
         get<TransactionRunner>(),
+        DeferredAnalyticsService(get<AnalyticsService>),
       ),
+    );
+    registerLazySingleton<UsageService>(
+      () => UsageServiceImpl(
+        get<AnalyticsService>(),
+        get<AnalyticsConsentService>(),
+        get<RemindersService>(),
+        get<SyncOwnerService>(),
+        get<UserSessionObserver>(),
+      ),
+      dispose: (service) => service.dispose(),
     );
   }
 
@@ -316,6 +329,7 @@ final class Dependencies._() extends DependencyProvider {
         get<AccountService>(),
         get<CallerCardRoleService>(),
         get<ContactsService>(),
+        get<AnalyticsConsentService>(),
       ),
     );
     registerFactory<CatalogCubit>(() => CatalogCubit(get<CatalogService>()));

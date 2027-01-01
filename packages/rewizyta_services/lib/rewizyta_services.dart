@@ -60,5 +60,7 @@ export 'src/sync/sync_service.dart';
 export 'src/sync/sync_service_impl.dart';
 export 'src/sync/sync_status_observer.dart';
 export 'src/sync/sync_status_observer_impl.dart';
+export 'src/usage/usage_service.dart';
+export 'src/usage/usage_service_impl.dart';
 export 'src/visit/visits_service.dart';
 export 'src/visit/visits_service_impl.dart';

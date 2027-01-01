@@ -10,6 +10,8 @@ class const ExportButton({
   required final String label,
   required final String lead,
   required final VoidCallback onPressed,
+  // Where exporting is a rare action beside a primary one.
+  final bool outlined = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -19,6 +21,7 @@ class const ExportButton({
       lead: lead,
       isExporting: isExporting,
       onPressed: onPressed,
+      outlined: outlined,
     );
   }
 }
@@ -28,27 +31,28 @@ class const _ExportButton({
   required final String lead,
   required final bool isExporting,
   required final VoidCallback onPressed,
+  required final bool outlined,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final child = isExporting
+        ? Semantics(
+            label: label,
+            child: const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : Text(label);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.sm,
       children: [
         NeedsInternet(
           onPressed: isExporting ? null : onPressed,
-          builder: (onPressed) => FilledButton.tonal(
-            onPressed: onPressed,
-            child: isExporting
-                ? Semantics(
-                    label: label,
-                    child: const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  )
-                : Text(label),
-          ),
+          builder: (onPressed) => outlined
+              ? OutlinedButton(onPressed: onPressed, child: child)
+              : FilledButton.tonal(onPressed: onPressed, child: child),
         ),
         Text(
           lead,

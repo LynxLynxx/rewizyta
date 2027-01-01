@@ -3,6 +3,8 @@
 # (so offline, no-op adapters), empty database, left open on the first screen.
 # With --supabase the build talks to the running local Supabase stack instead,
 # so the seeded account can sign in; the database is not reset.
+# --analytics, only with --supabase, gives the build a fake PostHog key and a
+# host where nothing listens: the analytics question shows, no event gets out.
 # The last stdout line is the device id; everything else goes to stderr.
 # Needs the generated code (melos run gen / l10n). Stop with tool/qa_stop.sh.
 set -euo pipefail
@@ -29,11 +31,14 @@ adb_qa() { "$adb" -s "$device" "$@"; }
 main() {
   local tool pid i running packages stack url api_port= API_URL='' PUBLISHABLE_KEY=''
   local defines=()
-  if [ $# -gt 1 ] || { [ $# -eq 1 ] && [ "$1" != --supabase ]; }; then
-    echo "usage: bash tool/qa_start.sh [--supabase]"
-    exit 2
-  fi
-  if [ $# -eq 1 ]; then
+  case "$#:$*" in
+    0: | 1:--supabase | '2:--supabase --analytics') ;;
+    *)
+      echo "usage: bash tool/qa_start.sh [--supabase [--analytics]]"
+      exit 2
+      ;;
+  esac
+  if [ $# -gt 0 ]; then
     stack=$(supabase status -o env 2>/dev/null) ||
       fail "the local Supabase stack is down; run: supabase start && supabase db reset"
     eval "$stack"
@@ -44,6 +49,9 @@ main() {
     [ -n "$PUBLISHABLE_KEY" ] || fail "supabase status gave no PUBLISHABLE_KEY"
     defines=(--dart-define=SUPABASE_URL="$API_URL"
       --dart-define=SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY")
+    if [ $# -eq 2 ]; then
+      defines+=(--dart-define=POSTHOG_API_KEY=qa --dart-define=POSTHOG_HOST=https://127.0.0.1:9)
+    fi
     echo "qa_start: the database is left as it is; supabase db reset gives fresh seed data"
   fi
   for tool in "$emulator" "$adb" "$avdmanager"; do

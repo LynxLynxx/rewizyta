@@ -14,7 +14,8 @@ jaspr CLI 0.23.5 (from a temporary pub cache).
 
 ## The waitlist build is unchanged: pass
 
-The base commit `5f60766` (built in this worktree before any edit) and the
+The base commit `5f60766` (the #231 branch head, later squash-merged as
+`4feca01`; built in this worktree before any edit) and the
 branch were built with the same defines, and every HTML file was compared byte
 for byte.
 
@@ -55,3 +56,17 @@ button, with a visible outline, at both widths.
 - The `LAUNCHED` and `PLAY_APP_ID` variables on GitHub; only the owner sets
   them. No workflow was run. The workflow's check of `LAUNCHED` was run by hand
   in bash (empty, `true` and `false` pass; `True` and `1` fail).
+
+## After merging main (`d1436ad`)
+
+Main brought a taller phone in the hero picture and a new second step. Run
+again on the merged code:
+
+- `sites:format`, `sites:analyze`, `sites:test` (57 tests): exit 0.
+- `jaspr build` without defines and with `LAUNCHED=true`: exit 0; the launched
+  build links to the sign-up nowhere.
+- Waitlist build against `origin/main`, with and without `PLAY_APP_ID`: all 8
+  HTML files identical.
+- The launch page at 400 and 1280 px, served from the built files: no sideways
+  scrolling, sticky bar or console error; the second Tab press reaches the
+  Google Play button. The four screenshots above were renewed.

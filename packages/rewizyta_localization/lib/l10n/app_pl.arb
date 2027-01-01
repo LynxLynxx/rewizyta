@@ -997,7 +997,7 @@
   "@errorContactsPermissionDenied": {
     "description": "Snackbar when the phone refuses access to the contacts; the form stays to be typed."
   },
-  "errorDeletionUnconfirmed": "Nie wiemy, czy konto zostało usunięte. Sprawdź internet i spróbuj ponownie.",
+  "errorDeletionUnconfirmed": "Nie udało się dokończyć usuwania konta. Sprawdź internet i spróbuj ponownie.",
   "@errorDeletionUnconfirmed": {
     "description": "Snackbar: the account deletion was sent and no answer says whether it happened."
   },
@@ -1434,7 +1434,7 @@
   "@errorAuthResetIncomplete": {
     "description": "Snackbar: the reset code was used but the new password was not saved."
   },
-  "errorAuthPasswordUnconfirmed": "Nie wiemy, czy hasło się zmieniło. Spróbuj ponownie. Jeśli obecne hasło nie pasuje, działa już nowe.",
+  "errorAuthPasswordUnconfirmed": "Nie udało się dokończyć zmiany hasła. Spróbuj ponownie. Jeśli obecne hasło nie pasuje, użyj nowego.",
   "@errorAuthPasswordUnconfirmed": {
     "description": "Snackbar: the new password was sent and no answer came, so it may or may not be saved."
   },
@@ -1717,6 +1717,22 @@
   "onboardingCallerSettings": "Otwórz ustawienia telefonu",
   "@onboardingCallerSettings": {
     "description": "First run: button that opens the phone's default apps."
+  },
+  "onboardingAnalyticsTitle": "Czy możemy zbierać statystyki użycia?",
+  "@onboardingAnalyticsTitle": {
+    "description": "First run: heading of the question about usage statistics."
+  },
+  "onboardingAnalyticsHint": "Zobaczymy na przykład, że dodano klienta albo zapisano wizytę. Statystyki są powiązane z Twoim kontem, ale nie ma w nich danych Twoich klientów. Bez Twojej zgody nie wyślemy żadnych statystyk. Odpowiedź zmienisz w: Więcej → Konto.",
+  "@onboardingAnalyticsHint": {
+    "description": "First run: what the statistics hold, that they are tied to the account, and where the answer can be changed."
+  },
+  "onboardingAnalyticsAgree": "Zgadzam się",
+  "@onboardingAnalyticsAgree": {
+    "description": "First run: button that allows usage statistics."
+  },
+  "onboardingAnalyticsRefuse": "Nie zgadzam się",
+  "@onboardingAnalyticsRefuse": {
+    "description": "First run: button that refuses usage statistics."
   },
   "onboardingSourceTitle": "Skąd weźmiemy klientów?",
   "@onboardingSourceTitle": {
