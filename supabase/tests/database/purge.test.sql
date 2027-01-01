@@ -9,7 +9,7 @@
 -- runs in one transaction, so now() is the purge's purged_at.
 begin;
 
-select plan(39);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -99,7 +99,9 @@ select is(
       {"id": "50000000-0000-4000-8000-000000000a02", "client_id": "10000000-0000-4000-8000-000000000a02",
         "starts_at": "2026-02-01T09:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
       {"id": "50000000-0000-4000-8000-000000000a03", "client_id": "10000000-0000-4000-8000-000000000a02",
-        "starts_at": "2026-02-01T10:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
+        "starts_at": "2026-02-01T10:00:00Z", "updated_at": "2026-01-01T00:00:00Z"},
+      {"id": "50000000-0000-4000-8000-000000000a04", "client_id": "10000000-0000-4000-8000-000000000a03",
+        "starts_at": "2026-02-01T11:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}],
     "visits": [
       {"id": "60000000-0000-4000-8000-000000000a01", "client_id": "10000000-0000-4000-8000-000000000a01",
         "appointment_id": "50000000-0000-4000-8000-000000000a01", "done_at": "2026-02-01",
@@ -110,7 +112,8 @@ select is(
       {"id": "60000000-0000-4000-8000-000000000a03", "client_id": "10000000-0000-4000-8000-000000000a02",
         "done_at": "2026-03-01", "updated_at": "2026-01-01T00:00:00Z"},
       {"id": "60000000-0000-4000-8000-000000000a04", "client_id": "10000000-0000-4000-8000-000000000a02",
-        "done_at": "2026-04-01", "updated_at": "2026-01-01T00:00:00Z"}],
+        "appointment_id": "50000000-0000-4000-8000-000000000a02", "done_at": "2026-04-01",
+        "updated_at": "2026-01-01T00:00:00Z"}],
     "visit_items": [
       {"id": "70000000-0000-4000-8000-000000000a01", "visit_id": "60000000-0000-4000-8000-000000000a01",
         "equipment_id": "40000000-0000-4000-8000-000000000a01", "updated_at": "2026-01-01T00:00:00Z"},
@@ -153,7 +156,8 @@ reset role;
 -- Soft-deleted 31 days ago: one row in every table (A's profile too, which
 -- is never purged), and C1 with its live children. 29 days ago: one row in
 -- every table. S3 (31 days) is still used by E3 (29 days); T1's purge clears
--- S3's trade. P2 and E2 are linked from V2 and R2.
+-- S3's trade. P2 and E2 are linked from V2 and R2, and P2
+-- from V4, which goes the same night.
 update public.profiles set deleted_at = now() - interval '31 days'
 where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 update public.trades set deleted_at = now() - interval '29 days' where id = '20000000-0000-4000-8000-000000000a02';
@@ -181,6 +185,31 @@ update public.reminders set deleted_at = now() - interval '31 days' where id = '
 -- Live reminders by send time: 13 months ago goes, 11 months ago stays.
 update public.reminders set send_at = now() - interval '13 months' where id = '90000000-0000-4000-8000-000000000a03';
 update public.reminders set send_at = now() - interval '11 months' where id = '90000000-0000-4000-8000-000000000a04';
+
+-- S419: the days above become the server's stamp, and deleted_at is set far from
+-- it in both directions, so only the stamp decides. A4, live and untouched for 60
+-- days, belongs to C3. The trigger would stamp now(), so it is off meanwhile.
+create function pg_temp.received(p_table text, p_where text, p_received text, p_deleted_at text)
+returns void language plpgsql as $$
+begin
+  execute format('alter table public.%I disable trigger set_server_updated_at', p_table);
+  execute format('update public.%I set server_updated_at = %s, deleted_at = %s where %s',
+    p_table, p_received, p_deleted_at, p_where);
+  execute format('alter table public.%I enable trigger set_server_updated_at', p_table);
+end;
+$$;
+set constraints all immediate;
+select pg_temp.received(t, 'deleted_at is not null', 'deleted_at', $$case when deleted_at < now() - interval '30 days'
+  then timestamptz '2999-01-01' else timestamptz '2000-01-01' end$$)
+from unnest(array['profiles', 'trades', 'service_types', 'clients', 'equipment', 'appointments', 'visits',
+  'visit_items', 'devices', 'reminders']) t;
+select pg_temp.received('appointments', $$id = '50000000-0000-4000-8000-000000000a04'$$,
+  $$now() - interval '60 days'$$, 'null');
+set constraints all deferred;
+select is(
+  (select count(distinct (deleted_at, server_updated_at))::int from public.clients where deleted_at is not null), 2,
+  'the stamps of the deleted rows are set'
+);
 
 insert into auth.audit_log_entries (id, payload, created_at, ip_address) values
   (gen_random_uuid(), '{"action":"purge_test_old"}', now() - interval '31 days', ''),
@@ -212,7 +241,7 @@ select results_eq(
     ('visit_items', '70000000-0000-4000-8000-000000000a03'),
     ('visits', '60000000-0000-4000-8000-000000000a01'),
     ('visits', '60000000-0000-4000-8000-000000000a04')$$,
-  'a tombstone for every row older than 30 days in each table, every child of C1 and E2, and R3 past 12 months; nothing else'
+  'S419: a tombstone for every row whose deletion arrived over 30 days ago in each table, every child of C1 and E2, and R3 past 12 months; nothing else'
 );
 select ok(
   (select bool_and(purged_at = now()) from public.tombstones),
@@ -236,12 +265,12 @@ select results_eq(
   $$values ('10000000-0000-4000-8000-000000000a02'), ('10000000-0000-4000-8000-000000000a03'),
     ('20000000-0000-4000-8000-000000000a02'), ('30000000-0000-4000-8000-000000000a02'),
     ('30000000-0000-4000-8000-000000000a03'), ('40000000-0000-4000-8000-000000000a03'),
-    ('50000000-0000-4000-8000-000000000a03'),
+    ('50000000-0000-4000-8000-000000000a03'), ('50000000-0000-4000-8000-000000000a04'),
     ('60000000-0000-4000-8000-000000000a02'), ('60000000-0000-4000-8000-000000000a03'),
     ('70000000-0000-4000-8000-000000000a04'),
     ('80000000-0000-4000-8000-000000000a02'), ('90000000-0000-4000-8000-000000000a02'),
     ('90000000-0000-4000-8000-000000000a04')$$,
-  'live rows, a row deleted 29 days ago in every table, a reminder 11 months old and a service type still in use stay'
+  'S419: live rows, a row whose deletion arrived 29 days ago in every table and its child, a reminder 11 months old and a service type still in use stay'
 );
 select results_eq(
   $$select (select appointment_id from public.visits where id = '60000000-0000-4000-8000-000000000a02'),
@@ -368,7 +397,10 @@ select is(
   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   'B now holds a row under A''s purged id'
 );
-update public.clients set deleted_at = now() - interval '31 days' where id = '10000000-0000-4000-8000-000000000a01';
+set constraints all immediate;
+select pg_temp.received('clients', $$id = '10000000-0000-4000-8000-000000000a01'$$,
+  $$now() - interval '31 days'$$, 'now()');
+set constraints all deferred;
 select lives_ok($$select public.purge_deleted()$$, 'a purge that meets an id already tombstoned succeeds');
 select results_eq(
   $$select (select count(*)::int from public.clients where id = '10000000-0000-4000-8000-000000000a01'),

@@ -6,7 +6,7 @@
 -- A reminder here is due 2027-01-14 with offset 30: its day is 2026-12-15.
 begin;
 
-select plan(26);
+select plan(33);
 
 -- Start from no reminders whatever the local database holds; rolled back at the end.
 delete from public.reminders;
@@ -62,6 +62,26 @@ $$;
 create function pg_temp.month_start() returns timestamptz language sql stable as $$
   select date_trunc('month', now(), 'Europe/Warsaw');
 $$;
+
+create function pg_temp.day_start() returns timestamptz language sql stable as $$
+  select date_trunc('day', now(), 'Europe/Warsaw');
+$$;
+
+-- S153, called below.
+create function pg_temp.month_limit() returns setof text language plpgsql as $f$
+begin
+  return next results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(31)) $$,
+    'S153: 299 this month: claimed');
+  return next is_empty($$ select * from public.claim_due_sms(true) $$, 'S153: 300 this month: not claimed');
+  return next is(
+    (select status from public.reminders where id = pg_temp.rid(32)), 'pending',
+    'S153: and the row stays pending'
+  );
+  perform public.finish_due_sms(pg_temp.rid(31), null, 'refused');
+  return next results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(32)) $$,
+    'S153: a message the gateway refused frees its place');
+end;
+$f$;
 
 create function pg_temp.paid(p_account int, p_until date) returns void language sql as $$
   update public.profiles set paid_until = p_until where user_id = pg_temp.account(p_account);
@@ -175,16 +195,43 @@ select pg_temp.reminder(31, p_updated => now() - interval '1 hour');
 select pg_temp.reminder(32);
 
 set local role service_role;
-select results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(31)) $$,
-  'S153: 299 this month: claimed');
-select is_empty($$ select * from public.claim_due_sms(true) $$, 'S153: 300 this month: not claimed');
+-- On the first of a month every message of the month is also one of today, so
+-- the daily limit answers first.
+select case when pg_temp.day_start() = pg_temp.month_start() then skip('S153: needs a day after the first', 4)
+else (
+  select string_agg(line, E'\n' order by n) from pg_temp.month_limit() with ordinality t(line, n)
+) end;
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- S417: 50 messages a day, in Warsaw
+-- ---------------------------------------------------------------------------
+
+delete from public.reminders;
+select pg_temp.paid(2, '2027-12-31');
+-- 49 that count: from the first moment of the day, of any kind and status.
+select pg_temp.history(1, 47, 'sent', pg_temp.day_start());
+select pg_temp.history(1, 1, 'delivered', pg_temp.day_start(), 'due');
+select pg_temp.history(1, 1, 'failed', now(), 'due');
+-- Not counted: refused by the gateway, and sent in the last second of yesterday.
+select pg_temp.history(1, 5, 'failed', null);
+select pg_temp.history(1, 50, 'sent', pg_temp.day_start() - interval '1 second');
+select pg_temp.reminder(33, p_updated => now() - interval '3 hours');
+select pg_temp.reminder(34, p_updated => now() - interval '2 hours');
+select pg_temp.reminder(35, 2, p_updated => now() - interval '1 hour');
+
+set local role service_role;
+select results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(33)) $$,
+  'S417: 49 today: the 50th is claimed');
+select results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(35)) $$,
+  'S417: the 51st is passed over for another account''s');
+select is_empty($$ select * from public.claim_due_sms(true) $$, 'S417: and is not claimed later in the run');
 select is(
-  (select status from public.reminders where id = pg_temp.rid(32)), 'pending',
-  'S153: and the row stays pending'
+  (select status from public.reminders where id = pg_temp.rid(34)), 'pending',
+  'S417: it stays pending'
 );
-select public.finish_due_sms(pg_temp.rid(31), null, 'refused');
-select results_eq($$ select id from public.claim_due_sms(true) $$, $$ values (pg_temp.rid(32)) $$,
-  'S153: a message the gateway refused frees its place');
+select results_eq($$ select id from public.claim_due_sms(false) $$, $$ values (pg_temp.rid(34)) $$,
+  'S417: without billing there is no limit');
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -234,6 +281,34 @@ select results_eq(
   $$ values (pg_temp.rid(51), 'failed', 'unsupported_number', null::timestamptz),
     (pg_temp.rid(53), 'failed', 'too_long', null), (pg_temp.rid(55), 'failed', 'too_long', null) $$,
   'S155: each refusal is failed with its reason'
+);
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- S418: ^ { } [ ] \ ~ | take two places in a plain text
+-- ---------------------------------------------------------------------------
+
+delete from public.reminders;
+-- 224 such characters take 448 places. One Polish letter makes every character count once.
+select pg_temp.reminder(71, p_body => repeat('^{}[]\~|', 28) || repeat('a', 11));
+select pg_temp.reminder(72, p_body => repeat('^{}[]\~|', 28) || repeat('a', 12));
+select pg_temp.reminder(73, p_body => repeat('a', 457) || '[');
+select pg_temp.reminder(74, p_body => repeat('a', 458) || '[');
+select pg_temp.reminder(75, p_body => repeat('[', 200) || 'ą');
+select pg_temp.reminder(76, p_body => repeat('[', 201) || 'ą');
+select pg_temp.reminder(77, p_body => repeat('|', 230));
+
+set local role service_role;
+select set_eq(
+  $$ select id from public.claim_due_sms(true) union all select id from public.claim_due_sms(true)
+     union all select id from public.claim_due_sms(true) union all select id from public.claim_due_sms(true) $$,
+  $$ select pg_temp.rid(n) from unnest(array[71, 73, 75]) n $$,
+  'S418: texts of exactly three SMS are claimed'
+);
+select results_eq(
+  $$ select id, status, error from public.reminders where status <> 'sent' order by id $$,
+  $$ select pg_temp.rid(n), 'failed', 'too_long' from unnest(array[72, 74, 76, 77]) n $$,
+  'S418: one place more is too long'
 );
 reset role;
 

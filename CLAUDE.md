@@ -118,7 +118,7 @@ format → analyze matters; `melos run check` does it right.
    timestamps are ISO-8601 UTC text; dates are `YYYY-MM-DD`.** Locally and remotely.
 9. **Soft delete.** Rows get `deleted_at`, so deletions sync like any other
    change. Nothing is physically deleted on the server except by the nightly
-   `purge_deleted()` (a row 30 days after its `deleted_at`, a reminder 12 months
+   `purge_deleted()` (a row 30 days after the server received its deletion, a reminder 12 months
    after its `send_at`, each leaving a tombstone) and by account deletion.
 10. **Layers point down, never up.** `app → blocs → services → repositories →
     models`; `view_models` beside `blocs`; `widgets` sits under the app, over

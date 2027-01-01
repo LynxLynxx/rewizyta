@@ -7,7 +7,8 @@
 --   3. the auth user is deleted, which ends every session and, by cascade,
 --      hard-deletes every row of the user's in the synced tables (the one
 --      physical delete besides the 30-day purge);
---   4. the user's entries in Supabase Auth's audit log are deleted;
+--   4. the user's entries in Supabase Auth's audit log and its sign-in records
+--      (auth.flow_state) are deleted;
 --   5. the deletion is recorded by the hash of the id.
 -- The delete-account edge function and the operator's delete_account_by_email
 -- both run it.
@@ -76,6 +77,12 @@ begin
     where jsonb_typeof(v) = 'string'
       and lower(v #>> '{}') in (p_user_id::text, nullif(lower(v_email), ''))
   );
+
+  -- No foreign key ties these to the user. After the auth.users delete for the
+  -- same reason as the audit log.
+  -- linking_target_id is read through jsonb: not every version of Auth has it.
+  delete from auth.flow_state f
+  where f.user_id = p_user_id or to_jsonb(f) ->> 'linking_target_id' = p_user_id::text;
 
   insert into public.account_deletions (user_id_hash, requested_at, completed_at, reason)
   values (

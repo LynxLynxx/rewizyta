@@ -473,8 +473,9 @@ applies the pull.
 ### Purge
 
 `purge_deleted()` runs nightly at 03:00 UTC from `pg_cron` (job
-`purge-deleted`), after the 02:30 waitlist purge. It hard-deletes rows
-soft-deleted more than 30 days ago in every synced table but `profiles`,
+`purge-deleted`), after the 02:30 waitlist purge. It hard-deletes soft-deleted
+rows 30 days after the server received the deletion (`server_updated_at`)
+in every synced table but `profiles`,
 reminders whose `send_at` is more than 12 months past, and Supabase Auth's
 audit entries older than 30 days, and leaves a tombstone for every synced row
 it removes, cascaded children included. Account deletion leaves none. Details
@@ -597,7 +598,7 @@ already carries the timestamps that would need.
 **Schedule.** `pg_cron` runs in GMT and calls `call_reminder_job()`, which queues
 a `POST` with `Authorization: Bearer <REMINDER_JOBS_SECRET>` through `pg_net`.
 `send-due-reminders` runs at 01:10 and 04:10, after local midnight and before
-08:00 in Poland all year (time zones from UTC-1 to UTC+3);
+08:00 in Poland all year;
 `send-pending-sms` runs every 5 minutes. The address and the secret are the
 Vault entries `reminder_jobs_url` and `reminder_jobs_secret`; with neither the
 jobs stay idle (`supabase/README.md`, "Reminder jobs").
@@ -614,12 +615,13 @@ publishable key). Its run fails when the check failed, did not run or has not
 finished, or when the project does not answer, and GitHub mails whoever created
 the workflow, or last changed its cron line or switched it on again, if mail for
 failed runs is on in their notification settings. A reminder that expires because its account
-has no valid period, or has used up its month, leaves the check green on purpose.
+has no valid period, or has used up its day or its month, leaves the check green on purpose.
 
 1. **Materialise.** `send-due-reminders` may run at any time between local
    midnight and 08:00, because `send_at` holds the hour. For each
    account with reminders on and a business name and phone:
-   - Today is the run's time in `profiles.timezone`.
+   - Today, 08:00 and midnight are in `Europe/Warsaw` for every account;
+     `profiles.timezone` is not read.
    - A service is due when `equipment.next_due_at` minus one of
      `profiles.reminder_offsets_days` (default 30 and 7) is today. A missed day is
      not made up. Equipment without a `next_due_at` gets none; an archived service
@@ -638,6 +640,8 @@ has no valid period, or has used up its month, leaves the check green on purpose
      name once), then turned into plain letters (no Polish diacritics, typographic
      dashes or quotes), so it stays in the 160-character alphabet
      (`_shared/reminders/render_due_sms.ts`; the app's preview uses the same table).
+     Names go in with at most 200 characters each and the template with 1,000; the
+     stored text is cut at 4,000.
    - The server creates a row only on the day of sending, so the app works out
      the later days (the next 30) with the same rule, in
      `packages/rewizyta_models/lib/src/reminder/planned_reminder.dart`: a change
@@ -700,12 +704,14 @@ has no valid period, or has used up its month, leaves the check green on purpose
    date means no sending) and the account has fewer than 300 messages this
    calendar month in `Europe/Warsaw`: reminders of every kind with a `sent_at`,
    so a message the gateway refused does not count and an undelivered one does.
-   A message counts once whatever its length. `profiles.timezone` plays no part.
+   A message counts once whatever its length. The same count may not pass 50 in
+   one day in `Europe/Warsaw`.
    A reminder that may not go out stays `pending`, holds up no other account,
    goes out the same day if a new date arrives in time and otherwise expires as
    in step 2. Two reminders fail instead: `unsupported_number` (not `+48` and
-   nine digits) and `too_long` (more than three SMS: over 459 characters, or
-   over 201 with any character outside plain ASCII). Two overlapping runs may
+   nine digits) and `too_long` (more than three SMS: over 459 characters, where
+   `^ { } [ ] \ ~ |` count twice, or over 201 characters with any character
+   outside plain ASCII; `SmsLength` in the app counts the same way). Two overlapping runs may
    each take the last free message. A new account is paid for 30 days
    (`handle_new_user()`). With `p_billing` false none of this applies. Top-ups
    past the pool (`profiles.sms_balance`) are planned and not checked yet. See
@@ -797,8 +803,11 @@ authenticated domain `rewizyta.rsapps.org`; Auth → Email templates: the two
 subjects and bodies, and the "password changed" notification on, with its
 subject and body; Auth → Providers → Email: confirm e-mail on, secure password
 change on, OTP length 6, OTP expiry 3600 s; Auth → Policies: minimum password
-length 8, no extra character rules), because `config.toml` is not pushed to
-hosted projects.
+length 8, no extra character rules; Auth → Sign In / Providers: anonymous
+sign-ins off; Auth → Providers → Email: an address change confirmed on both
+addresses; Auth → Rate Limits: the limits on sign-ups and on mails sent;
+Data API: exposed schemas `public` and `graphql_public` only, at most 1,000 rows
+an answer), because `config.toml` is not pushed to hosted projects.
 
 **Changing the password in the app.** `AuthService.changePassword` checks the
 length of the new password, signs in with the current one (a wrong one is
@@ -1137,6 +1146,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      GoTrue adds later is caught too. An empty address matches nothing, so an
      account without one cannot take every `"user_phone": ""` with it.
    - The deleted entries take their `ip_address` with them.
+   - The user's rows in `auth.flow_state`, GoTrue's sign-in records, go at the
+     same point. They hold the user's id without a foreign key.
    - The purge runs after the `auth.users` delete. A login or refresh writes
      its entry in a transaction that touches the user's session rows. One
      that was already running therefore makes the delete wait, and has

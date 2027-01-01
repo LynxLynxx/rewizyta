@@ -59,8 +59,8 @@ final class SyncPurge(final AppDatabase _db, final SyncedTables _tables) {
     );
   });
 
-  /// The server's order in `purge_deleted()`: each table sees the cascades of
-  /// the ones before, so a service type whose last equipment goes with a
+  /// Each table sees the cascades of the ones before, as in the server's
+  /// `purge_deleted()`, so a service type whose last equipment goes with a
   /// client is free by the time its turn comes.
   static const _purgeOrder = [
     'clients',

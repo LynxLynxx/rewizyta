@@ -135,10 +135,10 @@ payload. Built in `supabase/schemas/synced/` (M5); `client_links`,
 | `phone` | `text` **enc** | Callback number in SMS, `{telefon}`. |
 | `sms_sender_name` | `text` | Registered alphanumeric sender, e.g. `KOMINIARZ`; null until approved. Only the server changes it (approval). |
 | `sms_template` | `text` not null | Default: `Dzień dobry {imie}, zbliża się termin: {usluga} – {termin}. Proszę o kontakt: {telefon}. {firma}` |
-| `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. |
+| `reminder_offsets_days` | `integer[]` not null | Default `{30, 7}`. Sorted descending. At most 5 values, each from 0 to 365, none null. |
 | `reminders_enabled` | `boolean` not null default true | Automatic reminders. When false, the daily job creates no due reminders for this account. |
 | `sms_balance` | `integer` not null default 0 | Top-up messages left, spent only after the month's fair-use pool (300 while a pass or the trial is active). Only the server changes it. |
-| `timezone` | `text` | Default `Europe/Warsaw`; used by the daily job. |
+| `timezone` | `text` | Default `Europe/Warsaw`. Stored, but the server does not read it: its jobs use `Europe/Warsaw` for every account. |
 | `home_lat`, `home_lng` | `double precision` **enc** | Where the day starts and ends; null = first stop. Usually the technician's home, so encrypted as text like `clients.lat/lng`. |
 | `work_start`, `work_end` | `time` | Default `08:00`–`16:00`. |
 | `slots_per_day` | `integer` | Default 8. How many visits the technician takes per day. |
@@ -267,7 +267,7 @@ Initial catalogue:
 | `count` | `integer` not null default 1, `> 0` | Number of identical items (three flues). |
 | `note` | `text` **enc** | |
 | `last_visit_at` | `date` | **Cache.** Latest `visits.done_at` among this equipment's `visit_items`. |
-| `next_due_at` | `date` | **Cache.** `last_visit_at + cycle_months`; null = never serviced, treated as due now. |
+| `next_due_at` | `date` | **Cache.** `last_visit_at + cycle_months`; null = never serviced, treated as due now. Finite dates only. |
 
 Indexes: `(user_id, next_due_at)` for the due list and the daily job, `(client_id)`.
 
@@ -400,7 +400,7 @@ error)`, all executable by `service_role` only (`TRD.md`, "SMS on the server").
 A claim sets `failed` with `error` `unreadable` and, when `p_billing` is true
 (or omitted), `unsupported_number` (not `+48` and nine digits) or `too_long`
 (more than three SMS). The index `reminders (user_id, sent_at) where sent_at is
-not null` serves its count of the month's messages.
+not null` serves its counts of the month's messages (300) and the day's (50).
 
 After a delivery report, `delivered` means the SMS reached the phone; it
 replaces every other status and clears `error`. `failed` means it did not, and
@@ -769,8 +769,13 @@ night.
 included. It is all or nothing, one statement per table so each sees the
 cascades of the ones before:
 
-1. `clients`, `equipment`, `appointments`, `visits`, `visit_items`, `devices`:
-   `deleted_at` more than 30 days ago (a client takes its children with it).
+1. `clients`, `visits`, `visit_items`, `equipment`, `appointments`, `devices`:
+   `deleted_at` set and `server_updated_at` more than 30 days ago (a client takes
+   its children with it). The 30 days run from the row's last
+   `server_updated_at`. Rows with an optional link (`visits`, `reminders`) go
+   before the rows they link to, because clearing a link stamps them again.
+   No nightly job writes to deleted rows over and over: `settle_due_sms()`
+   cancels or expires a pending reminder once, and a link is cleared once.
 2. `reminders`: the same, or `send_at` more than 12 months ago, whatever the
    status.
 3. `service_types`: the same, once no equipment, deleted or not, points at it.
@@ -826,7 +831,9 @@ time only one gets it.
    `actor_id` and `actor_username` on the user's own events, and
    `traits.user_id` and `traits.user_email` on the admin API's. It runs after
    step 3 so that a login or refresh running meanwhile has committed by then.
-5. It inserts the `account_deletions` row (`on conflict do nothing`).
+5. It deletes the user's rows in `auth.flow_state` (Supabase Auth's sign-in
+   records) that hold the id; no foreign key ties them to the user.
+6. It inserts the `account_deletions` row (`on conflict do nothing`).
 
 A second run finds nothing to delete and keeps the first record. A row that a
 second phone pushes meanwhile waits for the `auth.users` row lock and then
@@ -892,8 +899,8 @@ self-hoster who prefers E2EE can run the reminder job on the phone instead
 **Retention and purge.**
 
 - A `promo_redemptions` row stays as long as its account and goes with it.
-- Soft-deleted rows (`deleted_at` set) are kept for **30 days** so every device
-  learns about the deletion, then hard-deleted by the nightly `purge_deleted()`
+- Soft-deleted rows (`deleted_at` set) are kept for **30 days** after the server
+  received the deletion (`server_updated_at`) so every device learns about the deletion, then hard-deleted by the nightly `purge_deleted()`
   (job `purge-deleted`, 03:00 UTC); the id goes to `tombstones`. The phone
   deletes its copies when the sync's `purged` names them and runs no purge of
   its own (`TRD.md`, "Purge"). This and account deletion are the exceptions
@@ -947,6 +954,14 @@ export and deletion".
   server's one-microsecond bump. One limit: after that edit is pushed,
   the server's row and the phone's carry the same stamp, so the pull skips it
   until the next change (the app has `paid_until` from the function's answer).
+  The trigger also refuses a row over 20 kB (20,480 bytes, `pg_column_size` of
+  the whole row, personal data as ciphertext) that `authenticated` writes:
+  23514, `the row is larger than 20 kB`. Through `sync_push` it is one
+  `rejected` row and the others are stored. A deletion always goes through: when
+  an update over the limit sets `deleted_at`, only `deleted_at` and `updated_at`
+  are taken and the stored row keeps the rest. The server's own writes pass,
+  whatever the size; `create_due_reminders()` cuts a text at 4,000 characters, so
+  its rows fit too.
 - A row purged by the nightly `purge_deleted()` leaves its id in `tombstones`.
   `sync_push` refuses a tombstoned id and both RPCs return such ids under
   `purged`, so the phone deletes its copy (the wire contract below). Older
@@ -1027,7 +1042,7 @@ Response:
 - `changes` holds every row of the caller's with `server_updated_at > since`, soft-deleted rows
   included, personal data decrypted. A `profiles` row carries `user_id` and no `id`.
 - `purged` holds the id of every row of the caller's that the server has physically deleted
-  (`tombstones.purged_at > since`): soft-deleted more than 30 days ago, a reminder past its
+  (`tombstones.purged_at > since`): a deletion received more than 30 days ago, a reminder past its
   12-month retention, or a row that went with a purged parent (every cascaded child is listed by
   its own id). Only tables with ids appear; `{}` when none. With `since = null` it is always
   `{}`: a first pull assumes the phone holds no synced rows yet, so there is nothing to delete.
