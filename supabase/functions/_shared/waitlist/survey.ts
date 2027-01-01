@@ -29,6 +29,11 @@ export type Answers = Record<string, string | string[]>;
 
 export const maxOtherLength = 200;
 
+/** The survey's question of that name; undefined for any other name. */
+function questionOf(key: string): Question | undefined {
+  return Object.hasOwn(survey, key) ? (survey as Record<string, Question>)[key] : undefined;
+}
+
 /**
  * Checks what the page sent. Every question is optional; a single-choice
  * answer is one option key, a multiple-choice answer a non-empty list of
@@ -42,7 +47,7 @@ export function parseAnswers(value: unknown): Answers | null {
 
   for (const [key, answer] of Object.entries(input)) {
     if (key.endsWith('_other')) continue;
-    const question: Question | undefined = (survey as Record<string, Question>)[key];
+    const question = questionOf(key);
     if (question === undefined) return null;
 
     const chosen = question.multi ? answer : [answer];
@@ -54,11 +59,11 @@ export function parseAnswers(value: unknown): Answers | null {
   for (const [key, text] of Object.entries(input)) {
     if (!key.endsWith('_other')) continue;
     const questionKey = key.slice(0, -'_other'.length);
-    const question: Question | undefined = (survey as Record<string, Question>)[questionKey];
+    const question = questionOf(questionKey);
     const chosen = answers[questionKey];
     if (question?.other === undefined || typeof text !== 'string') return null;
     if (!(Array.isArray(chosen) ? chosen : [chosen]).includes(question.other)) return null;
-    const trimmed = text.trim().slice(0, maxOtherLength);
+    const trimmed = text.replaceAll('\0', '').trim().slice(0, maxOtherLength);
     if (trimmed !== '') answers[key] = trimmed;
   }
 

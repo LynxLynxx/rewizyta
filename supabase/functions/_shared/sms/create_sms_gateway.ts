@@ -1,3 +1,4 @@
+import { refuseConsoleOnHosted } from '../console_gateway.ts';
 import type { Env } from '../supabase_admin.ts';
 import { ConsoleSmsGateway } from './console_sms_gateway.ts';
 import type { SmsGateway } from './sms_gateway.ts';
@@ -12,6 +13,7 @@ export function createSmsGateway(env: Env): SmsGateway {
   const provider = env('SMS_PROVIDER');
   switch (provider) {
     case 'console':
+      refuseConsoleOnHosted(env, 'SMS_PROVIDER');
       return new ConsoleSmsGateway();
     case 'smsapi': {
       // Trimmed: a token set from a file keeps its newline, which fetch refuses in a header.

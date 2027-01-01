@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { type DueSmsData, plainSms, renderDueSms } from './render_due_sms.ts';
+import { type DueSmsData, maxSmsLength, plainSms, renderDueSms } from './render_due_sms.ts';
 
 /** The default `profiles.sms_template`. */
 const defaultTemplate =
@@ -70,4 +70,48 @@ Deno.test('S78: every row of the plain-letters table', () => {
   assertEquals(plainSms('a…'), 'a...');
   assertEquals(plainSms('a\u00a0b'), 'a b');
   assertEquals(plainSms('é ü 🔥\n'), 'é ü 🔥\n');
+});
+
+Deno.test('S423: a rendered SMS is at most 1,000 characters, whatever the template and the values', () => {
+  const huge = 'x'.repeat(100_000);
+  const many = (name: string) => `{${name}}`.repeat(100_000);
+  const cases: Partial<DueSmsData>[] = [
+    // Filled in full these would not fit in memory.
+    { template: many('imie'), client_name: huge },
+    { template: many('firma'), business_name: huge },
+    {
+      template: many('usluga'),
+      services: Array.from({ length: 100 }, (_, i) => ({ name: huge + i, template_key: null })),
+    },
+    { template: many('telefon'), business_phone: huge },
+    { template: many('termin'), due_on: huge },
+    { template: huge },
+    { template: '…'.repeat(100_000) },
+    { template: '{imie}', client_name: '…'.repeat(100_000) },
+    { template: `{${huge}}` },
+    { template: `${'{imie}'.repeat(100_000)}${huge}`, client_name: '' },
+  ];
+
+  assertEquals(maxSmsLength, 1000);
+  for (const changes of cases) {
+    const text = renderDueSms(data(changes));
+
+    assertEquals(text.length, 1000);
+  }
+});
+
+Deno.test('S423: the limit holds for the plain text, and the cut leaves no half of a pair', () => {
+  assertEquals(renderDueSms(data({ template: '…'.repeat(1000) })), '.'.repeat(1000));
+  assertEquals(renderDueSms(data({ template: `${'a'.repeat(999)}🔥` })), 'a'.repeat(999));
+  assertEquals(renderDueSms(data({ template: '{imie}', client_name: `${'a'.repeat(999)}🔥` })), 'a'.repeat(999));
+});
+
+Deno.test('S423: a usual reminder is whole', () => {
+  assertEquals(
+    renderDueSms(data({ services: [inspection, boiler] })),
+    plainSms(
+      'Dzień dobry Zofia Wójcik, zbliża się termin: Przegląd przewodów kominowych, Przegląd kotła – 05.01.2027. ' +
+        'Proszę o kontakt: 601 234 567. Usługi Żak',
+    ),
+  );
 });

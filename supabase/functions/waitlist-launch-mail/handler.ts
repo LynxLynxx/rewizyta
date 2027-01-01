@@ -37,8 +37,9 @@ const timeBudgetMs = 100_000;
 
 /**
  * `POST {limit?}` from the owner: claims one address, sends it the launch mail,
- * and repeats up to `limit` times. Logs hold row ids, counts and database
- * errors only, never anything from a recipient or the mail provider.
+ * and repeats up to `limit` times. Logs hold row ids, counts, database errors
+ * and the mail provider's status or error code, never anything from a
+ * recipient or the provider's text.
  */
 export function createLaunchMailHandler(deps: LaunchMailDeps): (request: Request) => Promise<Response> {
   const log = deps.log ?? console.log;
@@ -112,7 +113,8 @@ async function run(deps: LaunchMailDeps, limit: number, log: (message: string) =
         stopped = true;
         break;
       }
-      log(`waitlist-launch-mail: ${recipient.id} not sent (${error.retryable ? 'retryable' : 'permanent'})`);
+      const status = error.vendorStatus ? `: ${error.vendorStatus}` : '';
+      log(`waitlist-launch-mail: ${recipient.id} not sent (${error.retryable ? 'retryable' : 'permanent'})${status}`);
       if (error.retryable) {
         release.push(recipient.id);
         stopped = true;

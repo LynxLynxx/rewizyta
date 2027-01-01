@@ -199,3 +199,29 @@ Deno.test('SmsapiSmsGateway: a success without a readable id is a permanent fail
     assertEquals(error.retryable, false);
   }
 });
+
+Deno.test('S428: SmsapiSmsGateway does not follow a redirect, which is an ordinary gateway error', async () => {
+  let redirect: RequestRedirect | undefined;
+  // What fetch does with `redirect: 'error'` when the answer is a redirect.
+  const redirected: typeof fetch = (_input, init) => {
+    redirect = init?.redirect;
+    return Promise.reject(new TypeError('Fetch failed: Encountered redirect while redirect mode is set to error'));
+  };
+
+  const error = await assertRejects(
+    () => new SmsapiSmsGateway('t', redirected).send(message),
+    SmsGatewayError,
+    'request failed',
+  );
+
+  assertEquals(redirect, 'error');
+  assertEquals([error.retryable, error.alreadySent, error.aboutThisNumber], [true, false, false]);
+});
+
+Deno.test('S425: only code 52 is about one number', async () => {
+  for (const code of [52, 101, 103, 203, 999, 13]) {
+    const smsapi = fakeSmsapi(() => Response.json({ error: code, message: 'no' }));
+    const error = await assertRejects(() => new SmsapiSmsGateway('t', smsapi.fetchFn).send(message), SmsGatewayError);
+    assertEquals(error.aboutThisNumber, code === 52, `code ${code}`);
+  }
+});

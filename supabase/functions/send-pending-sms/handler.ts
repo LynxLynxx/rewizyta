@@ -19,14 +19,17 @@ export interface SendPendingSmsResponse {
   sent: number;
   failed: number;
   released: number;
-  /** Three retryable errors in a row, or the time, ended the run. */
+  /** Three retryable errors in a row that count (see `errorsToStop`), or the time, ended the run. */
   stopped: boolean;
 }
 
 /** Claims per run; the next run takes what is left. */
 const limit = 200;
 
-/** This many retryable errors in a row point at the gateway, not at the messages. */
+/**
+ * This many retryable errors in a row point at the gateway, not at the messages.
+ * One about a single number is not counted.
+ */
 const errorsToStop = 3;
 
 /** No claim after this long, so the run ends and releases before the platform cuts it off. */
@@ -107,7 +110,7 @@ async function run(deps: SendPendingSmsDeps, log: (message: string) => void): Pr
       } else if (error.retryable) {
         log(`send-pending-sms: ${sms.id} not sent (retryable)`);
         release.push(sms.id);
-        if (++retryableInARow === errorsToStop) {
+        if (!error.aboutThisNumber && ++retryableInARow === errorsToStop) {
           stopped = true;
           break;
         }

@@ -1,3 +1,4 @@
+import { refuseConsoleOnHosted } from '../console_gateway.ts';
 import { BrevoEmailGateway } from './brevo_email_gateway.ts';
 import { ConsoleEmailGateway } from './console_email_gateway.ts';
 import type { EmailGateway } from './email_gateway.ts';
@@ -13,6 +14,7 @@ export function createEmailGateway(env: Env): EmailGateway {
   const provider = env('EMAIL_PROVIDER');
   switch (provider) {
     case 'console':
+      refuseConsoleOnHosted(env, 'EMAIL_PROVIDER');
       return new ConsoleEmailGateway();
     case 'brevo':
       return new BrevoEmailGateway(required(env, 'BREVO_API_KEY'));

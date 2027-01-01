@@ -237,3 +237,107 @@ Deno.test('a closed list leaves the checks before the database as they were', as
   assertEquals(await limited.json(), { error: 'rate_limited' });
   assertEquals(store.signups.length, 0);
 });
+
+Deno.test('S424: everyone together gets 200 sign-ups in 24 hours, and over that nothing is stored or sent', async () => {
+  const { store, email, handler } = setUp();
+  const limits: [string, number, number][] = [];
+  let today = 199;
+  store.rateLimitHit = (key: string, max: number, windowSeconds: number) => {
+    limits.push([key, max, windowSeconds]);
+    return Promise.resolve(key !== 'waitlist-signup:day' || ++today <= max);
+  };
+
+  assertEquals((await handler(post(url, { email: 'jan@example.com' }))).status, 200);
+  const refused = await handler(post(url, { email: 'ola@example.com' }));
+
+  assertEquals(refused.status, 429);
+  assertEquals(await refused.json(), { error: 'rate_limited' });
+  assertEquals([store.signups.length, email.sent.length], [1, 1]);
+  assertEquals(limits.slice(0, 3), [
+    ['waitlist-signup:client', 5, 600],
+    ['waitlist-signup:*', 120, 3600],
+    ['waitlist-signup:day', 200, 86400],
+  ]);
+});
+
+Deno.test('S424: a request over the hourly limit does not count towards the day', async () => {
+  const { store, handler } = setUp();
+  store.limitedKeys = ['waitlist-signup:*'];
+
+  await handler(post(url, { email: 'jan@example.com' }));
+
+  assertEquals(store.hits, ['waitlist-signup:client', 'waitlist-signup:*']);
+});
+
+Deno.test('S427: an answers key outside the survey is refused, whatever its name', async () => {
+  const { store, email, handler } = setUp();
+
+  for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf', 'colour']) {
+    for (const name of [key, `${key}_other`]) {
+      for (const answer of ['"x"', '["x"]']) {
+        // Text, because an object literal with `__proto__` would not have that key.
+        const body = `{"email":"jan@example.com","answers":{"${name}":${answer}}}`;
+        const response = await handler(
+          new Request(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', origin: testConfig.siteUrl },
+            body,
+          }),
+        );
+
+        assertEquals(response.status, 400, body);
+        assertEquals(await response.json(), { error: 'invalid_answers' }, body);
+      }
+    }
+  }
+  assertEquals([store.hits.length, store.signups.length, email.sent.length], [0, 0, 0]);
+});
+
+Deno.test('S427: an address with a NUL is refused', async () => {
+  const { store, email, handler } = setUp();
+
+  for (const address of ['\0jan@example.com', 'ja\0n@example.com', 'jan@exa\0mple.com', 'jan@example.com\0']) {
+    const response = await handler(post(url, { email: address }));
+
+    assertEquals(response.status, 400);
+    assertEquals(await response.json(), { error: 'invalid_email' });
+  }
+  assertEquals([store.hits.length, store.signups.length, email.sent.length], [0, 0, 0]);
+});
+
+Deno.test('S427: a NUL in the source or in a free text is dropped', async () => {
+  const { store, handler } = setUp();
+
+  await handler(post(url, {
+    email: 'jan@example.com',
+    source: ' f\0b ',
+    answers: { trade: ['other'], trade_other: 'sza\0mba' },
+  }));
+  await handler(post(url, { email: 'ola@example.com', source: '\0 \0' }));
+
+  assertEquals(store.signups.map((signup) => signup.source), ['fb', null]);
+  assertEquals(store.signups[0].answers, { trade: ['other'], trade_other: 'szamba' });
+});
+
+Deno.test("S429: the log line of an unsent mail names the status, not the vendor's text", async () => {
+  const text = 'brevo: 400 jan@example.com is not valid';
+  for (
+    const [error, line] of [
+      [new EmailGatewayError(text, false, false, '400 invalid_parameter'), '(permanent): 400 invalid_parameter'],
+      [new EmailGatewayError(text, true), '(retryable): no status'],
+    ] as const
+  ) {
+    const { store, logs } = setUp();
+    const handler = createSignupHandler({
+      store,
+      email: { send: () => Promise.reject(error) },
+      config: testConfig,
+      clientKey: () => Promise.resolve('client'),
+      log: (message) => logs.push(message),
+    });
+
+    await handler(post(url, { email: 'jan@example.com' }));
+
+    assertEquals(logs, [`waitlist-signup: mail not sent ${line}`]);
+  }
+});
