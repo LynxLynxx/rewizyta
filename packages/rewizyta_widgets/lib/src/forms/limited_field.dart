@@ -7,7 +7,7 @@ import 'package:rewizyta_widgets/src/forms/labeled_field.dart';
 import 'package:rewizyta_widgets/src/theme/app_colors.dart';
 import 'package:rewizyta_widgets/src/theme/app_theme.dart';
 
-/// A text input of at most [limit] characters (code points, as the server
+/// A text input of at most [limit] characters (code points, as Postgres
 /// counts them), with a counter once fewer than a tenth is left. Every text
 /// field of the app is one: [builder] makes the input and must pass it both
 /// arguments.
