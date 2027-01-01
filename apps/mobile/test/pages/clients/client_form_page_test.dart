@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:rewizyta/app/app.dart';
 import 'package:rewizyta/pages/clients/client_form_page.dart';
+import 'package:rewizyta/pages/clients/widgets/client_form_fields.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_view_models/rewizyta_view_models.dart';
+import 'package:rewizyta_widgets/rewizyta_widgets.dart';
 
 import '../../helpers/emit_states.dart';
 import '../../helpers/expect_field_wiring.dart';
@@ -120,6 +122,25 @@ void main() {
     expect(await popped, isNull);
     expect(find.text(tester.element(find.text('under')).l10n.clientAdded), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S450: the note, the address and the name take their limits', (tester) async {
+    when(() => cubit.state).thenReturn(const ClientFormState());
+    await tester.pumpApp(subject());
+
+    for (final (field, limit) in [
+      (ClientFormNameField, TextLimits.name),
+      (ClientFormAddressField, TextLimits.address),
+      (ClientFormNoteField, TextLimits.note),
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byType(field),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final limited = find.descendant(of: find.byType(field), matching: find.byType(LimitedField));
+      expect(tester.widget<LimitedField>(limited).limit, limit);
+    }
   });
 
   testWidgets('S452: a longer stored note opens whole and loses only what is deleted', (

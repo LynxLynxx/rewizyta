@@ -132,7 +132,7 @@ void main() {
     expect(seen.last.lastId, greaterThan(seen[seen.length - 2].lastId!));
   });
 
-  group('a refused change', () {
+  group('S454: a refused change', () {
     const refusal = '23514: check violation';
 
     Future<bool> hasRefused() async => (await sync.watchOutbox().first).hasRefused;
