@@ -540,15 +540,13 @@ final class SyncServiceImpl(
     if (await _syncState.read(SyncStateKey.userId) != userId) throw const _SignedOut();
   }
 
-  /// One log line per skipped row (its table, id and the error's type, never
-  /// its values or the error's text) and one error per batch, so a release that
-  /// skips rows shows up. A profile's id is the account's, which no report may
-  /// hold, so its line names the table only.
+  /// One log line per skipped row (its table and the error's type, never its
+  /// id, its values or the error's text) and one error per batch, so a release
+  /// that skips rows shows up.
   void _report(List<SkippedRow> skipped) {
     if (skipped.isEmpty) return;
     for (final row in skipped) {
-      final id = row.table == 'profiles' ? '' : ' ${row.id}';
-      _reporting.log('sync skipped ${row.table}$id: ${row.error.runtimeType}');
+      _reporting.log('sync skipped ${row.table}: ${row.error.runtimeType}');
     }
     unawaited(
       _reporting.recordError(
