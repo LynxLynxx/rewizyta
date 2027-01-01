@@ -40,7 +40,7 @@ EXPORTED = {
     "receiver androidx.profileinstaller.ProfileInstallReceiver": "android.permission.DUMP",
 }
 
-# S431: what neither a cloud backup nor a transfer to another phone may take.
+# S431: what no cloud backup and no transfer to another phone, iPhone included, may take.
 BACKUP_DOMAINS = {
     prefix + domain
     for prefix in ("", "device_")
@@ -102,7 +102,7 @@ def main():
     if list(MOBILE.glob("android/app/src/**/data_extraction_rules.xml")) != [BACKUP_RULES]:
         problems.append(f"{BACKUP_RULES.name}: expected one copy, in src/main/res/xml")
     rules = ET.parse(BACKUP_RULES).getroot()
-    for section in ("cloud-backup", "device-transfer"):
+    for section in ("cloud-backup", "device-transfer", "cross-platform-transfer[@platform='ios']"):
         entries = rules.findall(f"{section}/*")
         excluded = {e.get("domain") for e in entries if e.tag == "exclude" and e.get("path") == "."}
         if excluded != BACKUP_DOMAINS or any(e.tag != "exclude" for e in entries):
