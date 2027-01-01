@@ -33,11 +33,11 @@ export type SignupResponse =
 /** Per caller: enough for a typo and a retry, too few to spray addresses. */
 export const perClientLimit = { max: 5, windowSeconds: 10 * 60 };
 
-/**
- * Everyone together. The caller key rests on a forgeable header, so this cap
- * is what keeps a flood from burning the mail vendor's free daily quota.
- */
+/** Everyone together, over an hour. */
 export const overallLimit = { max: 120, windowSeconds: 60 * 60 };
+
+/** Everyone together, over a day (the database's windows are fixed, so this is the UTC day). */
+export const dailyLimit = { max: 200, windowSeconds: 24 * 60 * 60 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -66,13 +66,16 @@ export function createSignupHandler(deps: SignupDeps): (request: Request) => Pro
     }
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-    if (email.length > 254 || !emailPattern.test(email)) return json({ error: 'invalid_email' }, 400, cors);
+    if (email.length > 254 || !emailPattern.test(email) || email.includes('\0')) {
+      return json({ error: 'invalid_email' }, 400, cors);
+    }
 
     const trade = body.trade ?? null;
     if (trade !== null && !trades.includes(trade as Trade)) return json({ error: 'invalid_trade' }, 400, cors);
 
-    const source = typeof body.source === 'string' && body.source.trim() !== ''
-      ? body.source.trim().slice(0, 200)
+    // The database takes no NUL in a text.
+    const source = typeof body.source === 'string'
+      ? body.source.replaceAll('\0', '').trim().slice(0, 200) || null
       : null;
 
     const hasAnswers = body.answers !== undefined && body.answers !== null;
@@ -95,7 +98,8 @@ export function createSignupHandler(deps: SignupDeps): (request: Request) => Pro
       const key = await deps.clientKey(request);
       const allowed =
         await store.rateLimitHit(`waitlist-signup:${key}`, perClientLimit.max, perClientLimit.windowSeconds) &&
-        await store.rateLimitHit('waitlist-signup:*', overallLimit.max, overallLimit.windowSeconds);
+        await store.rateLimitHit('waitlist-signup:*', overallLimit.max, overallLimit.windowSeconds) &&
+        await store.rateLimitHit('waitlist-signup:day', dailyLimit.max, dailyLimit.windowSeconds);
       if (!allowed) return json({ error: 'rate_limited' }, 429, { ...cors, 'retry-after': '600' });
 
       const result = await store.signup({ email, trade: trade as Trade | null, source, answers, phone, consent });
@@ -140,7 +144,8 @@ async function sendMail(
     return true;
   } catch (error) {
     if (!(error instanceof EmailGatewayError)) throw error;
-    log(`waitlist-signup: mail not sent (${error.retryable ? 'retryable' : 'permanent'}): ${error.message}`);
+    const kind = error.retryable ? 'retryable' : 'permanent';
+    log(`waitlist-signup: mail not sent (${kind}): ${error.vendorStatus ?? 'no status'}`);
     return false;
   }
 }

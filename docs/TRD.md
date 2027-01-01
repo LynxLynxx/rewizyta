@@ -673,7 +673,10 @@ has no valid period, or has used up its day or its month, leaves the check green
      the gateway's text; a retryable error puts it back to `pending` after the
      loop; any other error leaves it `sent` and ends the run with a 500.
    - A run sends up to 200 messages, claims nothing after 100 seconds and stops
-     after three retryable errors in a row.
+     after three retryable errors in a row. A retryable refusal about one number
+     only (SMSAPI code 52, too many attempts to it) releases that reminder and
+     does not count towards the three.
+   - A rendered SMS is at most 1,000 characters (`renderDueSms`).
    - Every status change by the server gives a later `updated_at`, so the phone
      pulls it.
 3. **Delivery.** With `smsapi`, every send carries `notify_url`
@@ -719,7 +722,8 @@ has no valid period, or has used up its day or its month, leaves the check green
 
 The gateway adapter is a TypeScript interface (`send({to, body, from?,
 reference?}) → providerMessageId`, `functions/_shared/sms/`) with an SMSAPI
-implementation and a `console` stub used locally and in tests. `reference` is the
+implementation and a `console` stub used locally and in tests (it does not start
+on a hosted project, and neither does the mail one). `reference` is the
 reminder's id: the vendor refuses a second message with it (`alreadySent`; SMSAPI
 `idx` + `check_idx`, for 24 hours) and returns it in its delivery report. A failure
 says whether a retry may
@@ -832,7 +836,7 @@ We keep the mailing list ourselves so no vendor owns it:
    `_shared/waitlist/survey.ts`; the phone number is optional, normalised to
    E.164 and taken only with the consent tick; the older `{email, trade,
    source}` shape still works). The function checks the origin, the
-   input and two rate limits, then calls `waitlist_signup()` in SQL, which
+   input and three rate limits, then calls `waitlist_signup()` in SQL, which
    inserts the row with a `confirm_token`, an `unsubscribe_token` and a
    `promo_code`, and sends the double-opt-in mail. The page shows the promo
    code right away so the visitor has a reason to keep it. An address that is
@@ -841,7 +845,7 @@ We keep the mailing list ourselves so no vendor owns it:
    known. From the launch day on (the date in `waitlist_launch`, in
    Europe/Warsaw) `waitlist_signup()` returns `closed` for every address and
    writes nothing, and the function answers 410 `{"error": "signup_closed"}`
-   with no mail; the decoy field, the input checks and both rate limits still
+   with no mail; the decoy field, the input checks and the rate limits still
    answer as before. Links already sent keep working.
 2. **Confirm.** The mail links to the site's `/potwierdz/#t=…` page, which has
    a "confirm" button that posts the token to `waitlist-confirm`; that sets
@@ -886,8 +890,8 @@ We keep the mailing list ourselves so no vendor owns it:
    address would be claimed again at once. A database error answers 500, and so
    does an error that is not the provider's; that address stays marked, since
    its mail may have gone out. `done` means no address was left and none was
-   released. Logs hold row ids, counts and database errors. Later sends need
-   their own mark.
+   released. Logs hold row ids, counts, database errors and the provider's HTTP
+   status or error code. Later sends need their own mark.
 5. **Promo code.** After launch the technician enters the code in the app's
    onboarding (the step after the trades, shown only with a profile on the phone).
    The app calls it through
@@ -921,10 +925,11 @@ We keep the mailing list ourselves so no vendor owns it:
 
 Abuse controls on the public functions, all without a CAPTCHA or a third-party
 script: the decoy field (a filled one gets a fake success and nothing is
-stored), an origin check, 5 sign-ups per caller per 10 minutes and 120 for
-everyone per hour (`rate_limits`, keyed by an HMAC of the IP), and at most one
-mail per address per 15 minutes. The overall cap is what keeps a flood with
-forged `x-forwarded-for` headers from burning Brevo's 300 mails a day.
+stored), an origin check, 5 sign-ups per caller per 10 minutes, 120 for
+everyone per hour and 200 for everyone per 24 hours (`rate_limits`; the
+per-caller key is an HMAC of the IP), and at most one mail per address per 15
+minutes. The windows are fixed, so the daily one is the UTC day. The overall
+caps keep the sign-up mails within the mail provider's daily quota.
 
 The website and the waitlist page still ship no scripts other than the form,
 and set no cookies.
@@ -1130,8 +1135,8 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
      `ACCOUNT_REPLY_TO` when set. Without a sender or a working
      `EMAIL_PROVIDER` no mail goes out, one log line says which setting, and
      the deletion works as before.
-   - One try, no queue. A failure is logged without the address or the
-     provider's text.
+   - One try, no queue. A failure is logged with the provider's status when
+     there is one, without the address or the provider's text.
    - A deletion the operator runs by hand sends none; the runbook ends with a
      written reply.
 7. **The auth audit log** (`auth.audit_log_entries`, GoTrue's table) names a

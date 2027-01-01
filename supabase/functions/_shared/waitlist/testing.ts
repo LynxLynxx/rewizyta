@@ -53,7 +53,7 @@ export class FakeWaitlistStore implements WaitlistStore {
     return this.answer(this.knownTokens.includes(token));
   }
 
-  rateLimitHit(key: string): Promise<boolean> {
+  rateLimitHit(key: string, _max?: number, _windowSeconds?: number): Promise<boolean> {
     this.hits.push(key);
     return this.answer(!this.limitedKeys.some((limited) => key.startsWith(limited)));
   }

@@ -12,21 +12,53 @@ export interface DueSmsData {
   business_phone: string;
 }
 
+/** A rendered SMS is at most this many characters. */
+export const maxSmsLength = 1000;
+
+const head = (text: string) => text.slice(0, maxSmsLength);
+
 /**
  * The SMS of a due reminder: the account's template with the placeholders of
  * the app's `smsPlaceholders` filled as on the phone, then in plain letters.
- * An unknown placeholder stays as typed.
+ * An unknown placeholder stays as typed. Every part is cut to [maxSmsLength]
+ * before it is added, and adding ends once the text is full.
  */
 export function renderDueSms(data: DueSmsData): string {
   const [year, month, day] = data.due_on.split('-');
   const values = new Map([
     ['imie', data.client_name],
-    ['usluga', [...new Set(data.services.map(serviceTypeName))].join(', ')],
+    ['usluga', joinServices(new Set(data.services.map(serviceTypeName)))],
     ['termin', `${day}.${month}.${year}`],
     ['firma', data.business_name],
-    ['telefon', formatPhone(data.business_phone)],
+    ['telefon', formatPhone(head(data.business_phone))],
   ]);
-  return plainSms(data.template.replace(/\{(\w+)\}/g, (match, name) => values.get(name) ?? match));
+
+  let text = '';
+  const add = (part: string) => {
+    if (text.length < maxSmsLength) text += plainSms(head(part));
+  };
+  let end = 0;
+  for (const match of data.template.matchAll(/\{(\w+)\}/g)) {
+    add(data.template.slice(end, match.index));
+    add(values.get(match[1]) ?? match[0]);
+    end = match.index + match[0].length;
+    if (text.length >= maxSmsLength) break;
+  }
+  add(data.template.slice(end));
+  // The cut must not leave half of a surrogate pair.
+  return head(text).replace(/[\uD800-\uDBFF]$/, '');
+}
+
+/** The names joined with commas; none is added to a list that is already full. */
+function joinServices(names: Set<string>): string {
+  let list = '';
+  let separator = '';
+  for (const name of names) {
+    list += separator + head(name);
+    separator = ', ';
+    if (list.length >= maxSmsLength) break;
+  }
+  return list;
 }
 
 /** The app's `formatPhone`: `+48601234567` gives `601 234 567`, a foreign number keeps its prefix. */

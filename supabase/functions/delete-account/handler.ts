@@ -1,4 +1,5 @@
 import { type Answer, type GetClaims, signedInUser } from '../_shared/auth.ts';
+import { EmailGatewayError } from '../_shared/email/email_gateway.ts';
 import { json, readOptionalJsonObject } from '../_shared/http.ts';
 
 export interface DeleteDeps {
@@ -47,15 +48,19 @@ export function createDeleteHandler(deps: DeleteDeps): (request: Request) => Pro
   const now = deps.now ?? (() => new Date());
 
   // Nothing here may fail or delay the answer: the deletion has committed. The
-  // log line is fixed, because the provider's text may quote the address.
+  // log line names the vendor's status, never the error's text, which may quote
+  // the address.
   const confirm = (email: string) => {
     const send = deps.sendConfirmation;
     if (send === null) return;
-    const failed = () => log('delete-account: confirmation mail not sent');
+    const failed = (error: unknown) => {
+      const status = error instanceof EmailGatewayError && error.vendorStatus ? `: ${error.vendorStatus}` : '';
+      log(`delete-account: confirmation mail not sent${status}`);
+    };
     try {
       deps.background((async () => await send(email))().catch(failed));
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   };
 

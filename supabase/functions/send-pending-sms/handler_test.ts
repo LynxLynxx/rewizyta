@@ -258,3 +258,20 @@ Deno.test('S91: no log line holds a number, a text or what the gateway said', as
   assert(logs.length >= errors.length);
   assertNoPersonalData();
 });
+
+const oneNumber = () => new SmsGatewayError(`too many to ${phone}`, true, false, true);
+
+Deno.test('S425: a refusal about one number releases the reminder and does not end the run', async () => {
+  const queue = new FakeQueue(5);
+  const { run } = setUp({ queue, fail: (n) => (n <= 4 ? oneNumber() : undefined) });
+
+  assertEquals(await run(), result(1, 0, 4));
+  assertEquals(queue.released, ['id-1', 'id-2', 'id-3', 'id-4']);
+});
+
+Deno.test('S425: three other retryable errors still end the run, with one about a number between them', async () => {
+  const queue = new FakeQueue(6);
+  const { run } = setUp({ queue, fail: (n) => (n === 2 ? oneNumber() : retryable()) });
+
+  assertEquals(await run(), result(0, 0, 4, true));
+});

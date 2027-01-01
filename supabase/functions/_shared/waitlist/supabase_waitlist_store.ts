@@ -1,4 +1,4 @@
-import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.117.2';
 import type { LaunchRecipient, SignupInput, SignupResult, WaitlistStore } from './waitlist_store.ts';
 
 /** [WaitlistStore] over the service-role-only SQL functions, through PostgREST RPC. */
