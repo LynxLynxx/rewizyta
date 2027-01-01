@@ -1,12 +1,26 @@
 -- Stamps the server's clock on every write, whatever the payload says, so
 -- sync_pull can hand out the rows changed since a client's last pull.
 -- now() is the transaction's start time.
+--
+-- Also the limit on a stored row: the phone writes at most 20 kB (20,480 bytes,
+-- personal data as ciphertext). Checked in the trigger, so it holds for every
+-- write by `authenticated`; the server's own writes pass, whatever the size. A
+-- deletion always goes through: over the limit, only deleted_at and updated_at
+-- are taken and the stored row keeps the rest. The message holds nothing of the
+-- row, because sync_push hands it back.
 create function public.set_server_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  if current_user = 'authenticated' and pg_catalog.pg_column_size(new) > 20480 then
+    if tg_op = 'INSERT' or new.deleted_at is null then
+      raise exception 'the row is larger than 20 kB' using errcode = '23514';
+    end if;
+    new := jsonb_populate_record(old,
+      jsonb_build_object('deleted_at', new.deleted_at, 'updated_at', new.updated_at));
+  end if;
   new.server_updated_at := now();
   return new;
 end;
@@ -360,13 +374,16 @@ end;
 $$;
 
 -- Hard-deletes, with a tombstone each (while rewizyta.purging is on):
---   * rows soft-deleted more than 30 days ago in every synced table but
---     profiles, and every row their foreign keys cascade to;
+--   * soft-deleted rows in every synced table but profiles, 30 days after the
+--     server received the deletion, and every row their foreign keys cascade to.
+--     The 30 days run from the row's last server_updated_at;
 --   * reminders whose send time is more than 12 months past;
 -- and deletes Supabase Auth's audit entries older than 30 days.
 -- One statement per table: each sees the cascades of the ones before, so a
 -- service type is purged only once no equipment, purged or not, points at it
--- (that key has no action and would fail the whole run at commit). The audit
+-- (that key has no action and would fail the whole run at commit). Rows with an
+-- optional link go before the rows they link to, because clearing the link
+-- would stamp them again. The audit
 -- delete is last; the job is all or nothing, and a failed night is retried by
 -- the next. The flag is switched off again at the end, so a delete later in
 -- the same transaction (delete_account) leaves no tombstone. Run nightly by
@@ -379,20 +396,21 @@ security invoker
 set search_path = ''
 as $$
   select pg_catalog.set_config('rewizyta.purging', 'on', true);
-  delete from public.clients where deleted_at < now() - interval '30 days';
-  delete from public.equipment where deleted_at < now() - interval '30 days';
-  delete from public.appointments where deleted_at < now() - interval '30 days';
-  delete from public.visits where deleted_at < now() - interval '30 days';
-  delete from public.visit_items where deleted_at < now() - interval '30 days';
+  delete from public.clients where deleted_at is not null and server_updated_at < now() - interval '30 days';
+  delete from public.visits where deleted_at is not null and server_updated_at < now() - interval '30 days';
+  delete from public.visit_items where deleted_at is not null and server_updated_at < now() - interval '30 days';
   delete from public.reminders
-  where deleted_at < now() - interval '30 days' or send_at < now() - interval '12 months';
-  delete from public.devices where deleted_at < now() - interval '30 days';
+  where (deleted_at is not null and server_updated_at < now() - interval '30 days')
+    or send_at < now() - interval '12 months';
+  delete from public.equipment where deleted_at is not null and server_updated_at < now() - interval '30 days';
+  delete from public.appointments where deleted_at is not null and server_updated_at < now() - interval '30 days';
+  delete from public.devices where deleted_at is not null and server_updated_at < now() - interval '30 days';
   delete from public.service_types s
-  where s.deleted_at < now() - interval '30 days'
+  where s.deleted_at is not null and s.server_updated_at < now() - interval '30 days'
     and not exists (
       select 1 from public.equipment e where e.user_id = s.user_id and e.service_type_id = s.id
     );
-  delete from public.trades where deleted_at < now() - interval '30 days';
+  delete from public.trades where deleted_at is not null and server_updated_at < now() - interval '30 days';
   delete from auth.audit_log_entries where created_at < now() - interval '30 days';
   select pg_catalog.set_config('rewizyta.purging', 'off', true);
 $$;
@@ -556,7 +574,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- Accounts the daily job visits: reminders on, business name and phone present.
--- Reads no timezone, offsets or key, so one broken profile cannot fail the
+-- Reads no offsets or key, so one broken profile cannot fail the
 -- list. A phone that decrypts to blank is left to due_reminders_to_create.
 create function public.due_reminder_accounts()
 returns uuid[]
@@ -570,8 +588,10 @@ as $$
   where p.reminders_enabled and p.business_name ~ '\S' and p.phone is not null;
 $$;
 
--- What is still to create for one account on its local day of p_now, decrypted:
--- one object per client, due date and offset.
+-- What is still to create for one account on the Warsaw day of p_now, decrypted:
+-- one object per client, due date and offset. Every account works in Polish
+-- time; profiles.timezone is not read. Names are cut to 200 characters and the
+-- template to 1,000 (the app's Profile.maxTemplateLength).
 create function public.due_reminders_to_create(p_user_id uuid, p_now timestamptz)
 returns jsonb
 language sql
@@ -580,24 +600,26 @@ security invoker
 set search_path = ''
 as $$
   with account as (
-    select p.user_id, p.business_name, public.pii_decrypt_for(p.user_id, p.phone) as business_phone,
-      p.sms_template, p.reminder_offsets_days, p.timezone, (p_now at time zone p.timezone)::date as today
+    select p.user_id, left(p.business_name, 200) as business_name,
+      public.pii_decrypt_for(p.user_id, p.phone) as business_phone,
+      left(p.sms_template, 1000) as sms_template, p.reminder_offsets_days,
+      (p_now at time zone 'Europe/Warsaw')::date as today
     from public.profiles p
     where p.user_id = p_user_id and p.reminders_enabled and p.business_name ~ '\S'
   ),
   due as (
     select e.client_id, e.next_due_at as due_on, e.next_due_at - a.today as offset_days,
-      -- 08:00 of the local day; the booking cut-off is its local midnight.
-      (a.today + time '08:00') at time zone a.timezone as send_at,
-      a.today::timestamp at time zone a.timezone as day_start,
+      -- 08:00 of the day; the booking cut-off is its midnight.
+      (a.today + time '08:00') at time zone 'Europe/Warsaw' as send_at,
+      a.today::timestamp at time zone 'Europe/Warsaw' as day_start,
       case when count(*) = 1 then (array_agg(e.id))[1] end as equipment_id,
-      jsonb_agg(jsonb_build_object('name', s.name, 'template_key', s.template_key)
+      jsonb_agg(jsonb_build_object('name', left(s.name, 200), 'template_key', s.template_key)
         order by s.sort_order, s.id) as services
     from account a
     join public.equipment e on e.user_id = a.user_id and e.deleted_at is null
       and e.next_due_at - a.today = any (a.reminder_offsets_days)
     join public.service_types s on s.user_id = e.user_id and s.id = e.service_type_id
-    group by e.client_id, e.next_due_at, a.today, a.timezone
+    group by e.client_id, e.next_due_at, a.today
   )
   select coalesce(jsonb_agg(jsonb_build_object(
       'client_id', d.client_id,
@@ -606,7 +628,7 @@ as $$
       'send_at', d.send_at,
       'equipment_id', d.equipment_id,
       'template', a.sms_template,
-      'client_name', public.pii_decrypt_for(p_user_id, c.name),
+      'client_name', left(public.pii_decrypt_for(p_user_id, c.name), 200),
       'client_phone', public.pii_decrypt_for(p_user_id, c.phone),
       'business_name', a.business_name,
       'business_phone', a.business_phone,
@@ -632,8 +654,10 @@ as $$
 $$;
 
 -- Encrypts and inserts; a reminder that exists is skipped (reminders_due_idx),
--- and so is one whose client or equipment is not p_user_id's. Returns how many
--- were inserted.
+-- and so is one whose client or equipment is not p_user_id's. The number is cut
+-- to 50 characters and the text to 4,000, both past what can be sent, so the row
+-- stays under the 20 kB the phone may write and the phone can still cancel it.
+-- Returns how many were inserted.
 create function public.create_due_reminders(p_user_id uuid, p_reminders jsonb)
 returns integer
 language sql
@@ -645,7 +669,8 @@ as $$
     insert into public.reminders (id, user_id, client_id, kind, equipment_id, due_on, offset_days,
       send_at, phone, body, status)
     select gen_random_uuid(), p_user_id, n.client_id, 'due', n.equipment_id, n.due_on, n.offset_days,
-      n.send_at, public.pii_encrypt_for(p_user_id, n.phone), public.pii_encrypt_for(p_user_id, n.body),
+      n.send_at, public.pii_encrypt_for(p_user_id, left(n.phone, 50)),
+      public.pii_encrypt_for(p_user_id, left(n.body, 4000)),
       'pending'
     from jsonb_to_recordset(p_reminders) as n(client_id uuid, due_on date, offset_days integer,
       send_at timestamptz, equipment_id uuid, phone text, body text)
@@ -693,10 +718,8 @@ as $$
         select 1 from public.profiles p where p.user_id = r.user_id and not p.reminders_enabled
       )
       -- An open booking, as due_reminders_to_create counts one. send_at is
-      -- 08:00 local, so 8 hours earlier is local midnight of the reminder's day
-      -- (an hour off on the two DST days). Not `at time zone`: a bad
-      -- profiles.timezone, which the phone writes, raises and would stop the
-      -- whole queue.
+      -- 08:00 in Warsaw, so 8 hours earlier is midnight of the reminder's day (an
+      -- hour off on the two days the clocks change).
       or exists (
         select 1 from public.appointments b
         where b.user_id = r.user_id and b.client_id = r.client_id and b.status = 'planned'
@@ -722,9 +745,9 @@ $$;
 -- argument limited, and so does a null. With billing, a reminder is taken only
 -- when paid_until is not before its own day (due_on - offset_days) and the
 -- account has sent fewer than 300 messages, of any kind and length, in this
--- month. One that is not taken stays pending, for a new date or for
--- settle_due_sms to expire. The count takes no lock, so two overlapping runs
--- may each take the last free message.
+-- month and fewer than 50 today. One that is not taken stays pending, for a new
+-- date or for settle_due_sms to expire. The counts take no lock, so two
+-- overlapping runs may each take the last free message.
 create function public.claim_due_sms(p_billing boolean default true)
 returns table (id uuid, user_id uuid, phone text, body text, sender text)
 language plpgsql
@@ -750,8 +773,8 @@ begin
     where r.kind = 'due' and r.status = 'pending' and r.deleted_at is null
       and r.send_at <= now() and r.send_at > now() - interval '12 hours'
       and c.deleted_at is null and p.reminders_enabled
-      -- A null paid_until fails the comparison. The month is Warsaw's for
-      -- every account: profiles.timezone is the phone's to write.
+      -- A null paid_until fails the comparison. The month and the day are
+      -- Warsaw's for every account.
       and (not v_billing or (
         p.paid_until >= r.due_on - r.offset_days
         and (
@@ -759,6 +782,11 @@ begin
           where s.user_id = r.user_id
             and s.sent_at >= date_trunc('month', now(), 'Europe/Warsaw')
         ) < 300
+        and (
+          select count(*) from public.reminders s
+          where s.user_id = r.user_id
+            and s.sent_at >= date_trunc('day', now(), 'Europe/Warsaw')
+        ) < 50
       ))
     order by r.updated_at, r.id
     limit 1
@@ -781,17 +809,18 @@ begin
         v_error := 'unreadable';
     end;
 
-    -- Polish numbers only, and at most three SMS: 459 characters of plain
-    -- ASCII, or 201 once one character is outside it (more bytes than
-    -- characters), as the app counts them (sms_length.dart). Characters that
-    -- take two places in an SMS count once here, so a text full of them can go
-    -- out as more than three.
+    -- Polish numbers only, and at most three SMS: 459 places of plain ASCII,
+    -- where ^ { } [ ] \ ~ | take two each, or 201 characters once one is outside
+    -- it (more bytes than characters), as the app counts them (sms_length.dart).
     if v_error is null and v_billing then
       if v_phone !~ '^\+48[0-9]{9}$' then
         v_error := 'unsupported_number';
       -- In parentheses: PL/pgSQL ends a condition at the first bare `then`.
-      elsif char_length(v_body)
-        > (case when octet_length(v_body) > char_length(v_body) then 201 else 459 end) then
+      elsif (case when octet_length(v_body) > char_length(v_body)
+          then char_length(v_body) > 201
+          -- Everything twice, less the characters that take one place.
+          else 2 * char_length(v_body) - char_length(translate(v_body, '^{}[]\~|', '')) > 459
+        end) then
         v_error := 'too_long';
       end if;
     end if;

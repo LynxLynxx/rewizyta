@@ -7,8 +7,7 @@ select cron.schedule('purge-deleted', '0 3 * * *', 'select public.purge_deleted(
 -- send-due-reminders runs at 01:10 and 04:10: both are after local midnight and
 -- before 08:00 in Poland, in winter and in summer. send_at holds the exact
 -- hour, so the schedule never changes with the clocks. The second run picks up
--- the accounts a cut-off first run missed, and creates no duplicates. These
--- hours fit time zones from UTC-1 to UTC+3 only.
+-- the accounts a cut-off first run missed, and creates no duplicates.
 select cron.schedule('send-due-reminders', '10 1,4 * * *', $$select public.call_reminder_job('send-due-reminders')$$);
 select cron.schedule('send-pending-sms', '*/5 * * * *', $$select public.call_reminder_job('send-pending-sms')$$);
 -- At 08:30 there is still time to run a failed job by hand.

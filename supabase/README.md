@@ -70,7 +70,7 @@ hosted or self-hosted database with
 pull fails (42501) rather than risk skipping rows.
 
 `purge_deleted()` runs every night at 03:00 UTC (`pg_cron` job `purge-deleted`,
-as `postgres`). It deletes rows soft-deleted more than 30 days ago, reminders
+as `postgres`). It deletes soft-deleted rows 30 days after the server received the deletion, reminders
 past 12 months and auth audit entries past 30 days, all in one transaction, so
 one missing privilege fails the whole night. It runs as `postgres` against
 tables with RLS forced, so `postgres` must bypass RLS, or it deletes nothing.
@@ -191,8 +191,8 @@ only, not the app's project key) and `POSTHOG_PROJECT_ID` are both set. Both are
 optional: without them nothing is sent to PostHog.
 
 `BILLING_ENABLED` is `true` or `false`, and `send-pending-sms` does not start
-without it. With `true` it sends only within an account's paid period and 300
-messages a month.
+without it. With `true` it sends only within an account's paid period, 300
+messages a month and 50 a day.
 
 `<secret>` is a long random string (`openssl rand -base64 32`). Keep it: a set
 secret cannot be read back, and you send it with every launch-mail batch.
@@ -458,15 +458,16 @@ select extname, extnamespace::regnamespace from pg_extension
 
 select rolbypassrls                                                          as bypass_rls,
        has_table_privilege('postgres', 'auth.audit_log_entries', 'delete')   as audit,
+       has_table_privilege('postgres', 'auth.flow_state', 'delete')          as flow,
        has_table_privilege('postgres', 'auth.users', 'delete')               as users,
        has_table_privilege('postgres', 'vault.secrets', 'delete')            as vault,
        pg_has_role('postgres', 'pg_read_all_stats', 'usage')                 as stats
-  from pg_roles where rolname = 'postgres';                                  -- all five true
+  from pg_roles where rolname = 'postgres';                                  -- all six true
 ```
 
 `bypass_rls` and `audit` decide whether the nightly purge works (without them it
-fails or deletes nothing), `stats` whether `sync_pull` works, and `users`, `vault`
-and `audit` whether account deletion does. A `false` is for the superuser
+fails or deletes nothing), `stats` whether `sync_pull` works, and `users`, `vault`,
+`flow` and `audit` whether account deletion does. A `false` is for the superuser
 `supabase_admin` to fix. We have not tried those grants on this image, so say what
 you had to do.
 
@@ -631,13 +632,14 @@ We promise it within a month, and the data is gone from backups within 30 days
    hash and the dates.
 
 Before the first deletion on a project, by e-mail or from the app, check that
-`postgres` may delete from Vault, `auth.users` and `auth.audit_log_entries`.
-All three hold on the local stack. This should return `true`:
+`postgres` may delete from Vault, `auth.users`, `auth.audit_log_entries` and
+`auth.flow_state`. All four hold on the local stack. This should return `true`:
 
 ```bash
 supabase db query --linked --project-ref <ref> \
   "select has_table_privilege('vault.secrets', 'delete') and has_table_privilege('auth.users', 'delete')
-     and has_table_privilege('auth.audit_log_entries', 'delete')"
+     and has_table_privilege('auth.audit_log_entries', 'delete')
+     and has_table_privilege('auth.flow_state', 'delete')"
 ```
 
 ## Rules

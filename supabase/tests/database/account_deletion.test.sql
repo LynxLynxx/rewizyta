@@ -10,7 +10,7 @@
 -- out by `completed_at >= now()`, now() being this transaction's start.
 begin;
 
-select plan(44);
+select plan(45);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'),
@@ -122,6 +122,12 @@ select gen_random_uuid(), p::json, now(), '' from unnest(array[
   '{"action":"login","actor_id":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa-x","actor_username":"service_role","log_type":"account"}',
   '{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"note":"x-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}}'
 ]) p;
+
+-- Supabase Auth's sign-in records: two of A's, one that links to A, one of B's.
+insert into auth.flow_state (id, user_id, linking_target_id, provider_type, authentication_method)
+select gen_random_uuid(), u::uuid, l::uuid, 'email', 'recovery'
+from (values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null), ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', null),
+  (null, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'), ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', null)) f(u, l);
 
 -- Audit entries naming the user, by a plain text search of the payload for the
 -- quoted id or address in any case: independent of the function's own match.
@@ -269,6 +275,13 @@ select is(
 select is(
   pg_temp.audit_naming('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'a@example.com'), 0,
   'no audit entry names A''s id or address, in any case or key'
+);
+select results_eq(
+  $$select user_id::text from auth.flow_state
+    where coalesce(user_id, linking_target_id)
+      in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')$$,
+  $$values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')$$,
+  'S420: no sign-in record holds A''s id, B''s stays'
 );
 -- F has an empty address; deleting it must not take every entry holding "".
 set local role service_role;
