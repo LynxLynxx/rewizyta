@@ -19,6 +19,11 @@ def required_env(name)
   value
 end
 
+# For the server addresses of a release. Names the variable, never its value.
+def require_https(name, value)
+  UI.user_error!("#{name} must start with https://") unless value.start_with?("https://")
+end
+
 # java.util.Properties reads a backslash as an escape and skips leading blanks.
 def property(name, value)
   UI.user_error!("#{name} must not contain a line break") if value.match?(/[\r\n]/)
@@ -73,6 +78,12 @@ platform :android do
     key_password = required_env("ANDROID_KEY_PASSWORD")
     defines = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "POSTHOG_API_KEY"].map do |name|
       "--dart-define=#{name}=#{required_env(name)}"
+    end
+    require_https("SUPABASE_URL", ENV["SUPABASE_URL"])
+    # Optional: not set, the app's default is built in.
+    if (posthog_host = ENV["POSTHOG_HOST"])
+      require_https("POSTHOG_HOST", posthog_host)
+      defines << "--dart-define=POSTHOG_HOST=#{posthog_host}"
     end
     # flutter and the Gradle daemon must not inherit the secrets.
     [
