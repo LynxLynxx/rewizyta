@@ -181,7 +181,11 @@ final class Dependencies._() extends DependencyProvider {
       dispose: (service) => service.dispose(),
     );
     registerLazySingleton<AuthService>(
-      () => AuthServiceImpl(get<AuthApi>(), get<UserSessionObserver>()),
+      () => AuthServiceImpl(
+        get<AuthApi>(),
+        get<UserSessionObserver>(),
+        clearExports: clearExports,
+      ),
       dispose: (service) => service.dispose(),
     );
     registerLazySingleton<DevicesService>(
