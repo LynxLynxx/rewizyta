@@ -50,6 +50,9 @@ void main() {
         'Raporty błędów aplikacji: nie są połączone z kontem i nie ma w nich danych klientów.',
         'Operator SMS, firma SMSAPI, przechowuje własne zapisy doręczeń przez czas, który określa jego umowa z nami.',
         'Jesteś tylko na liście oczekujących? To nie konto: wypisz się linkiem z dowolnego e-maila od nas.',
+        'Zapis, że konto usunięto: daty i skrót identyfikatora konta, z którego nie da się odczytać, kim jesteś. Przechowujemy go bezterminowo.',
+        'Zapis na listę oczekujących: to osobna lista. Wypiszesz się z niej linkiem z dowolnego e-maila od nas.',
+        'Supabase (serwer) i Brevo (e-maile) przechowują własne zapisy techniczne przez czas, który sami określają.',
       ]) {
         expect(find.text(line), findsOneComponent, reason: line);
       }

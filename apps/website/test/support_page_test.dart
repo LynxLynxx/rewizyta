@@ -52,7 +52,7 @@ void main() {
     'Gdzie wpisać kod z listy oczekujących?',
   ];
   const phonesAnswer =
-      'Na telefonach z Androidem. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
+      'Na telefonach z Androidem 7.0 lub nowszym. Karta klienta przy połączeniu działa od Androida 11. Wersję na iPhone’a planujemy później.';
   const exportAnswer =
       'Tak: Więcej → Konto → Eksportuj dane. Dostaniesz plik ZIP z danymi konta. Potrzebny jest internet.';
 

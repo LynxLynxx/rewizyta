@@ -125,8 +125,8 @@ Component signupContactStep({
       ),
     p(classes: 'signup-privacy', [
       .text(
-        'Administratorem danych jest $controllerName. Używamy ich tylko do wysłania kodu '
-        'i wiadomości o starcie. Możesz poprosić o ich usunięcie w każdej chwili. ',
+        'Administratorem danych jest $controllerName. Używamy ich, żeby wysłać kod '
+        'i wiadomość o starcie, zaplanować aplikację i zadzwonić, jeśli podasz numer. Możesz poprosić o ich usunięcie w każdej chwili. ',
       ),
       a(href: '/prywatnosc/', [.text('Polityka prywatności')]),
     ]),

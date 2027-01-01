@@ -70,8 +70,8 @@ class DeleteAccountPage extends StatelessComponent {
             li([.text('Kopie zapasowe bazy: dane znikną z nich w ciągu 30 dni.')]),
             li([
               .text(
-                'Zapis, że konto usunięto: data i skrót identyfikatora konta, z którego nie da się odczytać, '
-                'kim jesteś. Bez danych osobowych.',
+                'Zapis, że konto usunięto: daty i skrót identyfikatora konta, z którego nie da się odczytać, '
+                'kim jesteś. Przechowujemy go bezterminowo.',
               ),
             ]),
             li([
@@ -86,6 +86,18 @@ class DeleteAccountPage extends StatelessComponent {
               .text(
                 'Operator SMS, firma SMSAPI, przechowuje własne zapisy doręczeń przez czas, który określa '
                 'jego umowa z nami.',
+              ),
+            ]),
+            li([
+              .text(
+                'Zapis na listę oczekujących: to osobna lista. Wypiszesz się z niej linkiem z dowolnego '
+                'e-maila od nas.',
+              ),
+            ]),
+            li([
+              .text(
+                'Supabase (serwer) i Brevo (e-maile) przechowują własne zapisy techniczne przez czas, '
+                'który sami określają.',
               ),
             ]),
           ]),

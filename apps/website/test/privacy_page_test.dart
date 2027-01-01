@@ -30,7 +30,7 @@ void main() {
       ),
       findsOneComponent,
     );
-    expect(find.textContaining('31 grudnia 2026 r.'), findsOneComponent);
+    expect(find.textContaining('1 stycznia 2027 r.'), findsOneComponent);
   });
 
   testComponents('names every company that processes the data', (tester) async {
