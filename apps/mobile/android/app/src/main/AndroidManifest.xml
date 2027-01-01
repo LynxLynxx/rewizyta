@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The platform geocoder looks client addresses up online (and Supabase sync needs it). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The phone and address of the contact picked on the client form. Read only. -->
@@ -7,6 +8,11 @@
          background, and the call-screening role grants it from Android 11, but only to an app that
          declares it. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- workmanager declares these for foreground and notifying tasks; the background sync is
+         neither. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove" />
     <application
         android:label="Rewizyta"
         android:name="${applicationName}"

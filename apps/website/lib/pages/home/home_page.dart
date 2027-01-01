@@ -1,6 +1,7 @@
 import 'package:jaspr/dom.dart';
 import 'package:jaspr/jaspr.dart';
 
+import '../../components/launch.dart';
 import '../../components/site_page.dart';
 import '../../constants/site.dart';
 import '../../constants/theme.dart';
@@ -9,14 +10,17 @@ import 'comparison.dart';
 import 'hero.dart';
 import 'how_it_works.dart';
 import 'ownership.dart';
+import 'pricing.dart';
 import 'signup_section.dart';
 
-/// The waitlist home page. Pre-rendered; only the sign-up form runs in the browser.
+/// The home page: the waitlist until the launch, then what the app does and costs (see [Launch]).
+/// Pre-rendered; only the sign-up form runs in the browser.
 class HomePage extends StatelessComponent {
   const HomePage({super.key});
 
   @override
   Component build(BuildContext context) {
+    final isLaunched = Launch.of(context).isLaunched;
     return SitePage([
       Document.head(
         children: [
@@ -32,8 +36,9 @@ class HomePage extends StatelessComponent {
       const HowItWorks(),
       const Audience(),
       const Comparison(),
+      if (isLaunched) const Pricing(),
       const Ownership(),
-      const SignupSection(),
+      if (!isLaunched) const SignupSection(),
     ]);
   }
 
