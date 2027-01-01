@@ -1289,7 +1289,8 @@ itself. A release starts by hand from `main`: backend, website, app. The app is 
 through Codemagic and fastlane (Android first, see "Releasing the app");
 `check-android-release.yml` only builds the release bundle on pull requests, with
 a throwaway key and no secrets, and checks that the licence list of the native
-Android libraries, `apps/mobile/licenses/android.txt`, is current. There is no `develop` branch and no release
+Android libraries, `apps/mobile/licenses/android.txt`, is current, and that the
+permissions and exported components are the listed ones (see "Platform notes"). There is no `develop` branch and no release
 branch: one person does not need a release train, and the app-store review is
 already a gate. A hotfix is a normal PR plus a new release.
 
@@ -1735,6 +1736,27 @@ that the portal shows a card on the technician's instruction.
   too (`NSContactsUsageDescription`). The device contact id is not stored.
 - **Push** needs `POST_NOTIFICATIONS` on Android 13+; asked in onboarding, never
   on first launch.
+- **Android permissions and exported components.** `tool/check_release_manifest.py`
+  holds both lists, each permission with its reason and each component another app
+  can reach with the permission that guards it, and compares them with the merged
+  manifest of a release build, so what a plugin adds counts too. It also checks
+  that backup stays off. `check-android-release.yml` runs it after its build; a
+  deliberate change is a change to the list in the same pull request. The app
+  asks for `INTERNET`, `READ_CONTACTS`, `SYSTEM_ALERT_WINDOW`,
+  `ACCESS_NETWORK_STATE`, `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED`, and for
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which androidx declares for the app
+  itself. The build values the app reads are listed the same way in
+  `apps/mobile/test/app/config/build_values_test.dart`; each one can be read out
+  of the installed app, so each must be fit to be public.
+- **Only a real phone can show** (for the owner, before launch, on at least one
+  Samsung and one Xiaomi, and a third maker if there is one):
+  - background sync: edit a client, close the app before it syncs, and look for
+    the change on the server after an hour, overnight, after a restart, and with
+    the maker's battery saver on;
+  - the caller card: whether the phone offers the call-screening role, whether the
+    role also grants the overlay there, and whether the card shows over the maker's
+    own call screen, with the app closed for a day;
+  - the caller card with two SIM cards and during a second call.
 - **No device backup of app data.** `android:allowBackup="false"`: Auto Backup
   would copy the local database (clients' personal data) to the user's Google
   account, and the server restore is the backup path (APP_FLOW, "Lost phone").
