@@ -7,6 +7,7 @@ const sentences = [
   'Dzień dobry,',
   'usunęliśmy Twoje konto w Rewizycie razem z danymi: profilem, klientami, urządzeniami, wizytami i historią SMS-ów. Zaplanowane SMS-y już nie wyjdą.',
   'Z kopii zapasowych dane znikną w ciągu 30 dni.',
+  'Zapis na listę oczekujących jest osobny. Możesz się z niej wypisać linkiem w mailu z kodem.',
   'Jeśli konto usunął ktoś inny, odpisz na tę wiadomość.',
   'Rewizyta',
 ];

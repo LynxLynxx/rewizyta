@@ -1,6 +1,7 @@
 /// The app theme and the widgets two or more screens use.
 library;
 
+export 'src/dialogs/app_dialog.dart';
 export 'src/forms/field_label.dart';
 export 'src/forms/labeled_field.dart';
 export 'src/forms/limited_field.dart';

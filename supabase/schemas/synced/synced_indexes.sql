@@ -43,6 +43,8 @@ create index reminders_user_id_sent_at_idx on public.reminders (user_id, sent_at
 
 -- sync_pull's "purged since" scan, the RLS policy's column first.
 create index tombstones_user_id_purged_at_idx on public.tombstones (user_id, purged_at);
+-- count_rows(): the purged rows of one table, not of every table.
+create index tombstones_user_id_entity_purged_at_idx on public.tombstones (user_id, entity, purged_at);
 
 -- The foreign-key columns without an index of their own, so the cascades and
 -- set-nulls of purge_deleted() and delete_account find a parent's children

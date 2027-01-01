@@ -45,6 +45,20 @@ Deno.test('both mails say what the code is worth, as the page does', () => {
   }
 });
 
+Deno.test('S458: the confirmation mail says the code works after the confirmation, in both bodies', () => {
+  const sentence =
+    'Zachowaj go. Zadziała, gdy potwierdzisz adres. Po starcie wpiszesz go w aplikacji i dostaniesz 3 miesiące za darmo.';
+  const confirmation = confirmationMail('REWI-7K3M-9QZT', links);
+  const code = codeMail('REWI-7K3M-9QZT', { ...links, confirmPage: undefined });
+
+  for (const body of [confirmation.text, confirmation.html]) {
+    assertStringIncludes(body, sentence);
+  }
+  for (const body of [code.text, code.html]) {
+    assert(!body.includes('gdy potwierdzisz adres'));
+  }
+});
+
 Deno.test('values are escaped in the HTML body', () => {
   const mail = codeMail('<b>&"', links);
 

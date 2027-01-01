@@ -9,6 +9,7 @@ extension PromoRefusalX on PromoRefusal {
     return switch (this) {
       PromoRefusal.unknownCode => l10n.promoUnknownCode,
       PromoRefusal.codeUsed => l10n.promoCodeUsed,
+      PromoRefusal.unconfirmed => l10n.promoUnconfirmed,
       PromoRefusal.accountRedeemed => l10n.promoAccountRedeemed,
       PromoRefusal.rateLimited => l10n.promoRateLimited,
     };

@@ -134,6 +134,13 @@ create policy "tombstones: own rows" on public.tombstones
 revoke all on table public.tombstones from anon, authenticated;
 grant select on table public.tombstones to authenticated;
 
+-- row_counts: count_rows() writes it as the owner; no API role reads or writes
+-- it. The trigger fires whatever the writer may execute.
+alter table public.row_counts enable row level security;
+alter table public.row_counts force row level security;
+revoke all on table public.row_counts from anon, authenticated, service_role;
+revoke all on function public.count_rows() from public, anon, authenticated, service_role;
+
 -- The purge runs only from cron (as postgres), so not even the service role
 -- may call it.
 revoke all on function public.purge_deleted() from public, anon, authenticated, service_role;

@@ -66,6 +66,7 @@ final class SupabaseAccountApi(final FunctionsClient _functions) implements Acco
         final refusal = switch ((error.status, error.details)) {
           (404, {'error': 'unknown_code'}) => PromoRefusal.unknownCode,
           (409, {'error': 'code_used'}) => PromoRefusal.codeUsed,
+          (409, {'error': 'unconfirmed'}) => PromoRefusal.unconfirmed,
           (409, {'error': 'account_redeemed'}) => PromoRefusal.accountRedeemed,
           (429, {'error': 'rate_limited'}) => PromoRefusal.rateLimited,
           _ => null,

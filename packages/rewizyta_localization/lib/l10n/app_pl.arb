@@ -16,6 +16,10 @@
   "@listLoadFailed": {
     "description": "In place of a list or the month summary when the local data could not be read."
   },
+  "databaseResetTitle": "Wczytamy dane od nowa",
+  "@databaseResetTitle": {
+    "description": "Title of the dialog shown once after the local database was started anew."
+  },
   "databaseResetNotice": "Nie udało się otworzyć danych zapisanych w tym telefonie. Wczytamy je z serwera. Zmiany, które nie zostały wcześniej wysłane, wpisz ponownie.",
   "@databaseResetNotice": {
     "description": "Dialog shown once after the local database could not be opened and a new one was started."
@@ -1712,6 +1716,10 @@
   "promoCodeUsed": "Ten kod został już wykorzystany.",
   "@promoCodeUsed": {
     "description": "Under the promo code field: another account has used the code."
+  },
+  "promoUnconfirmed": "Najpierw potwierdź swój adres: kliknij link w mailu z kodem.",
+  "@promoUnconfirmed": {
+    "description": "Under the promo code field: the code's e-mail address is not confirmed yet."
   },
   "promoAccountRedeemed": "Na tym koncie użyto już kodu. Drugi nie zadziała.",
   "@promoAccountRedeemed": {
