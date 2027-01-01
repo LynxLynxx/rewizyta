@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { unzipSync } from 'npm:fflate@0.8.2';
+import { unzipSync } from 'npm:fflate@0.8.4';
 import { fakeGetClaims, now, post, userClaims } from '../_shared/auth_testing.ts';
 import { createExportHandler, type Pull, type Row, toCsv } from './handler.ts';
 

@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from 'npm:fflate@0.8.2';
+import { strToU8, zipSync } from 'npm:fflate@0.8.4';
 import { type Answer, type GetClaims, isUuid, signedInUser } from '../_shared/auth.ts';
 import { json, readOptionalJsonObject } from '../_shared/http.ts';
 
