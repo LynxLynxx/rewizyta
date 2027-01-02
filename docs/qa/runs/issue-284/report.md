@@ -32,3 +32,8 @@ Signed in as the seeded account, waited for the restore, removed the `adb revers
 server, added one client (two unsent changes), signed out accepting the unsent-changes dialog,
 restored the `adb reverse` and signed in as a second local account created for this run. Font
 scale was set back to 1.0. The app is left on the restore screen.
+
+## Before
+
+The same cold start onto sign-in on the unchanged build (`f8c677e3`): the status bar is grey, a translucent
+scrim over the page colour. [before](before-signin-cold.png)
