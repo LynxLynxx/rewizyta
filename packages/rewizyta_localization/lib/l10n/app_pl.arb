@@ -1558,9 +1558,9 @@
   "@syncFailureLocal": {
     "description": "Sync failure: a fault on the phone (its database); the sync retries on its own."
   },
-  "restoreOtherAccountLead": "{count, plural, one{1 zmiana z tamtego konta nie trafiła na serwer.} few{{count} zmiany z tamtego konta nie trafiły na serwer.} many{{count} zmian z tamtego konta nie trafiło na serwer.} other{{count} zmiany z tamtego konta nie trafiły na serwer.}} Usunięcie ich jest nieodwracalne. Żeby je zachować, wyloguj się i zaloguj na tamto konto, gdy będzie internet.",
+  "restoreOtherAccountLead": "{count, plural, one{1 zmiana z tamtego konta nie trafiła na serwer.} few{{count} zmiany z tamtego konta nie trafiły na serwer.} many{{count} zmian z tamtego konta nie trafiło na serwer.} other{{count} zmiany z tamtego konta nie trafiły na serwer.}} Usunięcie ich jest nieodwracalne. Żeby je zachować, wyloguj się i zaloguj na tamto konto, gdy będzie internet. {count, plural, one{Jeśli tamto konto jest usunięte, tej zmiany nie da się już zapisać.} other{Jeśli tamto konto jest usunięte, tych zmian nie da się już zapisać.}}",
   "@restoreOtherAccountLead": {
-    "description": "Przywracanie: the other account's unsent changes, {count} of them, and what deleting them means.",
+    "description": "Restore screen: the other account's unsent changes, {count} of them, what deleting them means, how to keep them and that they cannot be saved if that account is deleted.",
     "placeholders": {
       "count": {
         "type": "int"

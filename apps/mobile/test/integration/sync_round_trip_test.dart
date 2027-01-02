@@ -202,6 +202,7 @@ final class _Phone(
   late final auth = AuthServiceImpl(
     SupabaseAuthApi(supabase.auth),
     session,
+    const NoopReportingService(),
     clearExports: () async {},
   );
   late final devices = DevicesServiceImpl(

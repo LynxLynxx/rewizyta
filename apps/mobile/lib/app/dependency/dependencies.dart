@@ -184,7 +184,8 @@ final class Dependencies._() extends DependencyProvider {
       () => AuthServiceImpl(
         get<AuthApi>(),
         get<UserSessionObserver>(),
-        clearExports: clearExports,
+        get<ReportingService>(),
+        clearExports: () => clearExports(rethrowFailure: true),
       ),
       dispose: (service) => service.dispose(),
     );

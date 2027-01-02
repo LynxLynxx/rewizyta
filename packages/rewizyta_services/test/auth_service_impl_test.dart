@@ -7,6 +7,8 @@ import 'package:test/test.dart';
 
 class MockAuthApi() extends Mock implements AuthApi;
 
+class MockReportingService() extends Mock implements ReportingService;
+
 void main() {
   const user = UserSession(userId: 'user-1');
   const email = 'jan@example.com';
@@ -16,20 +18,27 @@ void main() {
   late int cleared;
   late StreamController<UserSession?> sessions;
   late UserSessionObserverImpl observer;
+  late MockReportingService reporting;
   late AuthServiceImpl service;
 
   Matcher failsWith(AuthFailure failure) =>
       throwsA(isA<AuthFailedException>().having((e) => e.failure, 'failure', failure));
 
+  setUpAll(() => registerFallbackValue(StackTrace.empty));
+
   setUp(() {
     api = MockAuthApi();
+    reporting = MockReportingService();
+    when(
+      () => reporting.recordError(any(), any(), reason: any(named: 'reason')),
+    ).thenAnswer((_) async {});
     sessions = StreamController<UserSession?>.broadcast();
     observer = UserSessionObserverImpl();
     when(() => api.currentSession).thenReturn(null);
     when(api.watchSession).thenAnswer((_) => sessions.stream);
     cleared = 0;
     clearExports = () async => cleared++;
-    service = AuthServiceImpl(api, observer, clearExports: () => clearExports());
+    service = AuthServiceImpl(api, observer, reporting, clearExports: () => clearExports());
   });
 
   tearDown(() async {
@@ -303,6 +312,92 @@ void main() {
     await service.signOut();
 
     expect(service.session, next);
+  });
+
+  group('a session that ends without signOut', () {
+    setUp(() => when(() => api.currentSession).thenReturn(user));
+
+    Future<void> emit(UserSession? session) async {
+      sessions.add(session);
+      await pumpEventQueue();
+    }
+
+    test('S474: removes the exported files, once', () async {
+      service.init();
+
+      await emit(null);
+      await emit(null);
+
+      expect(cleared, 1);
+      expect(service.session, isNull);
+    });
+
+    test('S474: a clean-up that fails is only reported', () async {
+      final error = StateError('disk');
+      clearExports = () async => throw error;
+      service.init();
+
+      await emit(null);
+
+      expect(service.session, isNull);
+      verify(
+        () => reporting.recordError(
+          error,
+          any(),
+          reason: 'clear exports after a session ended',
+        ),
+      ).called(1);
+      verifyNever(api.signOut);
+    });
+
+    test('S474: signOut clears when the session ends, not after the server call', () async {
+      const next = UserSession(userId: 'user-2');
+      UserSession? current = user;
+      final server = Completer<void>();
+      when(() => api.currentSession).thenAnswer((_) => current);
+      when(api.signOut).thenAnswer((_) {
+        current = null;
+        sessions.add(null);
+        return server.future;
+      });
+      service.init();
+
+      final signedOut = service.signOut();
+      await pumpEventQueue();
+      expect(cleared, 1);
+
+      current = next;
+      await emit(next);
+      server.complete();
+      await signedOut;
+
+      expect(cleared, 1);
+      expect(service.session, next);
+    });
+
+    test('S475: a start with a persisted session removes nothing', () async {
+      service.init();
+      await pumpEventQueue();
+
+      expect(cleared, 0);
+    });
+
+    test('S475: a token refresh removes nothing', () async {
+      service.init();
+
+      await emit(user);
+
+      expect(cleared, 0);
+    });
+
+    test('S475: a sign-in removes nothing', () async {
+      when(() => api.currentSession).thenReturn(null);
+      service.init();
+
+      await emit(user);
+
+      expect(cleared, 0);
+    });
   });
 
   group('resetPassword', () {

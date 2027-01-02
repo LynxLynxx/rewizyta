@@ -30,15 +30,24 @@ Future<void> shareExport(Uint8List zip, {bool isClient = false, bool Function()?
 }
 
 /// Deletes every export left on the phone: ours, and the copy `share_plus`
-/// keeps on Android. Runs before an export, at app start and at sign-out, and
-/// never throws: a failed clean-up stops none of them.
-Future<void> clearExports() async {
+/// keeps on Android. Runs before an export, at app start and when a session
+/// ends. A failed clean-up stops none of them, so this does not throw unless
+/// [rethrowFailure] asks for the first failure, after both folders were tried.
+/// A folder that is not there is not a failure.
+Future<void> clearExports({bool rethrowFailure = false}) async {
+  (Exception, StackTrace)? failure;
   for (final name in const ['export', 'share_plus']) {
     try {
       final temporary = await getTemporaryDirectory();
       await Directory('${temporary.path}/$name').delete(recursive: true);
-    } on Exception {
-      // Nothing there, or it cannot be deleted now: the next run tries again.
+    } on PathNotFoundException {
+      // Nothing there.
+    } on Exception catch (error, st) {
+      // It cannot be deleted now: the next run tries again.
+      failure ??= (error, st);
     }
+  }
+  if (failure case (final error, final st)? when rethrowFailure) {
+    Error.throwWithStackTrace(error, st);
   }
 }

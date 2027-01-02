@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rewizyta/app/widgets/status_bar_style.dart';
 import 'package:rewizyta/common/contact_email.dart';
 import 'package:rewizyta/common/launch_external.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
@@ -58,11 +59,7 @@ class const _Banner({required final Widget child}) extends StatelessWidget {
     // The page's app bar no longer reaches the status bar, so the banner asks
     // for the dark icons on paper; an offline start would have white ones.
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: colors.surface.withValues(alpha: 0),
-        statusBarBrightness: Brightness.light,
-        statusBarIconBrightness: Brightness.dark,
-      ),
+      value: pageStatusBarStyle(colors),
       child: SafeArea(
         bottom: false,
         child: Padding(

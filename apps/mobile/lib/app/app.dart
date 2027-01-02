@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rewizyta/app/widgets/keyboard_dismiss_on_tap.dart';
+import 'package:rewizyta/app/widgets/status_bar_style.dart';
 import 'package:rewizyta_blocs/rewizyta_blocs.dart';
 import 'package:rewizyta_localization/rewizyta_localization.dart';
 import 'package:rewizyta_widgets/rewizyta_widgets.dart';
@@ -32,7 +33,7 @@ class const App({
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         // A tap on an empty place closes the keyboard, on every screen and sheet.
-        builder: (context, child) => KeyboardDismissOnTap(child: child),
+        builder: (context, child) => StatusBarStyle(child: KeyboardDismissOnTap(child: child)),
         routerConfig: router,
       ),
     );
