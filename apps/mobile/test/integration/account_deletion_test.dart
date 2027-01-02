@@ -95,6 +95,7 @@ void main() {
       final auth = AuthServiceImpl(
         SupabaseAuthApi(supabase.auth),
         session,
+        const NoopReportingService(),
         clearExports: () async {},
       );
       final devices = DevicesServiceImpl(

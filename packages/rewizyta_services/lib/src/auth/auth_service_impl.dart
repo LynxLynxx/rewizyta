@@ -4,10 +4,12 @@ import 'package:rewizyta_models/rewizyta_models.dart';
 import 'package:rewizyta_services/src/auth/auth_api.dart';
 import 'package:rewizyta_services/src/auth/auth_service.dart';
 import 'package:rewizyta_services/src/auth/user_session_observer.dart';
+import 'package:rewizyta_services/src/reporting/reporting_service.dart';
 
 final class AuthServiceImpl(
   final AuthApi _api,
-  final UserSessionObserver _observer, {
+  final UserSessionObserver _observer,
+  final ReportingService _reporting, {
   required Future<void> Function() clearExports,
 }) implements AuthService {
   final Future<void> Function() _clearExports = clearExports;
@@ -17,6 +19,10 @@ final class AuthServiceImpl(
   /// True while a reset runs: the recovery session that checking the code
   /// creates stays out of the observer until the new password is saved.
   bool _isResetting = false;
+
+  /// True while [signOut] waits for the server call; it clears the exports
+  /// itself afterwards.
+  bool _isSigningOut = false;
 
   /// The account changePassword is signing in again, or null.
   UserSession? _reauthenticating;
@@ -34,11 +40,27 @@ final class AuthServiceImpl(
 
   @override
   void init() {
-    _observer.session = _api.currentSession;
+    _session = _api.currentSession;
     _subscription = _api.watchSession().listen((session) {
       if (_isResetting || (_signedOutMeanwhile && session == _reauthenticating)) return;
-      _observer.session = session;
+      _session = session;
     });
+  }
+
+  /// The one writer of the observer. A session that ends without [signOut]
+  /// (the server ended it) takes the exported files with it, as [signOut] does.
+  set _session(UserSession? value) {
+    final ended = _observer.session != null && value == null;
+    _observer.session = value;
+    if (ended && !_isSigningOut) unawaited(_clearAfterSessionEnd());
+  }
+
+  Future<void> _clearAfterSessionEnd() async {
+    try {
+      await _clearExports();
+    } on Object catch (error, st) {
+      unawaited(_reporting.recordError(error, st, reason: 'clear exports after a session ended'));
+    }
   }
 
   @override
@@ -110,7 +132,7 @@ final class AuthServiceImpl(
       await _api.resetPassword(email: address, code: digits, newPassword: newPassword);
     } finally {
       _isResetting = false;
-      _observer.session = _api.currentSession;
+      _session = _api.currentSession;
     }
   }
 
@@ -158,9 +180,14 @@ final class AuthServiceImpl(
     }
     // Again: a re-authentication queued behind the same hold has started by now.
     if (_reauthenticating != null) _signedOutMeanwhile = true;
-    await _api.signOut();
-    // Not null: a sign-in while the server call waited has a session.
-    _observer.session = _api.currentSession;
+    _isSigningOut = true;
+    try {
+      await _api.signOut();
+      // Not null: a sign-in while the server call waited has a session.
+      _session = _api.currentSession;
+    } finally {
+      _isSigningOut = false;
+    }
     try {
       await _clearExports();
     } on Object {
@@ -199,7 +226,7 @@ final class AuthServiceImpl(
       await _api.signIn(email: address, password: password);
       if (!_signedOutMeanwhile && _api.currentSession == user) return;
       if (_signedOutMeanwhile) await _api.signOut();
-      _observer.session = _api.currentSession;
+      _session = _api.currentSession;
       throw const AuthFailedException(AuthFailure.unknown);
     } finally {
       _reauthenticating = null;

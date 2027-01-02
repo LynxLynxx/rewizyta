@@ -93,6 +93,23 @@ void main() {
     await expectLater(clearExports(), completes);
   });
 
+  test('S474: asked to rethrow, missing folders are still not a failure', () async {
+    await expectLater(clearExports(rethrowFailure: true), completes);
+  });
+
+  test('S474: asked to rethrow, it tries both folders, then throws the failure', () async {
+    final copy = left('share_plus/a.zip');
+    var asked = 0;
+    messenger.setMockMethodCallHandler(pathProvider, (_) async {
+      if (asked++ == 0) throw PlatformException(code: 'no');
+      return temporary.path;
+    });
+
+    await expectLater(clearExports(rethrowFailure: true), throwsA(isA<PlatformException>()));
+
+    expect(copy.existsSync(), isFalse);
+  });
+
   test('writes and shares nothing when the result is already dropped', () async {
     await shareExport(Uint8List(1), isDropped: () => true);
 

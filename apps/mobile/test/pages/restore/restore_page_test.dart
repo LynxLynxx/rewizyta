@@ -102,6 +102,17 @@ void main() {
   });
 
   for (final (count, text) in [
+    (1, 'Jeśli tamto konto jest usunięte, tej zmiany nie da się już zapisać.'),
+    (5, 'Jeśli tamto konto jest usunięte, tych zmian nie da się już zapisać.'),
+  ]) {
+    testWidgets('$count unsent: says what a deleted account means', (tester) async {
+      await pumpView(tester, RestoreOtherAccount(count));
+
+      expect(find.textContaining(text), findsOneWidget);
+    });
+  }
+
+  for (final (count, text) in [
     (1, '1 zmiana z tamtego konta nie trafiła'),
     (5, '5 zmian z tamtego konta nie trafiło'),
     (12, '12 zmian z tamtego konta nie trafiło'),

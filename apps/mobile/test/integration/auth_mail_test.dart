@@ -50,8 +50,12 @@ _Phone _phone() {
     ),
   );
   final observer = UserSessionObserverImpl();
-  final auth = AuthServiceImpl(SupabaseAuthApi(client.auth), observer, clearExports: () async {})
-    ..init();
+  final auth = AuthServiceImpl(
+    SupabaseAuthApi(client.auth),
+    observer,
+    const NoopReportingService(),
+    clearExports: () async {},
+  )..init();
   addTearDown(() async {
     await auth.dispose();
     await observer.dispose();

@@ -1,4 +1,5 @@
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +121,32 @@ void main() {
 
     expect(find.byType(BottomSheet), findsOneWidget);
     expectKeyboardClosed(tester);
+  });
+
+  testWidgets('a screen without an app bar has a transparent status bar with dark icons', (
+    tester,
+  ) async {
+    // The last style set stays across tests, so start from another one.
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+
+    await pumpRealApp(tester, const Center(child: Text('plain')));
+
+    final style = SystemChrome.latestStyle;
+    expect(style?.statusBarColor?.a, 0);
+    expect(style?.statusBarIconBrightness, Brightness.dark);
+    expect(style?.statusBarBrightness, Brightness.light);
+  });
+
+  testWidgets('a region deeper in the tree overrides the status bar style', (tester) async {
+    await pumpRealApp(
+      tester,
+      const AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: SizedBox.expand(),
+      ),
+    );
+
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
   });
 
   testWidgets('the detector adds no tap action to the semantics tree', (tester) async {
