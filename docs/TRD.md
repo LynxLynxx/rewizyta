@@ -830,11 +830,10 @@ saved. A timeout, no response, a 5xx or an answer without a user on
 and the user is told to try again. The server ends the account's other
 sessions (seen on the local stack, S312): a phone signed in before the change
 has its next refresh refused (`refresh_token_not_found`) and returns to the
-sign-in screen. That refresh comes up to an hour later (`jwt_expiry` = 3600 in
-`supabase/config.toml`), so a sign-out from the server does not take effect at
-once; the phone then deletes its exported files, as at a sign-out by the user,
-and keeps its unsent changes. The phone that changed the password keeps its
-session.
+sign-in screen. A sign-out from the server takes effect at that next token refresh, up to an
+hour later (`jwt_expiry` = 3600 in `supabase/config.toml`); the phone then
+deletes its exported files, as at a sign-out by the user, and keeps its unsent
+changes. The phone that changed the password keeps its session.
 
 We keep the mailing list ourselves so no vendor owns it:
 
@@ -1009,7 +1008,7 @@ Both functions answer only `POST`; any other method gets 405. Errors are JSON
   whichever comes first, because the receiving app may still be reading; then
   `clearExports` deletes them. A failed clean-up stops none of those.
   A sign-out from the server counts too: it takes effect at the next token
-  refresh, up to an hour later (`jwt_expiry`), not at once, and `AuthService`
+  refresh, up to an hour later (`jwt_expiry`), and `AuthService`
   deletes the files at that moment. A clean-up that fails there goes to
   `ReportingService` and changes nothing else.
   An export that ends while the app is not resumed keeps the ZIP in memory and

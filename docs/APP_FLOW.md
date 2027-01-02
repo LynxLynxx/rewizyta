@@ -64,8 +64,8 @@ launch
   database: no network call stands between launch and the first screen. An
   offline start with an expired access token still opens Dziś; only a
   sign-out from the server (a revoked refresh token, a deleted user) sends
-  the user back to Logowanie. It does not take effect at once: the phone
-  learns of it at the next token refresh, up to an hour later (`jwt_expiry`).
+  the user back to the sign-in screen. It takes effect at the phone's next
+  token refresh, up to an hour later (`jwt_expiry`).
   The exported files go at that sign-out, as at one by the user; unsent
   changes stay.
 - The restore gate (settled 2026-12-03): a session whose account's first
