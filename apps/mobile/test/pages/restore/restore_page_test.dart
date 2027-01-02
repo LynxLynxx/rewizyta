@@ -101,6 +101,26 @@ void main() {
     verify(cubit.signOut).called(1);
   });
 
+  testWidgets('both buttons are reachable on a small phone at font scale 2', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await pumpView(tester, const RestoreOtherAccount(22));
+    expect(tester.takeException(), isNull);
+
+    for (final button in ['Usuń i kontynuuj', 'Wyloguj']) {
+      await tester.ensureVisible(find.text(button));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+    }
+
+    verify(cubit.wipeOtherAccount).called(1);
+    verify(cubit.signOut).called(1);
+  });
+
   for (final (count, text) in [
     (1, 'Jeśli tamto konto jest usunięte, tej zmiany nie da się już zapisać.'),
     (5, 'Jeśli tamto konto jest usunięte, tych zmian nie da się już zapisać.'),
