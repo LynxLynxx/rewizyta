@@ -350,24 +350,29 @@ void main() {
       verifyNever(api.signOut);
     });
 
-    test('S474: signOut clears once when the stream reports it meanwhile', () async {
+    test('S474: signOut clears when the session ends, not after the server call', () async {
+      const next = UserSession(userId: 'user-2');
       UserSession? current = user;
+      final server = Completer<void>();
       when(() => api.currentSession).thenAnswer((_) => current);
-      when(api.signOut).thenAnswer((_) async {
+      when(api.signOut).thenAnswer((_) {
         current = null;
-        await emit(null);
+        sessions.add(null);
+        return server.future;
       });
       service.init();
 
-      await service.signOut();
-
+      final signedOut = service.signOut();
+      await pumpEventQueue();
       expect(cleared, 1);
 
-      // The next session that ends by itself clears again.
-      await emit(user);
-      await emit(null);
+      current = next;
+      await emit(next);
+      server.complete();
+      await signedOut;
 
-      expect(cleared, 2);
+      expect(cleared, 1);
+      expect(service.session, next);
     });
 
     test('S475: a start with a persisted session removes nothing', () async {

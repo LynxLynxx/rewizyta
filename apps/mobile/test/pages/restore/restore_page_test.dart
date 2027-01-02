@@ -123,6 +123,7 @@ void main() {
 
   for (final (count, text) in [
     (1, 'Jeśli tamto konto jest usunięte, tej zmiany nie da się już zapisać.'),
+    (3, 'Jeśli tamto konto jest usunięte, tych zmian nie da się już zapisać.'),
     (5, 'Jeśli tamto konto jest usunięte, tych zmian nie da się już zapisać.'),
   ]) {
     testWidgets('$count unsent: says what a deleted account means', (tester) async {

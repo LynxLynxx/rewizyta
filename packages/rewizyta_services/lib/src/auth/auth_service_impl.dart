@@ -20,9 +20,8 @@ final class AuthServiceImpl(
   /// creates stays out of the observer until the new password is saved.
   bool _isResetting = false;
 
-  /// True while [signOut] waits for the server call; it clears the exports
-  /// itself afterwards.
-  bool _isSigningOut = false;
+  /// The clean-up started when the latest session ended.
+  Future<void>? _cleanUp;
 
   /// The account changePassword is signing in again, or null.
   UserSession? _reauthenticating;
@@ -47,12 +46,13 @@ final class AuthServiceImpl(
     });
   }
 
-  /// The one writer of the observer. A session that ends without [signOut]
-  /// (the server ended it) takes the exported files with it, as [signOut] does.
+  /// The one writer of the observer. A session that ends, by [signOut] or by
+  /// the server, takes the exported files with it at that moment: a clean-up
+  /// any later could delete what the next session exported.
   set _session(UserSession? value) {
     final ended = _observer.session != null && value == null;
     _observer.session = value;
-    if (ended && !_isSigningOut) unawaited(_clearAfterSessionEnd());
+    if (ended) _cleanUp = _clearAfterSessionEnd();
   }
 
   Future<void> _clearAfterSessionEnd() async {
@@ -180,18 +180,16 @@ final class AuthServiceImpl(
     }
     // Again: a re-authentication queued behind the same hold has started by now.
     if (_reauthenticating != null) _signedOutMeanwhile = true;
-    _isSigningOut = true;
-    try {
-      await _api.signOut();
-      // Not null: a sign-in while the server call waited has a session.
-      _session = _api.currentSession;
-    } finally {
-      _isSigningOut = false;
-    }
-    try {
-      await _clearExports();
-    } on Object {
-      // Signed out all the same; the next app start clears them.
+    final hadSession = _observer.session != null;
+    await _api.signOut();
+    // Not null: a sign-in while the server call waited has a session.
+    _session = _api.currentSession;
+    // With a session, the clean-up started when it ended, which is before the
+    // server answered: the stream reports the sign-out first.
+    if (hadSession) {
+      await _cleanUp;
+    } else {
+      await _clearAfterSessionEnd();
     }
   }
 
